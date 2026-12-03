@@ -620,12 +620,12 @@ func _process(delta: float) -> void:
 			_damage_vignette.color.a = (_damage_flash_timer / 0.36) * 0.34
 
 	if _world_ref != null and _world_ref.player != null:
-		var p := _world_ref.player.global_position
-		var chunks := _world_ref.chunk_manager.get_active_chunk_count() if _world_ref.chunk_manager != null else 0
+		var p: Vector3 = _world_ref.player.global_position
+		var chunks: int = int(_world_ref.chunk_manager.get_active_chunk_count()) if _world_ref.chunk_manager != null else 0
 		_coords_label.text = "X: %d  Y: %d  Z: %d  •  Chunks: %d" % [roundi(p.x), roundi(p.y), roundi(p.z), chunks]
 		if _world_ref.environment_manager != null:
-			var em := _world_ref.environment_manager
-			var wn := em.weather_manager.get_weather_name() if em.weather_manager != null else "Clear"
+			var em: EnvironmentManager = _world_ref.environment_manager as EnvironmentManager
+			var wn: String = em.weather_manager.get_weather_name() if em.weather_manager != null else "Clear"
 			_env_label.text = "Day %d  •  %s  •  %s" % [em.day_count, em.get_time_phase(), wn]
 
 
