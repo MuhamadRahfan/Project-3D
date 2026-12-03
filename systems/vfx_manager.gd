@@ -1,14 +1,21 @@
 class_name VFXManager
 extends Node3D
 
-const PARTICLE_POOL_SIZE := 64
-const RING_POOL_SIZE := 14
-const MOTE_COUNT := 26
+const PARTICLE_POOL_SIZE := 72
+const RING_POOL_SIZE := 16
+const SWING_POOL_SIZE := 6
+const MOTE_COUNT := 24
+const LEAF_COUNT := 20
+const BIRD_COUNT := 8
 
 var _particles: Array[Dictionary] = []
 var _rings: Array[Dictionary] = []
+var _swings: Array[Dictionary] = []
 var _motes: Array[Dictionary] = []
+var _leaves: Array[Dictionary] = []
+var _birds: Array[Dictionary] = []
 var _mote_mat: StandardMaterial3D = null
+var _leaf_mat: StandardMaterial3D = null
 var _rng := RandomNumberGenerator.new()
 
 
@@ -16,7 +23,10 @@ func _ready() -> void:
 	_rng.randomize()
 	_init_particle_pool()
 	_init_ring_pool()
+	_init_swing_pool()
 	_init_ambient_motes()
+	_init_falling_leaves()
+	_init_flying_birds()
 
 
 func _init_particle_pool() -> void:
@@ -71,6 +81,29 @@ func _init_ring_pool() -> void:
 		})
 
 
+func _init_swing_pool() -> void:
+	var arc_mesh := BoxMesh.new()
+	arc_mesh.size = Vector3(2.2, 0.06, 0.55)
+	for i in SWING_POOL_SIZE:
+		var mi := MeshInstance3D.new()
+		mi.mesh = arc_mesh
+		var mat := StandardMaterial3D.new()
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.albedo_color = Color(1.0, 0.96, 0.84, 0.65)
+		mi.material_override = mat
+		mi.visible = false
+		add_child(mi)
+		_swings.append({
+			"node": mi,
+			"mat": mat,
+			"active": false,
+			"t": 0.0,
+			"yaw_dir": 1.0,
+		})
+
+
 func _init_ambient_motes() -> void:
 	_mote_mat = StandardMaterial3D.new()
 	_mote_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -81,8 +114,8 @@ func _init_ambient_motes() -> void:
 	_mote_mat.emission_energy_multiplier = 1.8
 
 	var sph := SphereMesh.new()
-	sph.radius = 0.065
-	sph.height = 0.13
+	sph.radius = 0.06
+	sph.height = 0.12
 	sph.radial_segments = 6
 	sph.rings = 4
 
@@ -93,14 +126,86 @@ func _init_ambient_motes() -> void:
 		add_child(mi)
 		_motes.append({
 			"node": mi,
-			"offset": Vector3(
-				_rng.randf_range(-14.0, 14.0),
-				_rng.randf_range(0.5, 4.0),
-				_rng.randf_range(-14.0, 14.0)
-			),
+			"offset": Vector3(_rng.randf_range(-14.0, 14.0), _rng.randf_range(0.5, 4.0), _rng.randf_range(-14.0, 14.0)),
 			"phase": _rng.randf() * TAU,
 			"speed": _rng.randf_range(0.8, 1.6),
 		})
+
+
+func _init_falling_leaves() -> void:
+	_leaf_mat = StandardMaterial3D.new()
+	_leaf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_leaf_mat.albedo_color = Color(0.46, 0.72, 0.28)
+	_leaf_mat.roughness = 0.85
+
+	var lmesh := QuadMesh.new()
+	lmesh.size = Vector2(0.24, 0.14)
+
+	for i in LEAF_COUNT:
+		var mi := MeshInstance3D.new()
+		mi.mesh = lmesh
+		mi.material_override = _leaf_mat
+		add_child(mi)
+		_leaves.append({
+			"node": mi,
+			"offset": Vector3(_rng.randf_range(-16.0, 16.0), _rng.randf_range(1.0, 12.0), _rng.randf_range(-16.0, 16.0)),
+			"phase": _rng.randf() * TAU,
+			"fall_speed": _rng.randf_range(0.85, 1.55),
+		})
+
+
+func _init_flying_birds() -> void:
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color(0.18, 0.20, 0.24)
+	bmat.roughness = 0.90
+
+	var wing_mesh := BoxMesh.new()
+	wing_mesh.size = Vector3(0.75, 0.06, 0.22)
+
+	for i in BIRD_COUNT:
+		var root := Node3D.new()
+		var left_w := MeshInstance3D.new()
+		left_w.mesh = wing_mesh
+		left_w.position = Vector3(-0.36, 0.0, 0.0)
+		left_w.material_override = bmat
+		root.add_child(left_w)
+
+		var right_w := MeshInstance3D.new()
+		right_w.mesh = wing_mesh
+		right_w.position = Vector3(0.36, 0.0, 0.0)
+		right_w.material_override = bmat
+		root.add_child(right_w)
+
+		add_child(root)
+		_birds.append({
+			"root": root,
+			"left": left_w,
+			"right": right_w,
+			"angle": _rng.randf() * TAU,
+			"radius": _rng.randf_range(22.0, 52.0),
+			"alt": _rng.randf_range(24.0, 38.0),
+			"speed": _rng.randf_range(0.24, 0.42),
+			"flap_phase": _rng.randf() * TAU,
+		})
+
+
+func spawn_swing_arc(pos: Vector3, aim_dir: Vector3, heavy: bool = false, style: int = 1) -> void:
+	for s in _swings:
+		if not bool(s["active"]):
+			s["active"] = true
+			s["t"] = 0.0
+			s["yaw_dir"] = -1.0 if style == 2 else 1.0
+			var node: MeshInstance3D = s["node"]
+			var mat: StandardMaterial3D = s["mat"]
+			var flat := Vector3(aim_dir.x, 0.0, aim_dir.z).normalized()
+			if flat.length_squared() < 0.01:
+				flat = Vector3.FORWARD
+			node.position = pos + flat * 1.45 + Vector3(0.0, 1.15, 0.0)
+			node.rotation = Vector3(0.25 if style == 3 else 0.0, atan2(flat.x, flat.z), 0.35 if style == 2 else -0.25)
+			node.scale = Vector3(1.35, 1.0, 1.35) if heavy else Vector3.ONE
+			mat.albedo_color = Color(1.0, 0.84, 0.34, 0.72) if heavy else Color(0.96, 0.98, 1.0, 0.56)
+			node.visible = true
+			return
 
 
 func spawn_wood_chips(pos: Vector3) -> void:
@@ -128,6 +233,14 @@ func spawn_combat_hit(pos: Vector3, heavy: bool = false) -> void:
 		var v := Vector3(_rng.randf_range(-4.5, 4.5), _rng.randf_range(2.0, 5.4), _rng.randf_range(-4.5, 4.5))
 		_spawn_particle(pos + Vector3(0.0, 1.1, 0.0), v, col, 2.6, 0.42, 12.0, Vector3.ONE * (0.95 if heavy else 0.70))
 	_spawn_ring(pos + Vector3(0.0, 0.85, 0.0), 2.4 if heavy else 1.6, Color(col.r, col.g, col.b, 0.80), 4.4)
+
+
+func spawn_pickup_burst(pos: Vector3) -> void:
+	for i in 8:
+		var ang := (float(i) / 8.0) * TAU
+		var v := Vector3(cos(ang) * 1.4, _rng.randf_range(2.4, 4.0), sin(ang) * 1.4)
+		_spawn_particle(pos + Vector3(0.0, 0.6, 0.0), v, Color(1.0, 0.88, 0.35), 2.2, 0.55, 3.0, Vector3.ONE * 0.65)
+	_spawn_ring(pos + Vector3(0.0, 0.2, 0.0), 1.8, Color(1.0, 0.90, 0.42, 0.72), 3.4)
 
 
 func spawn_step_puff(pos: Vector3, in_water: bool = false) -> void:
@@ -160,7 +273,6 @@ func spawn_build_burst(pos: Vector3) -> void:
 
 
 func update_vfx(delta: float, focus_pos: Vector3, biome_id: BiomeData.BiomeId, night_factor: float, wind_dir: Vector2, wind_strength: float) -> void:
-	# Update burst particles
 	for p in _particles:
 		if not bool(p["active"]):
 			continue
@@ -179,7 +291,6 @@ func update_vfx(delta: float, focus_pos: Vector3, biome_id: BiomeData.BiomeId, n
 			var ratio := clampf(life / maxf(0.01, float(p["max_life"])), 0.0, 1.0)
 			node.scale = (p["base_scale"] as Vector3) * ratio
 
-	# Update expanding rings
 	for r in _rings:
 		if not bool(r["active"]):
 			continue
@@ -195,7 +306,21 @@ func update_vfx(delta: float, focus_pos: Vector3, biome_id: BiomeData.BiomeId, n
 			node.scale = Vector3(sc, 1.0, sc)
 			mat.albedo_color.a = (1.0 - t) * 0.72
 
-	# Update ambient fireflies / dust motes
+	for s in _swings:
+		if not bool(s["active"]):
+			continue
+		var t: float = float(s["t"]) + delta * 5.8
+		s["t"] = t
+		var node: MeshInstance3D = s["node"]
+		var mat: StandardMaterial3D = s["mat"]
+		if t >= 1.0:
+			s["active"] = false
+			node.visible = false
+		else:
+			node.rotation.y += float(s["yaw_dir"]) * delta * 6.5
+			mat.albedo_color.a = (1.0 - t) * 0.65
+
+	# Ambient fireflies / dust motes
 	if _mote_mat != null:
 		var target_col := Color(0.95, 0.96, 0.62, 0.70)
 		match biome_id:
@@ -230,6 +355,47 @@ func update_vfx(delta: float, focus_pos: Vector3, biome_id: BiomeData.BiomeId, n
 		var mi: MeshInstance3D = m["node"]
 		mi.position = Vector3(focus_pos.x + off.x, focus_pos.y + off.y + sin(ph * 1.8) * 0.35, focus_pos.z + off.z)
 		mi.scale = Vector3.ONE * (0.65 + sin(ph * 2.8) * 0.35)
+
+	# Falling forest leaves
+	var show_leaves := (biome_id == BiomeData.BiomeId.DENSE_FOREST or biome_id == BiomeData.BiomeId.GRASSLAND or biome_id == BiomeData.BiomeId.ABANDONED_AREA)
+	for lf in _leaves:
+		var node: MeshInstance3D = lf["node"]
+		node.visible = show_leaves
+		if not show_leaves:
+			continue
+		var ph: float = float(lf["phase"]) + delta * 2.2
+		lf["phase"] = ph
+		var off: Vector3 = lf["offset"]
+		off.y -= float(lf["fall_speed"]) * delta
+		off.x += (wind_dir.x * wind_strength * 0.55 + sin(ph) * 0.9) * delta
+		off.z += (wind_dir.y * wind_strength * 0.55 + cos(ph * 0.8) * 0.9) * delta
+		if off.y < 0.0:
+			off.y = _rng.randf_range(8.5, 13.5)
+			off.x = _rng.randf_range(-15.0, 15.0)
+			off.z = _rng.randf_range(-15.0, 15.0)
+		lf["offset"] = off
+		node.position = focus_pos + off
+		node.rotation = Vector3(sin(ph * 1.3) * 0.8, ph, cos(ph * 1.1) * 0.6)
+
+	# Circling stylized birds overhead during daytime
+	var birds_vis := night_factor < 0.65
+	for b in _birds:
+		var root: Node3D = b["root"]
+		root.visible = birds_vis
+		if not birds_vis:
+			continue
+		var ang: float = float(b["angle"]) + float(b["speed"]) * delta
+		b["angle"] = ang
+		var rad: float = float(b["radius"])
+		var alt: float = float(b["alt"])
+		var bpos := Vector3(focus_pos.x + cos(ang) * rad, alt + sin(ang * 2.0) * 1.8, focus_pos.z + sin(ang) * rad)
+		root.position = bpos
+		root.rotation.y = -ang
+		var fp: float = float(b["flap_phase"]) + delta * 7.5
+		b["flap_phase"] = fp
+		var flap := sin(fp) * 0.55
+		(b["left"] as MeshInstance3D).rotation.z = flap
+		(b["right"] as MeshInstance3D).rotation.z = -flap
 
 
 func _spawn_particle(

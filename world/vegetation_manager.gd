@@ -36,10 +36,11 @@ func _init_shared_materials() -> void:
 	_cave_mat.roughness = 0.94
 
 
-func update_wind_uniforms(wind_dir: Vector2, wind_strength: float) -> void:
+func update_wind_uniforms(wind_dir: Vector2, wind_strength: float, player_pos: Vector3 = Vector3(0.0, -999.0, 0.0)) -> void:
 	for sm in _wind_materials:
 		sm.set_shader_parameter("wind_dir", wind_dir)
 		sm.set_shader_parameter("wind_strength", wind_strength)
+		sm.set_shader_parameter("player_pos", player_pos)
 
 
 func get_mesh_for_asset(gltf_path: String) -> Mesh:
@@ -69,8 +70,9 @@ func _apply_wind_shader_to_foliage(mesh: Mesh, gltf_path: String) -> void:
 	if is_rock_or_pebble:
 		return
 	var is_tree := gltf_path.contains("Tree") or gltf_path.contains("Pine")
-	var sway_amt := 0.085 if is_tree else 0.165
+	var sway_amt := 0.09 if is_tree else 0.17
 	var anchor_y := 1.6 if is_tree else 0.05
+	var bend_str := 0.0 if is_tree else 0.58
 
 	var surf_count := mesh.get_surface_count()
 	for s in range(surf_count):
@@ -80,7 +82,6 @@ func _apply_wind_shader_to_foliage(mesh: Mesh, gltf_path: String) -> void:
 		var bm := mat as BaseMaterial3D
 		if bm.albedo_texture == null:
 			continue
-		# Skip tree bark surfaces so trunks remain sturdy while leaves & grass sway
 		var tex_path := bm.albedo_texture.resource_path
 		if is_tree and tex_path.contains("Bark"):
 			continue
@@ -90,6 +91,7 @@ func _apply_wind_shader_to_foliage(mesh: Mesh, gltf_path: String) -> void:
 		sm.set_shader_parameter("albedo_tint", bm.albedo_color)
 		sm.set_shader_parameter("sway_amount", sway_amt)
 		sm.set_shader_parameter("height_anchor", anchor_y)
+		sm.set_shader_parameter("player_bend_strength", bend_str)
 		mesh.surface_set_material(s, sm)
 		_wind_materials.append(sm)
 

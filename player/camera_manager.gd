@@ -20,12 +20,15 @@ var _head_pivot: Node3D = null
 var _spring_arm: SpringArm3D = null
 var _fp_weapon_pivot: Node3D = null
 var _fp_weapon_holder: Node3D = null
+var _fp_arm_node: Node3D = null
 var _character_visual: Node3D = null
 var _look_touch_index: int = -1
 
+var _cam_blend: float = 0.0 # 0.0 = FPP, 1.0 = TPP
 var _swing_timer: float = 0.0
 var _swing_duration: float = 0.28
 var _swing_style: int = 1
+var _use_item_timer: float = 0.0
 var _swap_timer: float = 0.0
 var _bob_phase: float = 0.0
 var _sway_offset: Vector2 = Vector2.ZERO
@@ -34,11 +37,12 @@ var _land_dip: float = 0.0
 var _land_vel: float = 0.0
 var _shake_amount: float = 0.0
 var _base_head_y: float = 1.56
+const TPP_SPRING_LENGTH := 4.6
 
 
 func _ready() -> void:
 	_build_rig()
-	set_camera_mode(CameraMode.FIRST_PERSON)
+	set_camera_mode(CameraMode.FIRST_PERSON, true)
 
 
 func _build_rig() -> void:
@@ -48,9 +52,9 @@ func _build_rig() -> void:
 	add_child(_head_pivot)
 
 	_spring_arm = SpringArm3D.new()
-	_spring_arm.name = "ThirdPersonSpringArm"
-	_spring_arm.spring_length = 4.6
-	_spring_arm.margin = 0.25
+	_spring_arm.name = "CameraSpringArm"
+	_spring_arm.spring_length = 0.0
+	_spring_arm.margin = 0.22
 	_spring_arm.collision_mask = 4 | 8
 	_head_pivot.add_child(_spring_arm)
 
@@ -59,12 +63,43 @@ func _build_rig() -> void:
 	camera.fov = 74.0
 	camera.near = 0.08
 	camera.far = 180.0
-	_head_pivot.add_child(camera)
+	_spring_arm.add_child(camera)
 
 	_fp_weapon_pivot = Node3D.new()
 	_fp_weapon_pivot.name = "FPWeaponPivot"
 	_fp_weapon_pivot.position = Vector3(0.42, -0.34, -0.62)
 	camera.add_child(_fp_weapon_pivot)
+
+	# Stylized First-Person Forearm + Gauntlet holding the weapon/axe
+	_fp_arm_node = Node3D.new()
+	_fp_arm_node.name = "FPHandVisual"
+	_fp_weapon_pivot.add_child(_fp_arm_node)
+
+	var sleeve_mat := StandardMaterial3D.new()
+	sleeve_mat.albedo_color = Color(0.24, 0.34, 0.44)
+	sleeve_mat.roughness = 0.78
+
+	var glove_mat := StandardMaterial3D.new()
+	glove_mat.albedo_color = Color(0.36, 0.24, 0.16)
+	glove_mat.roughness = 0.72
+
+	var forearm := MeshInstance3D.new()
+	var arm_mesh := CapsuleMesh.new()
+	arm_mesh.radius = 0.062
+	arm_mesh.height = 0.42
+	forearm.mesh = arm_mesh
+	forearm.position = Vector3(0.05, -0.14, 0.16)
+	forearm.rotation_degrees = Vector3(68.0, -14.0, 12.0)
+	forearm.material_override = sleeve_mat
+	_fp_arm_node.add_child(forearm)
+
+	var hand := MeshInstance3D.new()
+	var hand_mesh := BoxMesh.new()
+	hand_mesh.size = Vector3(0.11, 0.11, 0.13)
+	hand.mesh = hand_mesh
+	hand.position = Vector3(0.0, -0.02, -0.01)
+	hand.material_override = glove_mat
+	_fp_arm_node.add_child(hand)
 
 	_fp_weapon_holder = Node3D.new()
 	_fp_weapon_holder.name = "FPWeaponHolder"
@@ -73,7 +108,7 @@ func _build_rig() -> void:
 
 func bind_character_visual(char_node: Node3D) -> void:
 	_character_visual = char_node
-	_apply_mode_visuals()
+	_sync_mode_visibility()
 
 
 func set_fp_weapon_model(model_path: String) -> void:
@@ -99,6 +134,10 @@ func trigger_fp_swing(style: int = 1) -> void:
 	_swing_timer = _swing_duration
 
 
+func trigger_fp_use_item() -> void:
+	_use_item_timer = 0.42
+
+
 func trigger_land_dip(strength: float = 0.16) -> void:
 	_land_vel = -clampf(strength, 0.05, 0.30) * 6.5
 
@@ -112,24 +151,28 @@ func apply_performance_settings(perf: PerformanceManager) -> void:
 		camera.far = perf.get_float("camera_far", 160.0)
 
 
-func set_camera_mode(new_mode: CameraMode) -> void:
+func set_camera_mode(new_mode: CameraMode, instant: bool = false) -> void:
 	mode = new_mode
-	_apply_mode_visuals()
+	if instant:
+		_cam_blend = 0.0 if mode == CameraMode.FIRST_PERSON else 1.0
+		if _spring_arm != null:
+			_spring_arm.spring_length = _cam_blend * TPP_SPRING_LENGTH
+	_sync_mode_visibility()
 	camera_mode_changed.emit(get_mode_name())
 
 
 func set_camera_mode_by_name(m_name: String) -> void:
 	if m_name.to_upper() == "TPP" or m_name.to_upper() == "THIRD_PERSON":
-		set_camera_mode(CameraMode.THIRD_PERSON)
+		set_camera_mode(CameraMode.THIRD_PERSON, true)
 	else:
-		set_camera_mode(CameraMode.FIRST_PERSON)
+		set_camera_mode(CameraMode.FIRST_PERSON, true)
 
 
 func toggle_camera_mode() -> String:
 	if mode == CameraMode.FIRST_PERSON:
-		set_camera_mode(CameraMode.THIRD_PERSON)
+		set_camera_mode(CameraMode.THIRD_PERSON, false)
 	else:
-		set_camera_mode(CameraMode.FIRST_PERSON)
+		set_camera_mode(CameraMode.FIRST_PERSON, false)
 	return get_mode_name()
 
 
@@ -137,34 +180,12 @@ func get_mode_name() -> String:
 	return "FPP" if mode == CameraMode.FIRST_PERSON else "TPP"
 
 
-func _apply_mode_visuals() -> void:
-	if camera == null:
-		return
-	var parent := camera.get_parent()
-	if mode == CameraMode.FIRST_PERSON:
-		if parent != _head_pivot:
-			if parent != null:
-				parent.remove_child(camera)
-			_head_pivot.add_child(camera)
-		camera.position = Vector3.ZERO
-		camera.rotation = Vector3.ZERO
-		camera.fov = 74.0
-		if _fp_weapon_pivot != null:
-			_fp_weapon_pivot.visible = true
-		if _character_visual != null:
-			_character_visual.visible = false
-	else:
-		if parent != _spring_arm:
-			if parent != null:
-				parent.remove_child(camera)
-			_spring_arm.add_child(camera)
-		camera.position = Vector3.ZERO
-		camera.rotation = Vector3.ZERO
-		camera.fov = 64.0
-		if _fp_weapon_pivot != null:
-			_fp_weapon_pivot.visible = false
-		if _character_visual != null:
-			_character_visual.visible = true
+func _sync_mode_visibility() -> void:
+	var show_fp := _cam_blend < 0.24
+	if _fp_weapon_pivot != null:
+		_fp_weapon_pivot.visible = show_fp
+	if _character_visual != null:
+		_character_visual.visible = not show_fp
 
 
 func _input(event: InputEvent) -> void:
@@ -200,21 +221,34 @@ func update_rig(delta: float, is_moving: bool, is_sprinting: bool, strafe_input:
 	if _head_pivot == null or camera == null:
 		return
 
+	# Smooth FPP <-> TPP transition along SpringArm3D
+	var target_blend := 0.0 if mode == CameraMode.FIRST_PERSON else 1.0
+	_cam_blend = lerpf(_cam_blend, target_blend, minf(1.0, delta * 9.5))
+	if absf(_cam_blend - target_blend) < 0.005:
+		_cam_blend = target_blend
+	if _spring_arm != null:
+		_spring_arm.spring_length = _cam_blend * TPP_SPRING_LENGTH
+	_sync_mode_visibility()
+
 	# Spring-damped landing head dip
 	_land_vel += (-_land_dip * 58.0 - _land_vel * 11.0) * delta
 	_land_dip += _land_vel * delta
 	_land_dip = clampf(_land_dip, -0.26, 0.10)
 
-	# Smooth strafe roll tilt (FPP immersion)
-	var target_tilt := -strafe_input * (0.032 if mode == CameraMode.FIRST_PERSON else 0.012)
+	# Smooth strafe roll tilt
+	var target_tilt := -strafe_input * lerpf(0.032, 0.012, _cam_blend)
 	_strafe_tilt = lerpf(_strafe_tilt, target_tilt, minf(1.0, delta * 9.0))
 
-	# Dynamic Sprint FOV kick
-	var base_fov := 74.0 if mode == CameraMode.FIRST_PERSON else 64.0
+	# Dynamic FOV blend + Sprint FOV kick
+	var base_fov := lerpf(74.0, 64.0, _cam_blend)
 	var target_fov := base_fov + (6.0 if is_sprinting else 0.0)
 	camera.fov = lerpf(camera.fov, target_fov, minf(1.0, delta * 7.5))
 
-	# Micro camera shake decay
+	# Light FPP head walk-bob
+	var head_bob_y := 0.0
+	if is_moving and _cam_blend < 0.35:
+		head_bob_y = sin(_bob_phase * 2.0) * (0.042 if is_sprinting else 0.024) * (1.0 - _cam_blend)
+
 	var shake_off := Vector3.ZERO
 	if _shake_amount > 0.005:
 		_shake_amount = maxf(0.0, _shake_amount - delta * 4.5)
@@ -224,20 +258,19 @@ func update_rig(delta: float, is_moving: bool, is_sprinting: bool, strafe_input:
 			0.0
 		)
 
-	_head_pivot.position = Vector3(shake_off.x, _base_head_y + _land_dip + shake_off.y, 0.0)
+	_head_pivot.position = Vector3(shake_off.x, _base_head_y + _land_dip + head_bob_y + shake_off.y, 0.0)
 	_head_pivot.rotation.y = yaw
 	_head_pivot.rotation.x = pitch
 	_head_pivot.rotation.z = _strafe_tilt
 
-	# Smooth weapon sway decay
 	_sway_offset = _sway_offset.lerp(Vector2.ZERO, minf(1.0, delta * 9.5))
 
-	if _fp_weapon_pivot != null and _fp_weapon_pivot.visible:
-		if is_moving:
-			_bob_phase += delta * (12.0 if is_sprinting else 8.0)
-		else:
-			_bob_phase += delta * 1.8
+	if is_moving:
+		_bob_phase += delta * (12.0 if is_sprinting else 8.0)
+	else:
+		_bob_phase += delta * 1.8
 
+	if _fp_weapon_pivot != null and _fp_weapon_pivot.visible:
 		var bob_amp := 0.034 if is_sprinting else (0.022 if is_moving else 0.006)
 		var bob_x := sin(_bob_phase) * bob_amp
 		var bob_y := absf(cos(_bob_phase)) * bob_amp * 1.1
@@ -252,22 +285,24 @@ func update_rig(delta: float, is_moving: bool, is_sprinting: bool, strafe_input:
 		var base_pos := Vector3(0.42 + bob_x + _sway_offset.x, -0.34 - bob_y + _sway_offset.y + sprint_drop + swap_drop + _land_dip * 0.35, -0.62)
 		var base_rot := sprint_rot + Vector3(_sway_offset.y * 1.4, _sway_offset.x * 1.6, 0.0)
 
-		if _swing_timer > 0.0:
+		if _use_item_timer > 0.0:
+			_use_item_timer = maxf(0.0, _use_item_timer - delta)
+			var u_arc := sin((1.0 - _use_item_timer / 0.42) * PI)
+			base_pos += Vector3(-0.26 * u_arc, 0.16 * u_arc, 0.12 * u_arc)
+			base_rot += Vector3(0.45 * u_arc, 0.65 * u_arc, 0.25 * u_arc)
+		elif _swing_timer > 0.0:
 			_swing_timer = maxf(0.0, _swing_timer - delta)
 			var t := 1.0 - (_swing_timer / maxf(0.01, _swing_duration))
 			var arc := sin(t * PI)
 			match _swing_style:
 				2:
-					# Left-to-right diagonal slash
 					base_pos += Vector3(-0.32 * arc, 0.05 * arc, -0.22 * arc)
 					base_rot += Vector3(-0.65 * arc, -0.95 * arc, -0.55 * arc)
 				3:
-					# Heavy overhead chop finisher
 					var windup := sin(clampf(t * 2.5, 0.0, 1.0) * PI)
 					base_pos += Vector3(-0.14 * arc, 0.16 * windup - 0.24 * arc, -0.28 * arc)
 					base_rot += Vector3(-1.35 * arc, 0.25 * arc, 0.18 * arc)
 				_:
-					# Crisp right-to-left horizontal slash
 					base_pos += Vector3(-0.26 * arc, -0.06 * arc, -0.20 * arc)
 					base_rot += Vector3(-0.85 * arc, 0.72 * arc, 0.42 * arc)
 

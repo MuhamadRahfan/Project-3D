@@ -145,7 +145,7 @@ func _process(delta: float) -> void:
 	var wind_str := wm.wind_strength if wm != null else 1.5
 	var rain_f := wm.rain_intensity if wm != null else 0.0
 	chunk_manager.update_shader_uniforms(rain_f, rain_f, environment_manager.night_factor, wind_dir)
-	vegetation_manager.update_wind_uniforms(wind_dir, wind_str)
+	vegetation_manager.update_wind_uniforms(wind_dir, wind_str, ppos)
 	if vfx_manager != null:
 		vfx_manager.update_vfx(delta, ppos, cur_biome.biome_id, environment_manager.night_factor, wind_dir, wind_str)
 
@@ -217,6 +217,8 @@ func try_harvest_world(world_pos: Vector3, reach: float, dmg: int = 1) -> Dictio
 		if bool(res.get("destroyed", false)):
 			var coord: Vector2i = res["coord"] as Vector2i
 			save_system.mark_object_destroyed(coord.x, coord.y, String(res["obj_id"]))
+			if vfx_manager != null:
+				vfx_manager.spawn_pickup_burst(wpos)
 	return res
 
 
@@ -234,7 +236,8 @@ func try_player_interact(p: PlayerController) -> String:
 
 	var biome := biome_manager.sample_biome_data(p.global_position.x, p.global_position.z)
 	_forage_cd = 4.0
-	spawn_heal_vfx(p.global_position)
+	if vfx_manager != null:
+		vfx_manager.spawn_pickup_burst(p.global_position)
 	match biome.biome_id:
 		BiomeData.BiomeId.DENSE_FOREST, BiomeData.BiomeId.GRASSLAND:
 			p.add_resource("berries", 2)
@@ -276,6 +279,11 @@ func spawn_step_vfx(pos: Vector3, in_water: bool) -> void:
 func spawn_heal_vfx(pos: Vector3) -> void:
 	if vfx_manager != null:
 		vfx_manager.spawn_heal_sparkle(pos)
+
+
+func spawn_swing_vfx(pos: Vector3, aim_dir: Vector3, heavy: bool, style: int) -> void:
+	if vfx_manager != null:
+		vfx_manager.spawn_swing_arc(pos, aim_dir, heavy, style)
 
 
 func is_near_campfire(world_pos: Vector3) -> bool:

@@ -20,6 +20,10 @@ var joystick: TouchJoystick = null
 var _hp_bar: ProgressBar = null
 var _stamina_bar: ProgressBar = null
 var _hunger_bar: ProgressBar = null
+var _target_hp: float = 100.0
+var _target_stamina: float = 100.0
+var _target_hunger: float = 100.0
+var _stats_initialized: bool = false
 var _weapon_label: Label = null
 var _swap_btn: Button = null
 
@@ -432,11 +436,16 @@ func is_menu_open() -> bool:
 
 func set_stats(hp: float, max_hp: float, stam: float, max_stam: float, hung: float) -> void:
 	_hp_bar.max_value = maxf(1.0, max_hp)
-	_hp_bar.value = hp
 	_stamina_bar.max_value = maxf(1.0, max_stam)
-	_stamina_bar.value = stam
 	_hunger_bar.max_value = 100.0
-	_hunger_bar.value = hung
+	_target_hp = clampf(hp, 0.0, _hp_bar.max_value)
+	_target_stamina = clampf(stam, 0.0, _stamina_bar.max_value)
+	_target_hunger = clampf(hung, 0.0, 100.0)
+	if not _stats_initialized:
+		_stats_initialized = true
+		_hp_bar.value = _target_hp
+		_stamina_bar.value = _target_stamina
+		_hunger_bar.value = _target_hunger
 
 
 func set_inventory(w: int, s: int, o: int, b: int) -> void:
@@ -480,6 +489,15 @@ func flash_damage() -> void:
 
 
 func _process(delta: float) -> void:
+	# Smooth animated transitions for HP, Stamina, and Hunger bars
+	var bar_t := minf(1.0, delta * 9.0)
+	if _hp_bar != null:
+		_hp_bar.value = lerpf(_hp_bar.value, _target_hp, bar_t)
+	if _stamina_bar != null:
+		_stamina_bar.value = lerpf(_stamina_bar.value, _target_stamina, bar_t)
+	if _hunger_bar != null:
+		_hunger_bar.value = lerpf(_hunger_bar.value, _target_hunger, bar_t)
+
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:

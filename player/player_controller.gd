@@ -40,6 +40,8 @@ var camera_manager: CameraManager = null
 var _world_ref: Node = null
 var _character_root: Node3D = null
 var _anim_player: AnimationPlayer = null
+var _anim_tree: AnimationTree = null
+var _action_anim_node: AnimationNodeAnimation = null
 var _hand_r_attach: BoneAttachment3D = null
 var _ground_ray: RayCast3D = null
 var _col_shape: CollisionShape3D = null
@@ -52,7 +54,8 @@ var _hurt_iframe: float = 0.0
 var _campfire_heal_accum: float = 0.0
 var _hunger_tick: float = 0.0
 var _step_timer: float = 0.0
-var _idle_variant_timer: float = 6.0
+var _blend_loco: Vector2 = Vector2.ZERO
+var _air_blend: float = 0.0
 var _was_grounded: bool = true
 var _air_fall_speed: float = 0.0
 var _current_anim: String = ""
@@ -91,6 +94,8 @@ func setup_player(world_node: Node, saved_data: Dictionary) -> void:
 	_combo_step = 0
 	_combo_reset_timer = 0.0
 	_action_anim_lock = 0.0
+	_blend_loco = Vector2.ZERO
+	_air_blend = 0.0
 	_was_grounded = true
 
 	hero_id = String(saved_data.get("hero_id", "Knight"))
@@ -125,6 +130,8 @@ func _mount_character_model() -> void:
 		_character_root.queue_free()
 		_character_root = null
 	_hand_r_attach = null
+	_anim_tree = null
+	_action_anim_node = null
 
 	var cfg: Dictionary = GameConfig.HEROES.get(hero_id, GameConfig.HEROES["Knight"])
 	var packed := load(String(cfg["model_path"])) as PackedScene
@@ -150,6 +157,7 @@ func _mount_character_model() -> void:
 			var anim := _anim_player.get_animation(anim_name)
 			if anim != null:
 				anim.loop_mode = Animation.LOOP_LINEAR if s in looping else Animation.LOOP_NONE
+		_build_animation_tree()
 
 	var skel := _find_skeleton(_character_root)
 	if skel != null:
@@ -158,7 +166,64 @@ func _mount_character_model() -> void:
 		skel.add_child(_hand_r_attach)
 
 	camera_manager.bind_character_visual(_character_root)
-	_play_anim("Idle_A", true)
+
+
+func _build_animation_tree() -> void:
+	if _anim_player == null or _character_root == null:
+		return
+	var blend_tree := AnimationNodeBlendTree.new()
+
+	# 2D BlendSpace for silky velocity-driven locomotion (Idle -> Walk -> Run/Sprint -> Strafe/Back)
+	var bs2d := AnimationNodeBlendSpace2D.new()
+	bs2d.min_space = Vector2(-1.2, -1.0)
+	bs2d.max_space = Vector2(1.2, 1.2)
+	bs2d.blend_mode = AnimationNodeBlendSpace2D.BLEND_MODE_INTERPOLATED
+
+	var pts: Array[Dictionary] = [
+		{"anim": "Idle_A", "pos": Vector2(0.0, 0.0)},
+		{"anim": "Walking_A", "pos": Vector2(0.0, 0.55)},
+		{"anim": "Running_A", "pos": Vector2(0.0, 1.0)},
+		{"anim": "Walking_Backwards", "pos": Vector2(0.0, -0.55)},
+		{"anim": "Running_Strafe_Left", "pos": Vector2(-0.85, 0.15)},
+		{"anim": "Running_Strafe_Right", "pos": Vector2(0.85, 0.15)},
+	]
+	for pt in pts:
+		var aname: String = String(pt["anim"])
+		if _anim_player.has_animation(aname):
+			var an := AnimationNodeAnimation.new()
+			an.animation = aname
+			bs2d.add_blend_point(an, pt["pos"] as Vector2)
+
+	var air_anim := AnimationNodeAnimation.new()
+	air_anim.animation = "Jump_Idle" if _anim_player.has_animation("Jump_Idle") else "Idle_A"
+
+	var air_blend := AnimationNodeBlend2.new()
+
+	_action_anim_node = AnimationNodeAnimation.new()
+	_action_anim_node.animation = "Melee_1H_Attack_Slice_Horizontal" if _anim_player.has_animation("Melee_1H_Attack_Slice_Horizontal") else "Idle_A"
+
+	var oneshot := AnimationNodeOneShot.new()
+	oneshot.fadein_time = 0.08
+	oneshot.fadeout_time = 0.14
+
+	blend_tree.add_node("Locomotion", bs2d)
+	blend_tree.add_node("AirAnim", air_anim)
+	blend_tree.add_node("AirBlend", air_blend)
+	blend_tree.add_node("ActionAnim", _action_anim_node)
+	blend_tree.add_node("ActionOneShot", oneshot)
+
+	blend_tree.connect_node("AirBlend", 0, "Locomotion")
+	blend_tree.connect_node("AirBlend", 1, "AirAnim")
+	blend_tree.connect_node("ActionOneShot", 0, "AirBlend")
+	blend_tree.connect_node("ActionOneShot", 1, "ActionAnim")
+	blend_tree.connect_node("output", 0, "ActionOneShot")
+
+	_anim_tree = AnimationTree.new()
+	_anim_tree.name = "SurvivalAnimTree"
+	_character_root.add_child(_anim_tree)
+	_anim_tree.anim_player = _anim_tree.get_path_to(_anim_player)
+	_anim_tree.tree_root = blend_tree
+	_anim_tree.active = true
 
 
 func _equip_active_weapon() -> void:
@@ -255,23 +320,25 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	# Touchdown detection -> Jump_Land animation + spring camera dip + dust/splash VFX
+	# Touchdown detection -> Jump_Land animation + spring camera dip + dust/splash VFX + landing SFX
 	var now_grounded := is_on_floor() or (_ground_ray != null and _ground_ray.is_colliding())
 	if now_grounded and not _was_grounded and _air_fall_speed > 3.5:
 		camera_manager.trigger_land_dip(clampf(_air_fall_speed * 0.018, 0.08, 0.24))
 		if _world_ref.has_method("spawn_step_vfx"):
 			_world_ref.spawn_step_vfx(global_position, is_in_water)
+		AudioManager.play_sfx("dodge" if is_in_water else "hit", -11.0 if is_in_water else -14.0, 0.16)
 		if _action_anim_lock <= 0.0:
 			_action_anim_lock = 0.16
 			_play_anim("Jump_Land", true, 0.08)
 		_air_fall_speed = 0.0
 	_was_grounded = now_grounded
 
-	# Footstep dust / water splash rhythm while moving on ground
+	# Footstep dust / water splash & rhythmic footstep audio while moving on ground
 	if is_moving and now_grounded:
 		_step_timer -= delta
 		if _step_timer <= 0.0:
-			_step_timer = 0.30 if is_sprinting else 0.48
+			_step_timer = 0.28 if is_sprinting else 0.46
+			AudioManager.play_sfx("dodge" if is_in_water else "click", -13.0 if is_in_water else -16.0, 0.22)
 			if is_sprinting or is_in_water:
 				if _world_ref.has_method("spawn_step_vfx"):
 					_world_ref.spawn_step_vfx(global_position, is_in_water)
@@ -308,13 +375,35 @@ func _physics_process(delta: float) -> void:
 
 
 func _update_locomotion_animation(delta: float, grounded: bool, is_moving: bool, is_sprinting: bool, input_vec: Vector2) -> void:
+	if _anim_tree != null and _anim_tree.active:
+		var target_blend := Vector2.ZERO
+		if is_moving:
+			if camera_manager.mode == CameraManager.CameraMode.THIRD_PERSON:
+				# In TPP the character rotates toward movement direction -> smooth Walk -> Sprint forward blend
+				target_blend = Vector2(0.0, 1.0 if is_sprinting else 0.55)
+			else:
+				# In FPP (or strafe-locked), drive full 2D directional BlendSpace (forward/back/strafe/sprint)
+				if is_sprinting:
+					target_blend = Vector2(input_vec.x * 0.35, 1.0)
+				elif input_vec.y > 0.45 and absf(input_vec.x) < 0.4:
+					target_blend = Vector2(0.0, -0.55)
+				elif absf(input_vec.x) > 0.65 and absf(input_vec.y) < 0.35:
+					target_blend = Vector2(0.85 if input_vec.x > 0.0 else -0.85, 0.15)
+				else:
+					target_blend = Vector2(input_vec.x * 0.3, 0.55)
+		_blend_loco = _blend_loco.lerp(target_blend, minf(1.0, delta * 10.0))
+		_anim_tree.set("parameters/Locomotion/blend_position", _blend_loco)
+		_air_blend = lerpf(_air_blend, 0.0 if grounded else 1.0, minf(1.0, delta * 12.0))
+		_anim_tree.set("parameters/AirBlend/blend_amount", _air_blend)
+		return
+
+	# Fallback when AnimationTree is unavailable
 	if _action_anim_lock > 0.0:
 		return
 	if not grounded:
 		_play_anim("Jump_Idle", false, 0.14)
 		return
 	if is_moving:
-		_idle_variant_timer = 6.0
 		if is_sprinting:
 			_play_anim("Running_A", false, 0.12)
 		elif input_vec.y > 0.45 and absf(input_vec.x) < 0.4:
@@ -324,12 +413,7 @@ func _update_locomotion_animation(delta: float, grounded: bool, is_moving: bool,
 		else:
 			_play_anim("Walking_A", false, 0.14)
 	else:
-		_idle_variant_timer -= delta
-		if _idle_variant_timer <= 0.0:
-			_idle_variant_timer = randf_range(7.0, 12.0)
-			_play_anim("Idle_B", true, 0.25)
-		elif _current_anim != "Idle_B":
-			_play_anim("Idle_A", false, 0.20)
+		_play_anim("Idle_A", false, 0.20)
 
 
 func trigger_jump() -> void:
@@ -365,6 +449,8 @@ func trigger_manual_attack() -> void:
 
 	var aim_origin := camera_manager.get_aim_origin()
 	var aim_dir := camera_manager.get_aim_direction()
+	if _world_ref.has_method("spawn_swing_vfx"):
+		_world_ref.spawn_swing_vfx(global_position, aim_dir, is_heavy, _combo_step)
 
 	# 1. Manual Combat Hit Check
 	var dmg := 38.0 if is_heavy else 24.0
@@ -408,6 +494,7 @@ func trigger_interact() -> void:
 	if msg != "":
 		_action_anim_lock = 0.35
 		_play_anim("PickUp", true, 0.08)
+		camera_manager.trigger_fp_use_item()
 		action_message.emit(msg)
 
 
@@ -422,6 +509,7 @@ func eat_berry() -> void:
 	hp = minf(max_hp, hp + 18.0)
 	_action_anim_lock = 0.38
 	_play_anim("Use_Item", true, 0.08)
+	camera_manager.trigger_fp_use_item()
 	if _world_ref != null and _world_ref.has_method("spawn_heal_vfx"):
 		_world_ref.spawn_heal_vfx(global_position)
 	AudioManager.play_sfx("pickup", -4.0, 0.08)
@@ -513,6 +601,17 @@ func _emit_all_state() -> void:
 
 func _play_anim(anim_name: String, force: bool = false, blend: float = 0.14) -> void:
 	if _anim_player == null or not _anim_player.has_animation(anim_name):
+		return
+	if anim_name == "Death_A":
+		if _anim_tree != null:
+			_anim_tree.active = false
+		_current_anim = anim_name
+		_anim_player.play(anim_name, blend)
+		return
+	if _anim_tree != null and _anim_tree.active and _action_anim_node != null:
+		_action_anim_node.animation = anim_name
+		_anim_tree.set("parameters/ActionOneShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+		_current_anim = anim_name
 		return
 	if not force and _current_anim == anim_name and _anim_player.is_playing():
 		return
