@@ -95,8 +95,12 @@ func get_center_screen() -> Vector2:
 	return global_position + size * 0.5
 
 
+func _is_active_visible() -> bool:
+	return is_visible_in_tree() if is_inside_tree() else visible
+
+
 func contains_screen_point(pt: Vector2) -> bool:
-	if not is_visible_in_tree():
+	if not _is_active_visible():
 		return false
 	var c := get_center_screen()
 	var r := get_radius() * 1.08
@@ -117,12 +121,12 @@ func _force_release() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not is_visible_in_tree():
+	if not _is_active_visible():
 		if _is_pressed or _active_touch_index != -1:
 			_force_release()
 		return
 
-	if not edit_mode and get_tree() != null and get_tree().paused:
+	if not edit_mode and is_inside_tree() and get_tree() != null and get_tree().paused:
 		if _is_pressed:
 			_force_release()
 		return
@@ -138,7 +142,7 @@ func _input(event: InputEvent) -> void:
 					queue_redraw()
 				else:
 					_trigger_press()
-				if get_viewport() != null:
+				if is_inside_tree() and get_viewport() != null:
 					get_viewport().set_input_as_handled()
 		else:
 			if st.index == _active_touch_index:
@@ -148,13 +152,13 @@ func _input(event: InputEvent) -> void:
 					queue_redraw()
 				else:
 					_trigger_release()
-				if get_viewport() != null:
+				if is_inside_tree() and get_viewport() != null:
 					get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
 		if edit_mode and sd.index == _active_touch_index:
 			layout_dragged.emit(control_id, sd.position - _drag_offset)
-			if get_viewport() != null:
+			if is_inside_tree() and get_viewport() != null:
 				get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
@@ -166,30 +170,30 @@ func _input(event: InputEvent) -> void:
 				_is_pressed = true
 				_drag_offset = mb.position - get_center_screen()
 				queue_redraw()
-				if get_viewport() != null:
+				if is_inside_tree() and get_viewport() != null:
 					get_viewport().set_input_as_handled()
 			elif not mb.pressed and _mouse_dragging:
 				_mouse_dragging = false
 				_is_pressed = false
 				queue_redraw()
-				if get_viewport() != null:
+				if is_inside_tree() and get_viewport() != null:
 					get_viewport().set_input_as_handled()
 		elif allow_mouse_click and Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
 			if mb.pressed and contains_screen_point(mb.position):
 				_mouse_dragging = true
 				_trigger_press()
-				if get_viewport() != null:
+				if is_inside_tree() and get_viewport() != null:
 					get_viewport().set_input_as_handled()
 			elif not mb.pressed and _mouse_dragging:
 				_mouse_dragging = false
 				_trigger_release()
-				if get_viewport() != null:
+				if is_inside_tree() and get_viewport() != null:
 					get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion:
 		if edit_mode and _mouse_dragging:
 			var mm := event as InputEventMouseMotion
 			layout_dragged.emit(control_id, mm.position - _drag_offset)
-			if get_viewport() != null:
+			if is_inside_tree() and get_viewport() != null:
 				get_viewport().set_input_as_handled()
 
 

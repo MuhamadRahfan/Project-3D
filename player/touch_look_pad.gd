@@ -39,12 +39,16 @@ func get_active_touch_index() -> int:
 	return _touch_index
 
 
+func _is_active_visible() -> bool:
+	return is_visible_in_tree() if is_inside_tree() else visible
+
+
 func _input(event: InputEvent) -> void:
-	if not enabled or edit_mode or not is_visible_in_tree():
+	if not enabled or edit_mode or not _is_active_visible():
 		if _touch_index != -1:
 			cancel_touch()
 		return
-	if get_tree() != null and get_tree().paused:
+	if is_inside_tree() and get_tree() != null and get_tree().paused:
 		if _touch_index != -1:
 			cancel_touch()
 		return
@@ -66,9 +70,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not enabled or edit_mode or not is_visible_in_tree():
+	if not enabled or edit_mode or not _is_active_visible():
 		return
-	if get_tree() != null and get_tree().paused:
+	if is_inside_tree() and get_tree() != null and get_tree().paused:
 		return
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
@@ -77,20 +81,23 @@ func _unhandled_input(event: InputEvent) -> void:
 				_touch_index = st.index
 				_last_touch_pos = st.position
 				_is_dragging = false
-				if get_viewport() != null:
+				if is_inside_tree() and get_viewport() != null:
 					get_viewport().set_input_as_handled()
 
 
 func _is_in_look_zone(pt: Vector2) -> bool:
-	var vp := get_viewport_rect().size
+	var vp := get_viewport_rect().size if is_inside_tree() else size
 	if vp.x <= 1.0 or vp.y <= 1.0:
-		return false
+		vp = Vector2(1280.0, 720.0)
 	return pt.x >= vp.x * min_x_ratio and pt.y >= top_margin_px
 
 
 func _hits_excluded_control(pt: Vector2) -> bool:
 	for ctrl in exclusion_controls:
-		if ctrl == null or not is_instance_valid(ctrl) or not ctrl.is_visible_in_tree():
+		if ctrl == null or not is_instance_valid(ctrl):
+			continue
+		var ctrl_vis := ctrl.is_visible_in_tree() if ctrl.is_inside_tree() else ctrl.visible
+		if not ctrl_vis:
 			continue
 		if ctrl.has_method("contains_screen_point"):
 			if bool(ctrl.call("contains_screen_point", pt)):

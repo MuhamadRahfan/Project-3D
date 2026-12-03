@@ -279,6 +279,7 @@ func _initialize() -> void:
 	)
 
 	# Bind settings to HUD, PlayerController & CameraManager
+	cam_mgr.ensure_rig()
 	hud.bind_control_settings(ctrl_cfg2)
 	hud.recompute_layout(Vector2(1280.0, 720.0))
 	pc.apply_control_settings(ctrl_cfg2)

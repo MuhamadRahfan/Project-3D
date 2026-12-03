@@ -78,8 +78,12 @@ func get_center_screen() -> Vector2:
 	return global_position + size * 0.5
 
 
+func _is_active_visible() -> bool:
+	return is_visible_in_tree() if is_inside_tree() else visible
+
+
 func contains_screen_point(pt: Vector2) -> bool:
-	if not is_visible_in_tree():
+	if not _is_active_visible():
 		return false
 	var c := get_center_screen()
 	var r := get_effective_radius() * 1.18
@@ -103,12 +107,12 @@ func _reset_visual() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not is_visible_in_tree():
+	if not _is_active_visible():
 		if _is_active or _mouse_dragging:
 			_release(true)
 		return
 
-	if not edit_mode and get_tree() != null and get_tree().paused:
+	if not edit_mode and is_inside_tree() and get_tree() != null and get_tree().paused:
 		if _is_active:
 			_release(true)
 		return
@@ -122,13 +126,13 @@ func _input(event: InputEvent) -> void:
 					_drag_offset = st.position - get_center_screen()
 					_is_active = true
 					queue_redraw()
-					if get_viewport() != null:
+					if is_inside_tree() and get_viewport() != null:
 						get_viewport().set_input_as_handled()
 			elif st.index == _touch_index:
 				_touch_index = -1
 				_is_active = false
 				queue_redraw()
-				if get_viewport() != null:
+				if is_inside_tree() and get_viewport() != null:
 					get_viewport().set_input_as_handled()
 		else:
 			if not st.pressed and st.index == _touch_index:
@@ -138,7 +142,7 @@ func _input(event: InputEvent) -> void:
 		if sd.index == _touch_index:
 			if edit_mode:
 				layout_dragged.emit(control_id, sd.position - _drag_offset)
-				if get_viewport() != null:
+				if is_inside_tree() and get_viewport() != null:
 					get_viewport().set_input_as_handled()
 			else:
 				_drag_to(sd.position)
@@ -150,25 +154,25 @@ func _input(event: InputEvent) -> void:
 				_is_active = true
 				_drag_offset = mb.position - get_center_screen()
 				queue_redraw()
-				if get_viewport() != null:
+				if is_inside_tree() and get_viewport() != null:
 					get_viewport().set_input_as_handled()
 			elif not mb.pressed and _mouse_dragging:
 				_mouse_dragging = false
 				_is_active = false
 				queue_redraw()
-				if get_viewport() != null:
+				if is_inside_tree() and get_viewport() != null:
 					get_viewport().set_input_as_handled()
 	elif edit_mode and event is InputEventMouseMotion and _mouse_dragging:
 		var mm := event as InputEventMouseMotion
 		layout_dragged.emit(control_id, mm.position - _drag_offset)
-		if get_viewport() != null:
+		if is_inside_tree() and get_viewport() != null:
 			get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if edit_mode or not is_visible_in_tree():
+	if edit_mode or not _is_active_visible():
 		return
-	if get_tree() != null and get_tree().paused:
+	if is_inside_tree() and get_tree() != null and get_tree().paused:
 		return
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
@@ -176,7 +180,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _is_in_zone(st.position) and not _hits_excluded_control(st.position):
 				_touch_index = st.index
 				_activate_at(st.position)
-				if get_viewport() != null:
+				if is_inside_tree() and get_viewport() != null:
 					get_viewport().set_input_as_handled()
 
 
@@ -216,7 +220,7 @@ func _is_in_zone(global_pt: Vector2) -> bool:
 		return true
 	if not dynamic_floating:
 		return false
-	var vp := get_viewport_rect().size
+	var vp := get_viewport_rect().size if is_inside_tree() else (safe_rect_px.end if safe_rect_px.size.x > 1.0 else Vector2(1280.0, 720.0))
 	if vp.x <= 1.0 or vp.y <= 1.0:
 		return false
 	return global_pt.x <= vp.x * max_x_ratio and global_pt.y >= top_margin_px
@@ -224,7 +228,10 @@ func _is_in_zone(global_pt: Vector2) -> bool:
 
 func _hits_excluded_control(pt: Vector2) -> bool:
 	for ctrl in exclusion_controls:
-		if ctrl == null or not is_instance_valid(ctrl) or not ctrl.is_visible_in_tree():
+		if ctrl == null or not is_instance_valid(ctrl):
+			continue
+		var ctrl_vis := ctrl.is_visible_in_tree() if ctrl.is_inside_tree() else ctrl.visible
+		if not ctrl_vis:
 			continue
 		if ctrl.has_method("contains_screen_point"):
 			if bool(ctrl.call("contains_screen_point", pt)):
@@ -235,7 +242,7 @@ func _hits_excluded_control(pt: Vector2) -> bool:
 
 
 func _clamp_base_to_safe(local_pt: Vector2) -> Vector2:
-	var vp := get_viewport_rect().size
+	var vp := get_viewport_rect().size if is_inside_tree() else (safe_rect_px.end if safe_rect_px.size.x > 1.0 else Vector2(1280.0, 720.0))
 	if vp.x <= 1.0 or vp.y <= 1.0:
 		return local_pt
 	var eff_r := get_effective_radius()

@@ -57,6 +57,12 @@ const TPP_SPRING_LENGTH := 4.6
 
 
 func _ready() -> void:
+	ensure_rig()
+
+
+func ensure_rig() -> void:
+	if _head_pivot != null:
+		return
 	_build_rig()
 	set_camera_mode(CameraMode.FIRST_PERSON, true)
 
@@ -473,7 +479,7 @@ func get_spring_arm() -> SpringArm3D:
 
 
 func _input(event: InputEvent) -> void:
-	if not look_enabled or (get_tree() != null and get_tree().paused):
+	if not look_enabled or (is_inside_tree() and get_tree() != null and get_tree().paused):
 		return
 
 	if event is InputEventMouseMotion:
@@ -492,12 +498,12 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if external_touch_pad_active or not look_enabled or (get_tree() != null and get_tree().paused):
+	if external_touch_pad_active or not look_enabled or (is_inside_tree() and get_tree() != null and get_tree().paused):
 		return
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
 		if st.pressed and _look_touch_index == -1:
-			var vp_size := get_viewport().get_visible_rect().size
+			var vp_size := get_viewport().get_visible_rect().size if (is_inside_tree() and get_viewport() != null) else Vector2(1280.0, 720.0)
 			if st.position.x > vp_size.x * 0.44 and st.position.y > vp_size.y * 0.14:
 				_look_touch_index = st.index
 

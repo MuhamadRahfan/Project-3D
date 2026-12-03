@@ -238,7 +238,7 @@ func recompute_layout(override_vp_size: Vector2 = Vector2.ZERO) -> void:
 		return
 	var vp_size := override_vp_size
 	if vp_size.x <= 1.0 or vp_size.y <= 1.0:
-		if get_viewport() != null:
+		if is_inside_tree() and get_viewport() != null:
 			vp_size = get_viewport().get_visible_rect().size
 		if vp_size.x <= 1.0 or vp_size.y <= 1.0:
 			vp_size = Vector2(1280.0, 720.0)
@@ -901,12 +901,17 @@ func open_inventory() -> void:
 	if _inv_panel != null:
 		_inv_panel.pivot_offset = _inv_panel.size * 0.5
 		_inv_panel.scale = Vector2(0.93, 0.93)
-	get_tree().paused = true
+	_set_tree_paused(true)
 	_set_desktop_mouse_captured(false)
-	_inv_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
-	_inv_tween.tween_property(_inv_overlay, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	if _inv_panel != null:
-		_inv_tween.tween_property(_inv_panel, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if is_inside_tree():
+		_inv_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
+		_inv_tween.tween_property(_inv_overlay, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		if _inv_panel != null:
+			_inv_tween.tween_property(_inv_panel, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	else:
+		_inv_overlay.modulate.a = 1.0
+		if _inv_panel != null:
+			_inv_panel.scale = Vector2.ONE
 
 
 func close_inventory() -> void:
@@ -914,16 +919,19 @@ func close_inventory() -> void:
 		return
 	if _inv_tween != null and _inv_tween.is_valid():
 		_inv_tween.kill()
-	get_tree().paused = false
+	_set_tree_paused(false)
 	_set_desktop_mouse_captured(true)
-	_inv_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
-	_inv_tween.tween_property(_inv_overlay, "modulate:a", 0.0, 0.13).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	if _inv_panel != null:
-		_inv_tween.tween_property(_inv_panel, "scale", Vector2(0.95, 0.95), 0.13)
-	_inv_tween.chain().tween_callback(func():
-		if _inv_overlay != null:
-			_inv_overlay.visible = false
-	)
+	if is_inside_tree():
+		_inv_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
+		_inv_tween.tween_property(_inv_overlay, "modulate:a", 0.0, 0.13).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		if _inv_panel != null:
+			_inv_tween.tween_property(_inv_panel, "scale", Vector2(0.95, 0.95), 0.13)
+		_inv_tween.chain().tween_callback(func():
+			if _inv_overlay != null:
+				_inv_overlay.visible = false
+		)
+	else:
+		_inv_overlay.visible = false
 
 
 func toggle_inventory() -> void:
@@ -1354,12 +1362,17 @@ func open_control_settings() -> void:
 	if _ctrl_panel != null:
 		_ctrl_panel.pivot_offset = _ctrl_panel.size * 0.5
 		_ctrl_panel.scale = Vector2(0.93, 0.93)
-	get_tree().paused = true
+	_set_tree_paused(true)
 	_set_desktop_mouse_captured(false)
-	_ctrl_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
-	_ctrl_tween.tween_property(_ctrl_overlay, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_SINE)
-	if _ctrl_panel != null:
-		_ctrl_tween.tween_property(_ctrl_panel, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if is_inside_tree():
+		_ctrl_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
+		_ctrl_tween.tween_property(_ctrl_overlay, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_SINE)
+		if _ctrl_panel != null:
+			_ctrl_tween.tween_property(_ctrl_panel, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	else:
+		_ctrl_overlay.modulate.a = 1.0
+		if _ctrl_panel != null:
+			_ctrl_panel.scale = Vector2.ONE
 
 
 func close_control_settings(return_to_menu: bool = true) -> void:
@@ -1374,7 +1387,7 @@ func close_control_settings(return_to_menu: bool = true) -> void:
 	if return_to_menu:
 		open_menu()
 	else:
-		get_tree().paused = false
+		_set_tree_paused(false)
 		_set_desktop_mouse_captured(true)
 
 
@@ -1450,7 +1463,7 @@ func open_layout_editor() -> void:
 		_ctrl_overlay.visible = false
 	if _menu_overlay != null:
 		_menu_overlay.visible = false
-	get_tree().paused = true
+	_set_tree_paused(true)
 	_set_desktop_mouse_captured(false)
 
 	if _touch_layer != null:
@@ -1515,12 +1528,17 @@ func open_menu() -> void:
 	if _menu_panel != null:
 		_menu_panel.pivot_offset = _menu_panel.size * 0.5
 		_menu_panel.scale = Vector2(0.92, 0.92)
-	get_tree().paused = true
+	_set_tree_paused(true)
 	_set_desktop_mouse_captured(false)
-	_menu_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
-	_menu_tween.tween_property(_menu_overlay, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	if _menu_panel != null:
-		_menu_tween.tween_property(_menu_panel, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if is_inside_tree():
+		_menu_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
+		_menu_tween.tween_property(_menu_overlay, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		if _menu_panel != null:
+			_menu_tween.tween_property(_menu_panel, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	else:
+		_menu_overlay.modulate.a = 1.0
+		if _menu_panel != null:
+			_menu_panel.scale = Vector2.ONE
 
 
 func close_menu() -> void:
@@ -1528,16 +1546,19 @@ func close_menu() -> void:
 		return
 	if _menu_tween != null and _menu_tween.is_valid():
 		_menu_tween.kill()
-	get_tree().paused = false
+	_set_tree_paused(false)
 	_set_desktop_mouse_captured(true)
-	_menu_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
-	_menu_tween.tween_property(_menu_overlay, "modulate:a", 0.0, 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	if _menu_panel != null:
-		_menu_tween.tween_property(_menu_panel, "scale", Vector2(0.95, 0.95), 0.14)
-	_menu_tween.chain().tween_callback(func():
-		if _menu_overlay != null:
-			_menu_overlay.visible = false
-	)
+	if is_inside_tree():
+		_menu_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
+		_menu_tween.tween_property(_menu_overlay, "modulate:a", 0.0, 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		if _menu_panel != null:
+			_menu_tween.tween_property(_menu_panel, "scale", Vector2(0.95, 0.95), 0.14)
+		_menu_tween.chain().tween_callback(func():
+			if _menu_overlay != null:
+				_menu_overlay.visible = false
+		)
+	else:
+		_menu_overlay.visible = false
 
 
 func is_menu_open() -> bool:
@@ -1546,6 +1567,11 @@ func is_menu_open() -> bool:
 
 func is_any_modal_open() -> bool:
 	return is_menu_open() or is_inventory_open() or is_control_settings_open() or is_layout_editor_open()
+
+
+func _set_tree_paused(p: bool) -> void:
+	if is_inside_tree() and get_tree() != null:
+		get_tree().paused = p
 
 
 func _set_desktop_mouse_captured(captured: bool) -> void:
