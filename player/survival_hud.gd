@@ -1,0 +1,539 @@
+class_name SurvivalHUD
+extends CanvasLayer
+
+signal attack_pressed
+signal interact_pressed
+signal jump_pressed
+signal camera_toggle_pressed
+signal swap_weapon_pressed
+signal eat_pressed
+signal build_campfire_pressed
+signal build_shelter_pressed
+signal save_requested
+signal load_requested
+signal new_seed_requested(new_seed: int)
+signal preset_selected(preset_name: String)
+signal weather_cycle_requested
+
+var joystick: TouchJoystick = null
+
+var _hp_bar: ProgressBar = null
+var _stamina_bar: ProgressBar = null
+var _hunger_bar: ProgressBar = null
+var _weapon_label: Label = null
+var _swap_btn: Button = null
+
+var _biome_label: Label = null
+var _env_label: Label = null
+var _coords_label: Label = null
+var _res_label: Label = null
+var _cam_btn: Button = null
+var _toast_label: Label = null
+var _toast_timer: float = 0.0
+
+var _menu_overlay: Control = null
+var _seed_input: LineEdit = null
+var _preset_label: Label = null
+var _weather_btn: Button = null
+var _mute_btn: Button = null
+var _world_ref: WorldManager = null
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build_hud()
+	_build_pause_menu()
+
+
+func bind_world(world: WorldManager) -> void:
+	_world_ref = world
+	if _seed_input != null and world != null and world.save_system != null:
+		_seed_input.text = str(world.save_system.world_seed)
+	if _preset_label != null and world != null and world.performance_manager != null:
+		_preset_label.text = "Graphics Preset: " + world.performance_manager.get_preset_name()
+
+
+func _build_hud() -> void:
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+
+	# Center FPP/TPP Crosshair dot
+	var cross := ColorRect.new()
+	cross.anchor_left = 0.5
+	cross.anchor_right = 0.5
+	cross.anchor_top = 0.5
+	cross.anchor_bottom = 0.5
+	cross.offset_left = -3
+	cross.offset_right = 3
+	cross.offset_top = -3
+	cross.offset_bottom = 3
+	cross.color = Color(1.0, 1.0, 1.0, 0.82)
+	cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(cross)
+
+	# Top-left: Survival Vitals (NO XP / NO Level!) + Active Tool/Weapon + Swap
+	var tl_panel := PanelContainer.new()
+	tl_panel.position = Vector2(16, 14)
+	tl_panel.custom_minimum_size = Vector2(280, 126)
+	tl_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.09, 0.08, 0.78), Color(0.32, 0.50, 0.38, 0.82)))
+	root.add_child(tl_panel)
+
+	var tl_v := VBoxContainer.new()
+	tl_v.add_theme_constant_override("separation", 5)
+	tl_panel.add_child(tl_v)
+
+	_hp_bar = _make_bar(Color(0.86, 0.26, 0.26), 16)
+	tl_v.add_child(_make_labeled_bar("HP", _hp_bar))
+
+	_stamina_bar = _make_bar(Color(0.28, 0.78, 0.44), 13)
+	tl_v.add_child(_make_labeled_bar("STM", _stamina_bar))
+
+	_hunger_bar = _make_bar(Color(0.92, 0.64, 0.22), 13)
+	tl_v.add_child(_make_labeled_bar("FOOD", _hunger_bar))
+
+	var w_row := HBoxContainer.new()
+	w_row.add_theme_constant_override("separation", 8)
+	tl_v.add_child(w_row)
+
+	_weapon_label = Label.new()
+	_weapon_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_weapon_label.add_theme_font_size_override("font_size", 14)
+	_weapon_label.add_theme_color_override("font_color", Color(0.92, 0.94, 0.78))
+	_weapon_label.text = "Tool: Berserker Axe"
+	w_row.add_child(_weapon_label)
+
+	_swap_btn = Button.new()
+	_swap_btn.custom_minimum_size = Vector2(74, 26)
+	_swap_btn.text = "SWAP"
+	_swap_btn.add_theme_font_size_override("font_size", 13)
+	_swap_btn.pressed.connect(func(): swap_weapon_pressed.emit())
+	w_row.add_child(_swap_btn)
+
+	# Top-center: Biome, Day/Time, Weather & Coordinates
+	var tc_panel := PanelContainer.new()
+	tc_panel.anchor_left = 0.5
+	tc_panel.anchor_right = 0.5
+	tc_panel.offset_left = -210
+	tc_panel.offset_right = 210
+	tc_panel.offset_top = 14
+	tc_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.09, 0.08, 0.76), Color(0.45, 0.58, 0.46, 0.80)))
+	root.add_child(tc_panel)
+
+	var tc_v := VBoxContainer.new()
+	tc_v.add_theme_constant_override("separation", 2)
+	tc_panel.add_child(tc_v)
+
+	_biome_label = Label.new()
+	_biome_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_biome_label.add_theme_font_size_override("font_size", 19)
+	_biome_label.add_theme_color_override("font_color", Color(0.96, 0.92, 0.58))
+	_biome_label.text = "Grassland"
+	tc_v.add_child(_biome_label)
+
+	_env_label = Label.new()
+	_env_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_env_label.add_theme_font_size_override("font_size", 14)
+	_env_label.add_theme_color_override("font_color", Color(0.76, 0.90, 0.92))
+	_env_label.text = "Day 1 • Day • Clear"
+	tc_v.add_child(_env_label)
+
+	_coords_label = Label.new()
+	_coords_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_coords_label.add_theme_font_size_override("font_size", 12)
+	_coords_label.add_theme_color_override("font_color", Color(0.72, 0.80, 0.76))
+	_coords_label.text = "X: 0  Z: 0  •  Chunks: 0"
+	tc_v.add_child(_coords_label)
+
+	# Top-right: Resources + Camera Toggle + Pause/Settings Menu
+	var tr_v := VBoxContainer.new()
+	tr_v.anchor_left = 1.0
+	tr_v.anchor_right = 1.0
+	tr_v.offset_left = -236
+	tr_v.offset_right = -16
+	tr_v.offset_top = 14
+	tr_v.add_theme_constant_override("separation", 6)
+	root.add_child(tr_v)
+
+	var res_panel := PanelContainer.new()
+	res_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.09, 0.08, 0.78), Color(0.46, 0.42, 0.28, 0.80)))
+	tr_v.add_child(res_panel)
+
+	_res_label = Label.new()
+	_res_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_res_label.add_theme_font_size_override("font_size", 14)
+	_res_label.add_theme_color_override("font_color", Color(0.95, 0.88, 0.62))
+	_res_label.text = "Wood: 6  Stone: 4\nOre: 0  Berries: 3"
+	res_panel.add_child(_res_label)
+
+	var top_btns := HBoxContainer.new()
+	top_btns.add_theme_constant_override("separation", 8)
+	tr_v.add_child(top_btns)
+
+	_cam_btn = Button.new()
+	_cam_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cam_btn.custom_minimum_size = Vector2(0, 40)
+	_cam_btn.text = "CAM: FPP"
+	_cam_btn.add_theme_font_size_override("font_size", 15)
+	_cam_btn.pressed.connect(func(): camera_toggle_pressed.emit())
+	top_btns.add_child(_cam_btn)
+
+	var menu_btn := Button.new()
+	menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu_btn.custom_minimum_size = Vector2(0, 40)
+	menu_btn.text = "MENU"
+	menu_btn.add_theme_font_size_override("font_size", 15)
+	menu_btn.pressed.connect(open_menu)
+	top_btns.add_child(menu_btn)
+
+	# Transient notification toast
+	_toast_label = Label.new()
+	_toast_label.anchor_left = 0.5
+	_toast_label.anchor_right = 0.5
+	_toast_label.anchor_top = 0.20
+	_toast_label.offset_left = -320
+	_toast_label.offset_right = 320
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_label.add_theme_font_size_override("font_size", 24)
+	_toast_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.52))
+	_toast_label.visible = false
+	root.add_child(_toast_label)
+
+	# Bottom-left: Virtual Joystick (for Android touch)
+	joystick = TouchJoystick.new()
+	joystick.anchor_top = 1.0
+	joystick.anchor_bottom = 1.0
+	joystick.offset_left = 20
+	joystick.offset_top = -270
+	joystick.offset_right = 270
+	joystick.offset_bottom = -20
+	root.add_child(joystick)
+
+	# Bottom-right: Manual Action Buttons (ATTACK, JUMP, INTERACT, EAT, BUILD)
+	var br_v := VBoxContainer.new()
+	br_v.anchor_left = 1.0
+	br_v.anchor_right = 1.0
+	br_v.anchor_top = 1.0
+	br_v.anchor_bottom = 1.0
+	br_v.offset_left = -390
+	br_v.offset_right = -20
+	br_v.offset_top = -245
+	br_v.offset_bottom = -20
+	br_v.alignment = BoxContainer.ALIGNMENT_END
+	br_v.add_theme_constant_override("separation", 10)
+	br_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(br_v)
+
+	var util_row := HBoxContainer.new()
+	util_row.alignment = BoxContainer.ALIGNMENT_END
+	util_row.add_theme_constant_override("separation", 8)
+	br_v.add_child(util_row)
+
+	var eat_btn := _make_small_btn("EAT", Color(0.24, 0.52, 0.30, 0.90))
+	eat_btn.pressed.connect(func(): eat_pressed.emit())
+	util_row.add_child(eat_btn)
+
+	var fire_btn := _make_small_btn("FIRE", Color(0.72, 0.38, 0.14, 0.90))
+	fire_btn.pressed.connect(func(): build_campfire_pressed.emit())
+	util_row.add_child(fire_btn)
+
+	var shelter_btn := _make_small_btn("WALL", Color(0.46, 0.34, 0.22, 0.90))
+	shelter_btn.pressed.connect(func(): build_shelter_pressed.emit())
+	util_row.add_child(shelter_btn)
+
+	var main_row := HBoxContainer.new()
+	main_row.alignment = BoxContainer.ALIGNMENT_END
+	main_row.add_theme_constant_override("separation", 14)
+	br_v.add_child(main_row)
+
+	var interact_btn := _make_circle_btn("USE", 94, Color(0.24, 0.44, 0.54, 0.88))
+	interact_btn.pressed.connect(func(): interact_pressed.emit())
+	main_row.add_child(interact_btn)
+
+	var jump_btn := _make_circle_btn("JUMP", 98, Color(0.24, 0.52, 0.38, 0.88))
+	jump_btn.pressed.connect(func(): jump_pressed.emit())
+	main_row.add_child(jump_btn)
+
+	var attack_btn := _make_circle_btn("ATTACK", 122, Color(0.76, 0.24, 0.20, 0.94))
+	attack_btn.pressed.connect(func(): attack_pressed.emit())
+	main_row.add_child(attack_btn)
+
+
+func _build_pause_menu() -> void:
+	_menu_overlay = ColorRect.new()
+	_menu_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_menu_overlay.color = Color(0.04, 0.06, 0.06, 0.86)
+	_menu_overlay.visible = false
+	add_child(_menu_overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_menu_overlay.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(560, 490)
+	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.12, 0.11, 0.98), Color(0.36, 0.56, 0.42, 0.90)))
+	center.add_child(panel)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	panel.add_child(v)
+
+	var title := Label.new()
+	title.text = "OPEN WORLD SURVIVAL — MENU"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_color_override("font_color", Color(0.98, 0.90, 0.48))
+	v.add_child(title)
+
+	var hint := Label.new()
+	hint.text = "PC: WASD Move • Mouse Look • LMB Attack • E Interact • V Camera • B Campfire • Esc Menu\nAndroid: Left Joystick • Right Drag Look • Buttons Attack/Jump/Use/Cam"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.add_theme_font_size_override("font_size", 13)
+	hint.add_theme_color_override("font_color", Color(0.74, 0.84, 0.78))
+	v.add_child(hint)
+
+	# World Save / Load
+	var sl_row := HBoxContainer.new()
+	sl_row.add_theme_constant_override("separation", 12)
+	v.add_child(sl_row)
+
+	var save_btn := Button.new()
+	save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	save_btn.custom_minimum_size = Vector2(0, 46)
+	save_btn.text = "SAVE WORLD"
+	save_btn.add_theme_font_size_override("font_size", 17)
+	save_btn.pressed.connect(func(): save_requested.emit())
+	sl_row.add_child(save_btn)
+
+	var load_btn := Button.new()
+	load_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	load_btn.custom_minimum_size = Vector2(0, 46)
+	load_btn.text = "LOAD WORLD"
+	load_btn.add_theme_font_size_override("font_size", 17)
+	load_btn.pressed.connect(func():
+		close_menu()
+		load_requested.emit()
+	)
+	sl_row.add_child(load_btn)
+
+	# Seed selector
+	var seed_row := HBoxContainer.new()
+	seed_row.add_theme_constant_override("separation", 10)
+	v.add_child(seed_row)
+
+	var seed_lbl := Label.new()
+	seed_lbl.text = "World Seed:"
+	seed_lbl.add_theme_font_size_override("font_size", 16)
+	seed_row.add_child(seed_lbl)
+
+	_seed_input = LineEdit.new()
+	_seed_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_seed_input.text = "20261203"
+	seed_row.add_child(_seed_input)
+
+	var new_w_btn := Button.new()
+	new_w_btn.custom_minimum_size = Vector2(150, 40)
+	new_w_btn.text = "NEW WORLD"
+	new_w_btn.pressed.connect(func():
+		var parsed := int(_seed_input.text.strip_edges())
+		if parsed == 0:
+			parsed = randi()
+			_seed_input.text = str(parsed)
+		close_menu()
+		new_seed_requested.emit(parsed)
+	)
+	seed_row.add_child(new_w_btn)
+
+	# Performance Preset Selector (Low / Medium / High / Ultra)
+	_preset_label = Label.new()
+	_preset_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_preset_label.add_theme_font_size_override("font_size", 16)
+	_preset_label.text = "Graphics Preset: Medium"
+	v.add_child(_preset_label)
+
+	var p_row := HBoxContainer.new()
+	p_row.add_theme_constant_override("separation", 8)
+	v.add_child(p_row)
+	for pname in PerformanceManager.PRESET_NAMES:
+		var pb := Button.new()
+		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pb.custom_minimum_size = Vector2(0, 40)
+		pb.text = pname
+		pb.pressed.connect(func():
+			_preset_label.text = "Graphics Preset: " + pname
+			preset_selected.emit(pname)
+		)
+		p_row.add_child(pb)
+
+	# Weather & Audio toggles
+	var misc_row := HBoxContainer.new()
+	misc_row.add_theme_constant_override("separation", 12)
+	v.add_child(misc_row)
+
+	_weather_btn = Button.new()
+	_weather_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_weather_btn.custom_minimum_size = Vector2(0, 42)
+	_weather_btn.text = "CYCLE WEATHER"
+	_weather_btn.pressed.connect(func(): weather_cycle_requested.emit())
+	misc_row.add_child(_weather_btn)
+
+	_mute_btn = Button.new()
+	_mute_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mute_btn.custom_minimum_size = Vector2(0, 42)
+	_mute_btn.text = "AUDIO: ON"
+	_mute_btn.pressed.connect(func():
+		AudioManager.set_muted(not AudioManager.muted)
+		_mute_btn.text = "AUDIO: OFF" if AudioManager.muted else "AUDIO: ON"
+	)
+	misc_row.add_child(_mute_btn)
+
+	var resume_btn := Button.new()
+	resume_btn.custom_minimum_size = Vector2(0, 52)
+	resume_btn.text = "RESUME SURVIVAL"
+	resume_btn.add_theme_font_size_override("font_size", 20)
+	resume_btn.pressed.connect(close_menu)
+	v.add_child(resume_btn)
+
+
+func open_menu() -> void:
+	if _menu_overlay == null:
+		return
+	_menu_overlay.visible = true
+	get_tree().paused = true
+	if not (OS.has_feature("android") or OS.has_feature("ios")):
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+
+func close_menu() -> void:
+	if _menu_overlay == null:
+		return
+	_menu_overlay.visible = false
+	get_tree().paused = false
+	if not (OS.has_feature("android") or OS.has_feature("ios")):
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+
+func is_menu_open() -> bool:
+	return _menu_overlay != null and _menu_overlay.visible
+
+
+func set_stats(hp: float, max_hp: float, stam: float, max_stam: float, hung: float) -> void:
+	_hp_bar.max_value = maxf(1.0, max_hp)
+	_hp_bar.value = hp
+	_stamina_bar.max_value = maxf(1.0, max_stam)
+	_stamina_bar.value = stam
+	_hunger_bar.max_value = 100.0
+	_hunger_bar.value = hung
+
+
+func set_inventory(w: int, s: int, o: int, b: int) -> void:
+	_res_label.text = "Wood: %d  Stone: %d\nOre: %d  Berries: %d" % [w, s, o, b]
+
+
+func set_loadout(active_name: String, backup_name: String) -> void:
+	_weapon_label.text = "Tool: " + active_name
+	_swap_btn.text = "SWAP" if backup_name == "" else backup_name.left(6).to_upper()
+
+
+func set_camera_mode(m_name: String) -> void:
+	_cam_btn.text = "CAM: " + m_name
+
+
+func set_biome(b_name: String) -> void:
+	_biome_label.text = b_name
+
+
+func show_toast(msg: String) -> void:
+	_toast_label.text = msg
+	_toast_label.visible = true
+	_toast_timer = 2.6
+
+
+func _process(delta: float) -> void:
+	if _toast_timer > 0.0:
+		_toast_timer -= delta
+		if _toast_timer <= 0.0:
+			_toast_label.visible = false
+
+	if _world_ref != null and _world_ref.player != null:
+		var p := _world_ref.player.global_position
+		var chunks := _world_ref.chunk_manager.get_active_chunk_count() if _world_ref.chunk_manager != null else 0
+		_coords_label.text = "X: %d  Y: %d  Z: %d  •  Chunks: %d" % [roundi(p.x), roundi(p.y), roundi(p.z), chunks]
+		if _world_ref.environment_manager != null:
+			var em := _world_ref.environment_manager
+			var wn := em.weather_manager.get_weather_name() if em.weather_manager != null else "Clear"
+			_env_label.text = "Day %d  •  %s  •  %s" % [em.day_count, em.get_time_phase(), wn]
+
+
+func _make_bar(col: Color, h: int) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.custom_minimum_size = Vector2(180, h)
+	bar.show_percentage = false
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = col
+	fill.set_corner_radius_all(4)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.14, 0.15, 0.16, 0.90)
+	bg.set_corner_radius_all(4)
+	bar.add_theme_stylebox_override("fill", fill)
+	bar.add_theme_stylebox_override("background", bg)
+	return bar
+
+
+func _make_labeled_bar(tag: String, bar: ProgressBar) -> HBoxContainer:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	var lbl := Label.new()
+	lbl.custom_minimum_size = Vector2(44, 0)
+	lbl.text = tag
+	lbl.add_theme_font_size_override("font_size", 13)
+	hb.add_child(lbl)
+	hb.add_child(bar)
+	return hb
+
+
+func _make_circle_btn(label_txt: String, sz: int, col: Color) -> Button:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(sz, sz)
+	btn.text = label_txt
+	btn.add_theme_font_size_override("font_size", 18 if sz >= 110 else 16)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.border_color = Color(0.92, 0.96, 0.92, 0.65)
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(sz / 2)
+	btn.add_theme_stylebox_override("normal", sb)
+	var sbp := sb.duplicate() as StyleBoxFlat
+	sbp.bg_color = col.lightened(0.18)
+	btn.add_theme_stylebox_override("pressed", sbp)
+	return btn
+
+
+func _make_small_btn(label_txt: String, col: Color) -> Button:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(78, 40)
+	btn.text = label_txt
+	btn.add_theme_font_size_override("font_size", 14)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.border_color = Color(0.92, 0.96, 0.90, 0.60)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(12)
+	btn.add_theme_stylebox_override("normal", sb)
+	return btn
+
+
+func _panel_style(bg_col: Color, border_col: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg_col
+	sb.border_color = border_col
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	return sb

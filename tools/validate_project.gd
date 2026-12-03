@@ -1,31 +1,43 @@
 extends SceneTree
 
 const SCRIPTS_TO_CHECK: Array[String] = [
+	"res://resources/biomes/biome_data.gd",
+	"res://resources/terrain/terrain_config.gd",
+	"res://resources/vegetation/vegetation_config.gd",
+	"res://systems/performance_manager.gd",
+	"res://systems/object_pool.gd",
+	"res://systems/save_system.gd",
+	"res://world/biome_manager.gd",
+	"res://world/terrain_generator.gd",
+	"res://world/chunk_generator.gd",
+	"res://world/vegetation_manager.gd",
+	"res://world/world_chunk.gd",
+	"res://world/chunk_manager.gd",
+	"res://world/weather_manager.gd",
+	"res://world/environment_manager.gd",
+	"res://world/survival_enemy.gd",
+	"res://world/world_manager.gd",
+	"res://player/camera_manager.gd",
+	"res://player/player_controller.gd",
+	"res://player/survival_hud.gd",
 	"res://scripts/game_config.gd",
-	"res://scripts/save_manager.gd",
 	"res://scripts/audio_manager.gd",
 	"res://scripts/combat.gd",
 	"res://scripts/joystick.gd",
-	"res://scripts/projectile.gd",
-	"res://scripts/loot.gd",
-	"res://scripts/enemy.gd",
-	"res://scripts/player.gd",
-	"res://scripts/world_builder.gd",
-	"res://scripts/world_interactable.gd",
-	"res://scripts/quest_manager.gd",
-	"res://scripts/minimap.gd",
-	"res://scripts/arena.gd",
-	"res://scripts/hud.gd",
-	"res://scripts/shop_panel.gd",
-	"res://scripts/world_map.gd",
-	"res://scripts/hero_select.gd",
-	"res://scripts/upgrade.gd",
 	"res://scripts/main.gd",
+]
+
+const SCENES_TO_CHECK: Array[String] = [
+	"res://scenes/Main.tscn",
+	"res://scenes/world/OpenWorld.tscn",
+	"res://scenes/chunks/WorldChunk.tscn",
+	"res://scenes/environment/WorldEnvironmentRig.tscn",
+	"res://scenes/player/SurvivalPlayer.tscn",
 ]
 
 
 func _initialize() -> void:
-	print("=== Bonefall Grove: Project & Script Validation ===")
+	print("=== Open World Survival: Project, Script & Scene Validation ===")
 	var ok := true
 	for sp: String in SCRIPTS_TO_CHECK:
 		var scr := ResourceLoader.load(sp) as GDScript
@@ -35,12 +47,13 @@ func _initialize() -> void:
 		else:
 			print("[OK] ", sp)
 
-	var main_scene := ResourceLoader.load("res://scenes/Main.tscn") as PackedScene
-	if main_scene == null:
-		push_error("Failed to load res://scenes/Main.tscn")
-		ok = false
-	else:
-		print("[OK] res://scenes/Main.tscn")
+	for sc_path: String in SCENES_TO_CHECK:
+		var packed := ResourceLoader.load(sc_path) as PackedScene
+		if packed == null:
+			push_error("Failed to load scene: " + sc_path)
+			ok = false
+		else:
+			print("[OK] ", sc_path)
 
 	print("=== Validation Complete (ok=%s) ===" % str(ok))
 	quit(0 if ok else 1)

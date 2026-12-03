@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android APK & Windows PC
 
 on:
   push:
@@ -66,7 +66,6 @@ jobs:
           unzip -oq "$GODOT_TPZ" -d "$HOME/godot-tpz-tmp"
           mv "$HOME/godot-tpz-tmp/templates/"* "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_STATUS}/"
           rm -rf "$HOME/godot-tpz-tmp"
-          ls -la "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_STATUS}/" | head -n 20
 
       - name: Cache .godot/imported
         uses: actions/cache@v4
@@ -85,7 +84,6 @@ jobs:
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > android/debug.keystore
             echo "generated=false" >> $GITHUB_OUTPUT
-            echo "Restored debug.keystore from ANDROID_DEBUG_KEYSTORE_B64 secret."
           else
             keytool -genkeypair -v \
               -keystore android/debug.keystore \
@@ -97,20 +95,11 @@ jobs:
               -validity 10950 \
               -dname "CN=Android Debug,O=Android,C=US"
             echo "generated=true" >> $GITHUB_OUTPUT
-            echo "Generated fresh debug.keystore (upload artifact to save secret)."
           fi
-
-      - name: Upload generated debug keystore (first run only)
-        if: steps.keystore.outputs.generated == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: debug-keystore
-          path: android/debug.keystore
 
       - name: Configure Godot EditorSettings for Android SDK & Keystore
         run: |
           godot --headless --quit || true
-          ls -la ~/.config/godot/ || true
           python3 tools/ci_editor_settings.py
 
       - name: Import Godot project assets
@@ -120,11 +109,14 @@ jobs:
       - name: Run animation bridge & bone validator
         run: |
           godot --headless --path . --script res://tools/anim_bridge.gd
-          ls -lh assets/anim_generated/
 
-      - name: Validate all GDScripts and Main scene
+      - name: Validate all GDScripts and Scenes
         run: |
           godot --headless --path . --script res://tools/validate_project.gd
+
+      - name: Run Open World Survival headless smoke test
+        run: |
+          godot --headless --path . --script res://tools/smoke_test_open_world.gd
 
       - name: Export Android Debug APK
         run: |
@@ -132,18 +124,27 @@ jobs:
           godot --headless --path . --export-debug "Android" build/BonefallGrove.apk
           ls -lh build/BonefallGrove.apk
 
-      - name: Upload APK artifact
+      - name: Export Windows Desktop PC Build
+        run: |
+          mkdir -p build/windows
+          godot --headless --path . --export-release "Windows Desktop" build/windows/BonefallGrove.exe
+          cd build/windows && zip -q -r ../BonefallGrove-Windows.zip .
+          ls -lh ../BonefallGrove-Windows.zip
+
+      - name: Upload APK & Windows Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: BonefallGrove-APK
-          path: build/BonefallGrove.apk
+          name: BonefallGrove-Builds
+          path: |
+            build/BonefallGrove.apk
+            build/BonefallGrove-Windows.zip
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="rpg-v0.5.0-${SHORT_SHA}"
-          gh release create "$TAG" build/BonefallGrove.apk \
-            --title "Bonefall Grove ${TAG}" \
-            --notes "Stylized Nature Open-World Action RPG (v0.5.0) debug APK from commit ${GITHUB_SHA}."
+          TAG="survival-v1.0.0-${SHORT_SHA}"
+          gh release create "$TAG" build/BonefallGrove.apk build/BonefallGrove-Windows.zip \
+            --title "Bonefall Grove Open World Survival ${TAG}" \
+            --notes "Open World 3D Survival (8 procedural biomes, chunk streaming, FPP/TPP camera, manual attack/harvest, dynamic weather, delta save/load) for Android & Windows PC from commit ${GITHUB_SHA}."

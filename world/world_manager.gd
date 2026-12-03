@@ -1,0 +1,270 @@
+class_name WorldManager
+extends Node3D
+
+signal biome_changed(biome_name: String)
+signal toast_message(msg: String)
+signal world_saved(ok: bool)
+
+const MAX_SURVIVAL_ENEMIES := 5
+
+var terrain_config: TerrainConfig = null
+var performance_manager: PerformanceManager = null
+var save_system: SaveSystem = null
+var biome_manager: BiomeManager = null
+var vegetation_manager: VegetationManager = null
+var chunk_manager: ChunkManager = null
+var environment_manager: EnvironmentManager = null
+var player: PlayerController = null
+
+var _current_biome_id: int = -1
+var _enemy_pool: Array[SurvivalEnemy] = []
+var _threat_spawn_timer: float = 12.0
+var _forage_cd: float = 0.0
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	_rng.randomize()
+	_build_subsystems()
+
+
+func _build_subsystems() -> void:
+	terrain_config = TerrainConfig.new()
+
+	performance_manager = PerformanceManager.new()
+	performance_manager.name = "PerformanceManager"
+	add_child(performance_manager)
+
+	save_system = SaveSystem.new()
+	save_system.name = "SaveSystem"
+	add_child(save_system)
+
+	biome_manager = BiomeManager.new(terrain_config)
+
+	vegetation_manager = VegetationManager.new()
+	vegetation_manager.name = "VegetationManager"
+	add_child(vegetation_manager)
+
+	chunk_manager = ChunkManager.new()
+	chunk_manager.name = "ChunkManager"
+	add_child(chunk_manager)
+	chunk_manager.setup(terrain_config, biome_manager, vegetation_manager, performance_manager, save_system)
+
+	var env_sc := load("res://scenes/environment/WorldEnvironmentRig.tscn") as PackedScene
+	environment_manager = env_sc.instantiate() as EnvironmentManager if env_sc != null else EnvironmentManager.new()
+	environment_manager.name = "EnvironmentManager"
+	add_child(environment_manager)
+
+	var player_sc := load("res://scenes/player/SurvivalPlayer.tscn") as PackedScene
+	player = player_sc.instantiate() as PlayerController if player_sc != null else PlayerController.new()
+	player.name = "SurvivalPlayer"
+	add_child(player)
+
+	for i in MAX_SURVIVAL_ENEMIES:
+		var e := SurvivalEnemy.new()
+		add_child(e)
+		e.defeated.connect(_on_enemy_defeated)
+		_enemy_pool.append(e)
+
+	performance_manager.preset_changed.connect(_on_preset_changed)
+	_apply_performance_to_all()
+
+
+func start_new_world(world_seed: int) -> void:
+	save_system.reset_new_world(world_seed)
+	_initialize_from_save_system(true)
+
+
+func load_or_start_world(default_seed: int = 20261203) -> bool:
+	if save_system.has_save() and save_system.load_world():
+		_initialize_from_save_system(false)
+		toast_message.emit("Loaded World (Seed %d)" % save_system.world_seed)
+		return true
+	start_new_world(default_seed)
+	toast_message.emit("Generated New World (Seed %d)" % default_seed)
+	return false
+
+
+func save_current_world() -> bool:
+	if player != null:
+		save_system.player_data = player.serialize_state()
+	if environment_manager != null:
+		save_system.environment_data = environment_manager.serialize_state()
+	var ok := save_system.save_world()
+	world_saved.emit(ok)
+	toast_message.emit("World Saved!" if ok else "Save Failed!")
+	return ok
+
+
+func _initialize_from_save_system(place_on_surface: bool) -> void:
+	chunk_manager.unload_all_chunks()
+	for e in _enemy_pool:
+		e.deactivate()
+
+	biome_manager.configure_seed(save_system.world_seed)
+	environment_manager.load_state(save_system.environment_data)
+
+	var pdata: Dictionary = save_system.player_data.duplicate(true)
+	var spawn_pos := SaveSystem.array_to_vec3(pdata.get("pos", [0.0, 6.0, 0.0]), Vector3(0.0, 6.0, 0.0))
+	if place_on_surface:
+		var gh := sample_ground_height(spawn_pos.x, spawn_pos.z)
+		spawn_pos.y = maxf(gh, terrain_config.sea_level + 0.5) + 1.4
+		pdata["pos"] = [spawn_pos.x, spawn_pos.y, spawn_pos.z]
+
+	# Generate immediate 3x3 chunks synchronously so player always stands on solid terrain
+	chunk_manager.ensure_immediate_area(spawn_pos, 1)
+	player.setup_player(self, pdata)
+	_current_biome_id = -1
+	_apply_performance_to_all()
+
+
+func _process(delta: float) -> void:
+	if player == null:
+		return
+
+	_forage_cd = maxf(0.0, _forage_cd - delta)
+	var ppos := player.global_position
+	chunk_manager.update_around_position(ppos, delta)
+
+	var cur_biome := biome_manager.sample_biome_data(ppos.x, ppos.z)
+	if int(cur_biome.biome_id) != _current_biome_id:
+		_current_biome_id = int(cur_biome.biome_id)
+		biome_changed.emit(cur_biome.display_name)
+		if save_system.record_biome_discovered(cur_biome.display_name):
+			toast_message.emit("Discovered Biome: " + cur_biome.display_name)
+
+	environment_manager.update_environment(delta, ppos, cur_biome)
+	_update_survival_threats(delta, ppos, cur_biome)
+
+
+func _update_survival_threats(delta: float, ppos: Vector3, cur_biome: BiomeData) -> void:
+	var is_danger_zone := (
+		environment_manager.night_factor > 0.55
+		or cur_biome.biome_id == BiomeData.BiomeId.CAVE
+		or cur_biome.biome_id == BiomeData.BiomeId.ABANDONED_AREA
+	)
+	if not is_danger_zone:
+		return
+	_threat_spawn_timer -= delta
+	if _threat_spawn_timer > 0.0:
+		return
+	_threat_spawn_timer = _rng.randf_range(16.0, 26.0)
+
+	if is_near_campfire(ppos):
+		return
+
+	var slot: SurvivalEnemy = null
+	for e in _enemy_pool:
+		if not e.active:
+			slot = e
+			break
+	if slot == null:
+		return
+
+	var ang := _rng.randf() * TAU
+	var dist := _rng.randf_range(16.0, 26.0)
+	var sx := ppos.x + cos(ang) * dist
+	var sz := ppos.z + sin(ang) * dist
+	var sy := sample_ground_height(sx, sz)
+	if sy < terrain_config.sea_level + 0.3:
+		return
+	slot.spawn_at(self, Vector3(sx, sy + 0.5, sz))
+
+
+func try_manual_attack_enemies(origin: Vector3, aim_dir: Vector3, reach: float, dmg: float) -> bool:
+	var hit_any := false
+	var flat_aim := Vector3(aim_dir.x, 0.0, aim_dir.z).normalized()
+	for e in _enemy_pool:
+		if not e.active:
+			continue
+		var diff := e.global_position - origin
+		var d := diff.length()
+		if d <= reach + 0.65:
+			var dir_to_e := Vector3(diff.x, 0.0, diff.z).normalized() if d > 0.05 else flat_aim
+			if flat_aim.dot(dir_to_e) > 0.25 or d < 1.8:
+				e.take_damage(dmg, dir_to_e * 8.0)
+				hit_any = true
+	return hit_any
+
+
+func try_harvest_world(world_pos: Vector3, reach: float, dmg: int = 1) -> Dictionary:
+	var res := chunk_manager.try_harvest_at(world_pos, reach, dmg)
+	if not res.is_empty() and bool(res.get("destroyed", false)):
+		var coord: Vector2i = res["coord"] as Vector2i
+		save_system.mark_object_destroyed(coord.x, coord.y, String(res["obj_id"]))
+	return res
+
+
+func try_player_interact(p: PlayerController) -> String:
+	if is_near_campfire(p.global_position):
+		p.hp = minf(p.max_hp, p.hp + 25.0)
+		p.stamina = p.max_stamina
+		p.stats_changed.emit(p.hp, p.max_hp, p.stamina, p.max_stamina, p.hunger)
+		AudioManager.play_sfx("pickup", -4.0, 0.06)
+		return "Warmed by Campfire (+25 HP, Full Stamina)"
+
+	if _forage_cd > 0.0:
+		return "Nothing more to forage here right now..."
+
+	var biome := biome_manager.sample_biome_data(p.global_position.x, p.global_position.z)
+	_forage_cd = 4.0
+	match biome.biome_id:
+		BiomeData.BiomeId.DENSE_FOREST, BiomeData.BiomeId.GRASSLAND:
+			p.add_resource("berries", 2)
+			AudioManager.play_sfx("pickup", -4.0, 0.10)
+			return "Foraged +2 Wild Berries"
+		BiomeData.BiomeId.BEACH, BiomeData.BiomeId.RIVER, BiomeData.BiomeId.MOUNTAIN:
+			p.add_resource("stone", 2)
+			AudioManager.play_sfx("pickup", -4.0, 0.10)
+			return "Gathered +2 Smooth Stones"
+		BiomeData.BiomeId.CAVE:
+			p.add_resource("ore", 1)
+			p.add_resource("berries", 1)
+			AudioManager.play_sfx("pickup", -4.0, 0.10)
+			return "Found +1 Cave Ore & +1 Edible Mushroom"
+		BiomeData.BiomeId.ABANDONED_AREA:
+			p.add_resource("wood", 2)
+			p.add_resource("stone", 1)
+			AudioManager.play_sfx("pickup", -4.0, 0.10)
+			return "Scavenged +2 Wood & +1 Stone from Ruins"
+		_:
+			p.add_resource("berries", 1)
+			return "Foraged +1 Wild Berry"
+
+
+func place_built_structure(kind: String, world_pos: Vector3, rot_y: float) -> Dictionary:
+	var coord := chunk_manager.world_to_chunk_coord(world_pos)
+	var entry := save_system.add_built_object(coord.x, coord.y, kind, world_pos, rot_y)
+	chunk_manager.add_built_structure_to_chunk(world_pos, entry)
+	return entry
+
+
+func is_near_campfire(world_pos: Vector3) -> bool:
+	return chunk_manager.is_near_campfire(world_pos, 5.5)
+
+
+func sample_ground_height(wx: float, wz: float) -> float:
+	return biome_manager.sample_height(wx, wz)
+
+
+func get_sea_level() -> float:
+	return terrain_config.sea_level
+
+
+func _on_enemy_defeated(_enemy: SurvivalEnemy, _drop_pos: Vector3) -> void:
+	save_system.progress_data["threats_defeated"] = int(save_system.progress_data.get("threats_defeated", 0)) + 1
+	if player != null:
+		player.add_resource("stone", 1)
+		player.add_resource("berries", 1)
+		toast_message.emit("Threat Defeated! (+1 Stone, +1 Berry)")
+
+
+func _on_preset_changed(_preset_name: String, _settings: Dictionary) -> void:
+	_apply_performance_to_all()
+
+
+func _apply_performance_to_all() -> void:
+	if environment_manager != null:
+		environment_manager.apply_performance_settings(performance_manager)
+	if player != null and player.camera_manager != null:
+		player.camera_manager.apply_performance_settings(performance_manager)

@@ -1,390 +1,177 @@
 extends Node
 
-var _arena: Arena = null
-var _hud: GameHUD = null
-var _hero_select: HeroSelectUI = null
-var _upgrade_panel: UpgradePanelUI = null
-var _shop_panel: ShopPanelUI = null
-var _world_map: WorldMapUI = null
-var _game_over_layer: CanvasLayer = null
-var _go_stats_label: Label = null
-var _go_unlock_label: Label = null
-var _victory_layer: CanvasLayer = null
-var _vic_stats_label: Label = null
-var _vic_unlock_label: Label = null
-var _vic_ascend_btn: Button = null
-
-var _current_hero_id: String = "Knight"
-var _in_run: bool = false
+var _world: WorldManager = null
+var _hud: SurvivalHUD = null
+var _respawn_layer: CanvasLayer = null
 
 
 func _ready() -> void:
-	_arena = Arena.new()
-	_arena.name = "Arena"
-	add_child(_arena)
+	var world_sc := load("res://scenes/world/OpenWorld.tscn") as PackedScene
+	_world = world_sc.instantiate() as WorldManager if world_sc != null else WorldManager.new()
+	_world.name = "OpenWorld"
+	add_child(_world)
 
-	_hud = GameHUD.new()
-	_hud.name = "HUD"
-	_hud.layer = 1
-	_hud.visible = false
+	_hud = SurvivalHUD.new()
+	_hud.name = "SurvivalHUD"
+	_hud.layer = 2
 	add_child(_hud)
-	_hud.bind_arena(_arena)
 
-	_upgrade_panel = UpgradePanelUI.new()
-	_upgrade_panel.name = "UpgradePanel"
-	_upgrade_panel.layer = 5
-	add_child(_upgrade_panel)
-
-	_shop_panel = ShopPanelUI.new()
-	_shop_panel.name = "ShopPanel"
-	_shop_panel.layer = 7
-	add_child(_shop_panel)
-
-	_world_map = WorldMapUI.new()
-	_world_map.name = "WorldMap"
-	_world_map.layer = 8
-	add_child(_world_map)
-	_world_map.bind_arena(_arena)
-
-	_hero_select = HeroSelectUI.new()
-	_hero_select.name = "HeroSelect"
-	_hero_select.layer = 15
-	add_child(_hero_select)
-
-	_build_game_over_ui()
-	_game_over_layer.layer = 10
-
-	_build_victory_ui()
-	_victory_layer.layer = 11
-
+	_build_respawn_ui()
 	_connect_signals()
+
+	_world.load_or_start_world(20261203)
+	_hud.bind_world(_world)
+	AudioManager.set_bgm_volume(-14.0)
+
+	# Capture mouse automatically on desktop PC platforms
+	if not (OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("mobile")):
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 
 func _connect_signals() -> void:
-	_hero_select.hero_chosen.connect(_start_game_with_hero)
-	_hud.dodge_pressed.connect(func(): _arena.player.trigger_dodge())
-	_hud.skill_pressed.connect(func(): _arena.player.trigger_skill())
-	_hud.ult_pressed.connect(func(): _arena.player.trigger_ultimate())
-	_hud.swap_weapon_pressed.connect(func(): _arena.player.swap_weapon())
-	_hud.interact_pressed.connect(func(): _arena.trigger_interact())
-	_hud.world_map_pressed.connect(_open_world_map)
+	var p := _world.player
+	var cam := p.camera_manager
 
-	_arena.player.hp_changed.connect(_hud.set_hp)
-	_arena.player.xp_changed.connect(_hud.set_xp)
-	_arena.player.leveled_up.connect(_on_player_leveled_up)
-	_arena.player.loadout_changed.connect(_hud.set_loadout)
-	_arena.player.ult_changed.connect(_hud.set_ult)
-	_arena.score_changed.connect(_hud.set_score)
-	_arena.gold_changed.connect(_hud.set_gold)
-	_arena.boss_hp_changed.connect(_hud.set_boss_hp)
-	_arena.biome_changed.connect(_hud.set_biome)
-	_arena.time_of_day_changed.connect(_hud.set_time_of_day)
-	_arena.interactable_prompt_changed.connect(_hud.set_interact_prompt)
-	_arena.forge_requested.connect(_on_forge_requested)
-	_arena.banner_requested.connect(func(msg: String): _hud.show_banner(msg))
-	_arena.player_died.connect(_on_player_died)
+	_hud.attack_pressed.connect(p.trigger_manual_attack)
+	_hud.interact_pressed.connect(p.trigger_interact)
+	_hud.jump_pressed.connect(p.trigger_jump)
+	_hud.camera_toggle_pressed.connect(func():
+		var m := cam.toggle_camera_mode()
+		_hud.show_toast("Camera: " + m)
+	)
+	_hud.swap_weapon_pressed.connect(p.swap_weapon)
+	_hud.eat_pressed.connect(p.eat_berry)
+	_hud.build_campfire_pressed.connect(func(): p.try_build_structure("campfire"))
+	_hud.build_shelter_pressed.connect(func(): p.try_build_structure("shelter"))
 
-	_arena.quest_manager.quest_updated.connect(_hud.set_quest)
-	_arena.quest_manager.world_cleansed.connect(_on_world_cleansed)
-	_upgrade_panel.upgrade_selected.connect(_on_upgrade_selected)
-
-	_shop_panel.item_purchased.connect(_on_shop_purchase)
-	_shop_panel.shop_closed.connect(func():
-		_hud.visible = true
-		AudioManager.set_bgm_volume(-11.0)
+	_hud.save_requested.connect(func(): _world.save_current_world())
+	_hud.load_requested.connect(func():
+		_world.load_or_start_world(20261203)
+		_hud.bind_world(_world)
+	)
+	_hud.new_seed_requested.connect(func(new_seed: int):
+		_world.start_new_world(new_seed)
+		_hud.bind_world(_world)
+		_hud.show_toast("New World Seed: %d" % new_seed)
+	)
+	_hud.preset_selected.connect(func(pname: String):
+		_world.performance_manager.apply_preset_by_name(pname)
+		_hud.show_toast("Graphics Preset: " + pname)
+	)
+	_hud.weather_cycle_requested.connect(func():
+		var wn := _world.environment_manager.weather_manager.cycle_weather()
+		_hud.show_toast("Weather: " + wn)
 	)
 
-	_world_map.resume_requested.connect(func():
-		_hud.visible = true
-		AudioManager.set_bgm_volume(-11.0)
-	)
-	_world_map.fast_travel_requested.connect(func():
-		_hud.visible = true
-		AudioManager.set_bgm_volume(-11.0)
-		_arena.fast_travel_to_sanctuary()
-	)
-	_world_map.hero_select_requested.connect(_return_to_hero_select)
+	p.stats_changed.connect(_hud.set_stats)
+	p.inventory_changed.connect(_hud.set_inventory)
+	p.loadout_changed.connect(_hud.set_loadout)
+	p.action_message.connect(_hud.show_toast)
+	p.player_died.connect(_on_player_died)
+	cam.camera_mode_changed.connect(_hud.set_camera_mode)
 
-
-func _unhandled_key_input(event: InputEvent) -> void:
-	if not _in_run or _arena.player == null:
-		return
-	if event is InputEventKey:
-		var kev := event as InputEventKey
-		if kev.pressed and not kev.echo:
-			if kev.keycode == KEY_M or kev.keycode == KEY_ESCAPE:
-				if not get_tree().paused:
-					_open_world_map()
-			elif not get_tree().paused:
-				if kev.keycode == KEY_Q:
-					_arena.player.trigger_skill()
-				elif kev.keycode == KEY_F:
-					_arena.player.trigger_ultimate()
-				elif kev.keycode == KEY_R or kev.keycode == KEY_TAB:
-					_arena.player.swap_weapon()
-				elif kev.keycode == KEY_E:
-					_arena.trigger_interact()
+	_world.biome_changed.connect(_hud.set_biome)
+	_world.toast_message.connect(_hud.show_toast)
 
 
 func _process(_delta: float) -> void:
-	if _in_run and not get_tree().paused and _arena.player != null:
-		_arena.player.move_input = _hud.joystick.output
+	if _world != null and _world.player != null and not get_tree().paused:
+		_world.player.move_input = _hud.joystick.output
 
 
-func _start_game_with_hero(hero_id: String) -> void:
-	_current_hero_id = hero_id
-	_in_run = true
-	get_tree().paused = false
-	_hero_select.visible = false
-	_game_over_layer.visible = false
-	_victory_layer.visible = false
-	_upgrade_panel.visible = false
-	_shop_panel.visible = false
-	_world_map.visible = false
-	_hud.visible = true
-	AudioManager.set_bgm_volume(-11.0)
-
-	_hud.bind_player(_arena.player, hero_id, 1)
-	_arena.start_run(hero_id, 1)
-
-
-func _open_world_map() -> void:
-	if not _in_run or get_tree().paused:
+func _unhandled_input(event: InputEvent) -> void:
+	if _world == null or _world.player == null:
 		return
-	AudioManager.play_sfx("click", -4.0, 0.04)
-	_hud.visible = false
-	AudioManager.set_bgm_volume(-16.0)
-	_world_map.open_map()
+
+	if event is InputEventKey:
+		var kev := event as InputEventKey
+		if kev.pressed and not kev.echo:
+			if kev.keycode == KEY_ESCAPE:
+				if _hud.is_menu_open():
+					_hud.close_menu()
+				else:
+					_hud.open_menu()
+				return
+			if get_tree().paused:
+				return
+			match kev.keycode:
+				KEY_SPACE:
+					_world.player.trigger_jump()
+				KEY_E:
+					_world.player.trigger_interact()
+				KEY_V:
+					var m := _world.player.camera_manager.toggle_camera_mode()
+					_hud.show_toast("Camera: " + m)
+				KEY_R, KEY_TAB:
+					_world.player.swap_weapon()
+				KEY_F:
+					_world.player.eat_berry()
+				KEY_B:
+					_world.player.try_build_structure("campfire")
+				KEY_G:
+					_world.player.try_build_structure("shelter")
+				KEY_F5:
+					_world.save_current_world()
+	elif event is InputEventMouseButton:
+		if get_tree().paused:
+			return
+		var mb := event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			if not (OS.has_feature("android") or OS.has_feature("ios")):
+				if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+					Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+				_world.player.trigger_manual_attack()
 
 
-func _on_forge_requested(cur_gold: int, dmg_ranks: int, armor_ranks: int) -> void:
-	if not _in_run or get_tree().paused:
-		return
-	_hud.visible = false
-	AudioManager.set_bgm_volume(-15.0)
-	_shop_panel.open_shop(cur_gold, dmg_ranks, armor_ranks)
-
-
-func _on_shop_purchase(item_id: String, cost: int) -> void:
-	var msg := _arena.purchase_forge_item(item_id, cost)
-	_shop_panel.refresh_gold(_arena.gold, _arena.forge_dmg_ranks, _arena.forge_armor_ranks, msg)
-
-
-func _return_to_hero_select() -> void:
-	_in_run = false
-	get_tree().paused = false
-	_hud.visible = false
-	_game_over_layer.visible = false
-	_victory_layer.visible = false
-	_shop_panel.visible = false
-	_world_map.visible = false
-	_arena.reset_run()
-	_hero_select.refresh()
-	_hero_select.visible = true
-
-
-func _on_player_leveled_up(new_level: int) -> void:
-	if not _in_run or not _arena.player.is_alive():
-		return
-	SaveManager.record_run(new_level, _arena.world_tier, _arena.score)
-	_hud.visible = false
-	AudioManager.set_bgm_volume(-16.0)
-	_upgrade_panel.show_choices(new_level)
-
-
-func _on_upgrade_selected(upgrade_id: String) -> void:
-	_hud.visible = true
-	AudioManager.set_bgm_volume(-11.0)
-	_arena.player.apply_upgrade(upgrade_id)
-
-
-func _on_world_cleansed(cleared_tier: int) -> void:
-	if not _in_run or _arena.player == null:
-		return
-	var newly_unlocked := SaveManager.record_run(_arena.player.level, cleared_tier, _arena.score)
-	_hud.visible = false
+func _on_player_died() -> void:
+	_respawn_layer.visible = true
 	get_tree().paused = true
-	AudioManager.set_bgm_volume(-15.0)
-
-	_vic_stats_label.text = "World Tier %d Cleansed!\nHero Level: %d   |   Gold: %d G   |   Score: %d\nShrines: %d/%d   |   Guardians: %d/%d   |   Relics: %d/%d" % [
-		cleared_tier,
-		_arena.player.level,
-		_arena.gold,
-		_arena.score,
-		_arena.quest_manager.shrines_cleansed,
-		_arena.quest_manager.shrines_total,
-		_arena.quest_manager.guardians_defeated,
-		_arena.quest_manager.guardians_total,
-		_arena.quest_manager.relics_collected,
-		_arena.quest_manager.relics_total,
-	]
-	if newly_unlocked.is_empty():
-		_vic_unlock_label.visible = false
-	else:
-		_vic_unlock_label.text = "NEW HERO UNLOCKED: %s!" % ", ".join(newly_unlocked)
-		_vic_unlock_label.visible = true
-	_vic_ascend_btn.text = "ASCEND TO TIER %d (NG+)" % (cleared_tier + 1)
-	_victory_layer.visible = true
+	if not (OS.has_feature("android") or OS.has_feature("ios")):
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 
-func _on_player_died(level_reached: int, tier_reached: int, final_score: int) -> void:
-	_in_run = false
-	_hud.visible = false
-	AudioManager.set_bgm_volume(-16.0)
-	var newly_unlocked := SaveManager.record_run(level_reached, tier_reached, final_score)
-
-	_go_stats_label.text = "Hero Level: %d   |   World Tier: %d   |   Score: %d\nBest Level: %d   |   Best Tier: %d   |   Best Score: %d" % [
-		level_reached,
-		tier_reached,
-		final_score,
-		SaveManager.best_level,
-		SaveManager.best_tier,
-		SaveManager.best_score,
-	]
-	if newly_unlocked.is_empty():
-		_go_unlock_label.visible = false
-	else:
-		_go_unlock_label.text = "NEW HERO UNLOCKED: %s!" % ", ".join(newly_unlocked)
-		_go_unlock_label.visible = true
-	_game_over_layer.visible = true
-
-
-func _build_victory_ui() -> void:
-	_victory_layer = CanvasLayer.new()
-	_victory_layer.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
-	_victory_layer.visible = false
-	add_child(_victory_layer)
+func _build_respawn_ui() -> void:
+	_respawn_layer = CanvasLayer.new()
+	_respawn_layer.layer = 12
+	_respawn_layer.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
+	_respawn_layer.visible = false
+	add_child(_respawn_layer)
 
 	var bg := ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.04, 0.09, 0.06, 0.84)
-	_victory_layer.add_child(bg)
+	bg.color = Color(0.06, 0.03, 0.03, 0.82)
+	_respawn_layer.add_child(bg)
 
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_theme_constant_override("separation", 20)
-	_victory_layer.add_child(vbox)
+	_respawn_layer.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "NECROMANCER DEFEATED!"
+	title.text = "YOU DIED"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 48)
-	title.add_theme_color_override("font_color", Color(0.98, 0.88, 0.36))
+	title.add_theme_color_override("font_color", Color(0.96, 0.34, 0.32))
 	vbox.add_child(title)
 
-	_vic_stats_label = Label.new()
-	_vic_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_vic_stats_label.add_theme_font_size_override("font_size", 22)
-	vbox.add_child(_vic_stats_label)
-
-	_vic_unlock_label = Label.new()
-	_vic_unlock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_vic_unlock_label.add_theme_font_size_override("font_size", 26)
-	_vic_unlock_label.add_theme_color_override("font_color", Color(0.45, 0.96, 0.62))
-	_vic_unlock_label.visible = false
-	vbox.add_child(_vic_unlock_label)
-
-	var hbox := HBoxContainer.new()
-	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_theme_constant_override("separation", 18)
-	vbox.add_child(hbox)
-
-	_vic_ascend_btn = Button.new()
-	_vic_ascend_btn.custom_minimum_size = Vector2(280, 62)
-	_vic_ascend_btn.text = "ASCEND TO TIER 2 (NG+)"
-	_vic_ascend_btn.add_theme_font_size_override("font_size", 20)
-	_vic_ascend_btn.pressed.connect(func():
-		AudioManager.play_sfx("upgrade", -3.0, 0.05)
-		_victory_layer.visible = false
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(240, 58)
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	btn.text = "RESPAWN IN WORLD"
+	btn.add_theme_font_size_override("font_size", 20)
+	btn.pressed.connect(func():
+		_respawn_layer.visible = false
 		get_tree().paused = false
-		_hud.visible = true
-		AudioManager.set_bgm_volume(-11.0)
-		_arena.advance_world_tier()
-		_hud.set_world_tier(_arena.world_tier)
+		_world.player.hp = _world.player.max_hp
+		_world.player.hunger = 80.0
+		_world.player.stamina = _world.player.max_stamina
+		var sx := 0.0
+		var sz := 0.0
+		var sy := _world.sample_ground_height(sx, sz)
+		_world.player.global_position = Vector3(sx, maxf(sy, _world.get_sea_level() + 0.5) + 1.5, sz)
+		_world.player.setup_player(_world, _world.player.serialize_state())
+		if not (OS.has_feature("android") or OS.has_feature("ios")):
+			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	)
-	hbox.add_child(_vic_ascend_btn)
-
-	var roam_btn := Button.new()
-	roam_btn.custom_minimum_size = Vector2(210, 62)
-	roam_btn.text = "KEEP EXPLORING"
-	roam_btn.add_theme_font_size_override("font_size", 20)
-	roam_btn.pressed.connect(func():
-		AudioManager.play_sfx("click", -4.0, 0.04)
-		_victory_layer.visible = false
-		get_tree().paused = false
-		_hud.visible = true
-		AudioManager.set_bgm_volume(-11.0)
-	)
-	hbox.add_child(roam_btn)
-
-	var menu_btn := Button.new()
-	menu_btn.custom_minimum_size = Vector2(190, 62)
-	menu_btn.text = "HERO SELECT"
-	menu_btn.add_theme_font_size_override("font_size", 20)
-	menu_btn.pressed.connect(func():
-		AudioManager.play_sfx("click", -4.0, 0.04)
-		_return_to_hero_select()
-	)
-	hbox.add_child(menu_btn)
-
-
-func _build_game_over_ui() -> void:
-	_game_over_layer = CanvasLayer.new()
-	_game_over_layer.visible = false
-	add_child(_game_over_layer)
-
-	var bg := ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.05, 0.04, 0.05, 0.84)
-	_game_over_layer.add_child(bg)
-
-	var vbox := VBoxContainer.new()
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 20)
-	_game_over_layer.add_child(vbox)
-
-	var title := Label.new()
-	title.text = "DEFEATED"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 52)
-	title.add_theme_color_override("font_color", Color(0.95, 0.35, 0.32))
-	vbox.add_child(title)
-
-	_go_stats_label = Label.new()
-	_go_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_go_stats_label.add_theme_font_size_override("font_size", 22)
-	vbox.add_child(_go_stats_label)
-
-	_go_unlock_label = Label.new()
-	_go_unlock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_go_unlock_label.add_theme_font_size_override("font_size", 28)
-	_go_unlock_label.add_theme_color_override("font_color", Color(0.98, 0.88, 0.35))
-	_go_unlock_label.visible = false
-	vbox.add_child(_go_unlock_label)
-
-	var hbox := HBoxContainer.new()
-	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_theme_constant_override("separation", 24)
-	vbox.add_child(hbox)
-
-	var retry_btn := Button.new()
-	retry_btn.custom_minimum_size = Vector2(220, 64)
-	retry_btn.text = "PLAY AGAIN"
-	retry_btn.add_theme_font_size_override("font_size", 22)
-	retry_btn.pressed.connect(func():
-		AudioManager.play_sfx("click", -4.0, 0.04)
-		_start_game_with_hero(_current_hero_id)
-	)
-	hbox.add_child(retry_btn)
-
-	var menu_btn := Button.new()
-	menu_btn.custom_minimum_size = Vector2(220, 64)
-	menu_btn.text = "HERO SELECT"
-	menu_btn.add_theme_font_size_override("font_size", 22)
-	menu_btn.pressed.connect(func():
-		AudioManager.play_sfx("click", -4.0, 0.04)
-		_return_to_hero_select()
-	)
-	hbox.add_child(menu_btn)
+	vbox.add_child(btn)

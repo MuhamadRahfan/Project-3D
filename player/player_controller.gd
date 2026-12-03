@@ -1,0 +1,432 @@
+class_name PlayerController
+extends CharacterBody3D
+
+signal stats_changed(hp: float, max_hp: float, stamina: float, max_stamina: float, hunger: float)
+signal inventory_changed(wood: int, stone: int, ore: int, berries: int)
+signal loadout_changed(active_name: String, backup_name: String)
+signal action_message(msg: String)
+signal player_died
+
+const GRAVITY := 22.0
+const WALK_SPEED := 6.0
+const SPRINT_SPEED := 9.2
+const JUMP_VELOCITY := 8.2
+
+var hero_id: String = "Knight"
+var max_hp: float = 100.0
+var hp: float = 100.0
+var max_stamina: float = 100.0
+var stamina: float = 100.0
+var hunger: float = 100.0
+
+var wood: int = 6
+var stone: int = 4
+var ore: int = 0
+var berries: int = 3
+
+var weapon_slots: Array[String] = ["axe_B", "sword_B"]
+var active_slot: int = 0
+var weapon_id: String = "axe_B"
+
+var move_input: Vector2 = Vector2.ZERO
+var sprint_toggled: bool = false
+var is_grounded: bool = false
+var is_in_water: bool = false
+
+var camera_manager: CameraManager = null
+
+var _world_ref: Node = null
+var _character_root: Node3D = null
+var _anim_player: AnimationPlayer = null
+var _hand_r_attach: BoneAttachment3D = null
+var _ground_ray: RayCast3D = null
+var _col_shape: CollisionShape3D = null
+
+var _attack_cd: float = 0.0
+var _hurt_iframe: float = 0.0
+var _campfire_heal_accum: float = 0.0
+var _hunger_tick: float = 0.0
+var _current_anim: String = ""
+var _is_dead: bool = false
+
+
+func _ready() -> void:
+	collision_layer = 1
+	collision_mask = 2 | 4 | 8
+	floor_max_angle = deg_to_rad(52.0)
+
+	_col_shape = CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.42
+	cap.height = 1.72
+	_col_shape.shape = cap
+	_col_shape.position = Vector3(0.0, 0.86, 0.0)
+	add_child(_col_shape)
+
+	_ground_ray = RayCast3D.new()
+	_ground_ray.name = "GroundDetector"
+	_ground_ray.position = Vector3(0.0, 0.35, 0.0)
+	_ground_ray.target_position = Vector3(0.0, -0.75, 0.0)
+	_ground_ray.collision_mask = 4 | 8
+	add_child(_ground_ray)
+
+	camera_manager = CameraManager.new()
+	camera_manager.name = "CameraManager"
+	add_child(camera_manager)
+
+
+func setup_player(world_node: Node, saved_data: Dictionary) -> void:
+	_world_ref = world_node
+	_is_dead = false
+	_col_shape.disabled = false
+
+	hero_id = String(saved_data.get("hero_id", "Knight"))
+	hp = clampf(float(saved_data.get("hp", 100.0)), 10.0, max_hp)
+	stamina = clampf(float(saved_data.get("stamina", 100.0)), 0.0, max_stamina)
+	hunger = clampf(float(saved_data.get("hunger", 100.0)), 10.0, 100.0)
+	wood = int(saved_data.get("wood", 6))
+	stone = int(saved_data.get("stone", 4))
+	ore = int(saved_data.get("ore", 0))
+	berries = int(saved_data.get("berries", 3))
+
+	var w0: String = String(saved_data.get("weapon_id", "axe_B"))
+	var w1: String = String(saved_data.get("secondary_weapon_id", "sword_B"))
+	weapon_slots.assign([w0, w1])
+	active_slot = 0
+
+	var pos := SaveSystem.array_to_vec3(saved_data.get("pos", [0.0, 6.0, 0.0]), Vector3(0.0, 6.0, 0.0))
+	global_position = pos
+	velocity = Vector3.ZERO
+
+	camera_manager.yaw = float(saved_data.get("yaw", 0.0))
+	camera_manager.pitch = float(saved_data.get("pitch", -0.06))
+	camera_manager.set_camera_mode_by_name(String(saved_data.get("camera_mode", "FPP")))
+
+	_mount_character_model()
+	_equip_active_weapon()
+	_emit_all_state()
+
+
+func _mount_character_model() -> void:
+	if _character_root != null:
+		_character_root.queue_free()
+		_character_root = null
+	_hand_r_attach = null
+
+	var cfg: Dictionary = GameConfig.HEROES.get(hero_id, GameConfig.HEROES["Knight"])
+	var packed := load(String(cfg["model_path"])) as PackedScene
+	if packed == null:
+		return
+	_character_root = packed.instantiate() as Node3D
+	add_child(_character_root)
+
+	_anim_player = AnimationPlayer.new()
+	_anim_player.name = "SurvivalAnimPlayer"
+	_character_root.add_child(_anim_player)
+	_anim_player.root_node = NodePath("..")
+	var lib := load(String(cfg["anim_path"])) as AnimationLibrary
+	if lib != null:
+		_anim_player.add_animation_library("", lib.duplicate(true))
+		for anim_name: StringName in _anim_player.get_animation_list():
+			var s := String(anim_name)
+			var anim := _anim_player.get_animation(anim_name)
+			if anim != null:
+				anim.loop_mode = Animation.LOOP_LINEAR if s in ["Idle_A", "Running_A", "Running_B"] else Animation.LOOP_NONE
+
+	var skel := _find_skeleton(_character_root)
+	if skel != null:
+		_hand_r_attach = BoneAttachment3D.new()
+		_hand_r_attach.bone_name = "handslot.r"
+		skel.add_child(_hand_r_attach)
+
+	camera_manager.bind_character_visual(_character_root)
+	_play_anim("Idle_A", true)
+
+
+func _equip_active_weapon() -> void:
+	weapon_id = weapon_slots[active_slot]
+	if not GameConfig.WEAPONS.has(weapon_id):
+		weapon_id = "axe_B"
+		weapon_slots[active_slot] = weapon_id
+	var wcfg: Dictionary = GameConfig.WEAPONS[weapon_id]
+	var wpath: String = String(wcfg["model_path"])
+
+	if _hand_r_attach != null:
+		for ch in _hand_r_attach.get_children():
+			ch.queue_free()
+		var sc := load(wpath) as PackedScene
+		if sc != null:
+			_hand_r_attach.add_child(sc.instantiate())
+
+	camera_manager.set_fp_weapon_model(wpath)
+	var other_id: String = weapon_slots[1 - active_slot]
+	var other_name: String = String((GameConfig.WEAPONS.get(other_id, {}) as Dictionary).get("name", "Tool"))
+	loadout_changed.emit(String(wcfg["name"]), other_name)
+
+
+func swap_weapon() -> void:
+	if _is_dead or get_tree().paused:
+		return
+	active_slot = 1 - active_slot
+	_equip_active_weapon()
+	AudioManager.play_sfx("click", -3.0, 0.08)
+
+
+func _physics_process(delta: float) -> void:
+	if _is_dead or _world_ref == null:
+		return
+
+	_attack_cd = maxf(0.0, _attack_cd - delta)
+	_hurt_iframe = maxf(0.0, _hurt_iframe - delta)
+
+	is_grounded = is_on_floor() or (_ground_ray != null and _ground_ray.is_colliding())
+	is_in_water = global_position.y < (_world_ref.get_sea_level() - 0.18)
+
+	# Keyboard WASD fallback combined with TouchJoystick input
+	var input_vec := move_input
+	if input_vec.length_squared() < 0.01:
+		var ix := 0.0
+		var iy := 0.0
+		if Input.is_key_pressed(KEY_D) or Input.is_action_pressed("ui_right"):
+			ix += 1.0
+		if Input.is_key_pressed(KEY_A) or Input.is_action_pressed("ui_left"):
+			ix -= 1.0
+		if Input.is_key_pressed(KEY_S) or Input.is_action_pressed("ui_down"):
+			iy += 1.0
+		if Input.is_key_pressed(KEY_W) or Input.is_action_pressed("ui_up"):
+			iy -= 1.0
+		input_vec = Vector2(ix, iy)
+		if input_vec.length() > 1.0:
+			input_vec = input_vec.normalized()
+
+	var fwd := camera_manager.get_forward_flat()
+	var right := camera_manager.get_right_flat()
+	var move_dir := (right * input_vec.x - fwd * input_vec.y)
+	if move_dir.length() > 1.0:
+		move_dir = move_dir.normalized()
+
+	var wants_sprint := sprint_toggled or Input.is_key_pressed(KEY_SHIFT)
+	var is_moving := move_dir.length_squared() > 0.04
+	var is_sprinting := is_moving and wants_sprint and stamina > 4.0 and not is_in_water
+	var spd := SPRINT_SPEED if is_sprinting else WALK_SPEED
+	if is_in_water:
+		spd *= 0.62
+
+	if is_sprinting:
+		stamina = maxf(0.0, stamina - 18.0 * delta)
+	else:
+		stamina = minf(max_stamina, stamina + 16.0 * delta)
+
+	velocity.x = move_dir.x * spd
+	velocity.z = move_dir.z * spd
+
+	if not is_on_floor():
+		velocity.y -= GRAVITY * delta
+	elif velocity.y < 0.0:
+		velocity.y = -0.2
+
+	# Keep above deep lake floor safety fallback
+	if global_position.y < -16.0:
+		var safe_h: float = _world_ref.sample_ground_height(global_position.x, global_position.z)
+		global_position.y = safe_h + 1.5
+		velocity.y = 0.0
+
+	move_and_slide()
+
+	# Character facing in TPP smoothly follows movement or camera look
+	if _character_root != null:
+		if camera_manager.mode == CameraManager.CameraMode.THIRD_PERSON:
+			if is_moving:
+				var target_y := atan2(move_dir.x, move_dir.z)
+				_character_root.rotation.y = lerp_angle(_character_root.rotation.y, target_y, minf(1.0, delta * 12.0))
+			elif _attack_cd > 0.15:
+				_character_root.rotation.y = atan2(fwd.x, fwd.z)
+		else:
+			_character_root.rotation.y = atan2(fwd.x, fwd.z)
+
+	camera_manager.update_rig(delta, is_moving and is_grounded, is_sprinting)
+
+	if _attack_cd <= 0.14:
+		if is_moving:
+			_play_anim("Running_A")
+		else:
+			_play_anim("Idle_A")
+
+	# Survival hunger & campfire warmth regen
+	_hunger_tick += delta
+	if _hunger_tick >= 1.0:
+		_hunger_tick = 0.0
+		hunger = maxf(0.0, hunger - (0.38 if is_sprinting else 0.16))
+		if hunger <= 0.0:
+			hp = maxf(1.0, hp - 1.2)
+		if _world_ref.is_near_campfire(global_position):
+			_campfire_heal_accum += 4.5
+			if _campfire_heal_accum >= 4.0 and hp < max_hp:
+				hp = minf(max_hp, hp + 4.0)
+				_campfire_heal_accum = 0.0
+		stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
+
+
+func trigger_jump() -> void:
+	if _is_dead or get_tree().paused:
+		return
+	if is_grounded and stamina >= 8.0:
+		velocity.y = JUMP_VELOCITY
+		stamina = maxf(0.0, stamina - 8.0)
+		AudioManager.play_sfx("dodge", -6.0, 0.10)
+
+
+# STRICTLY MANUAL ATTACK / HARVEST (NO AUTO-ATTACK!)
+func trigger_manual_attack() -> void:
+	if _is_dead or get_tree().paused or _attack_cd > 0.0 or _world_ref == null:
+		return
+	if stamina < 6.0:
+		action_message.emit("Low Stamina!")
+		return
+
+	_attack_cd = 0.42
+	stamina = maxf(0.0, stamina - 7.0)
+	camera_manager.trigger_fp_swing()
+	_play_anim("Melee_1H_Attack_Slice_Horizontal", true)
+	AudioManager.play_sfx("swing", -4.0, 0.12)
+
+	var aim_origin := camera_manager.get_aim_origin()
+	var aim_dir := camera_manager.get_aim_direction()
+
+	# 1. Check manual combat hit against survival enemies in front
+	var hit_enemy: bool = _world_ref.try_manual_attack_enemies(global_position, aim_dir, 3.6, 26.0)
+	if hit_enemy:
+		stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
+		return
+
+	# 2. Check manual harvesting against solid trees/rocks in front of crosshair
+	var harvest_pos := global_position + camera_manager.get_forward_flat() * 2.4
+	if aim_dir.y < -0.25:
+		harvest_pos = aim_origin + aim_dir * 3.0
+	var harvest_res: Dictionary = _world_ref.try_harvest_world(harvest_pos, 2.6, 1)
+	if not harvest_res.is_empty():
+		AudioManager.play_sfx("hit", -4.0, 0.14)
+		var res_kind: String = String(harvest_res.get("resource_kind", "wood"))
+		if bool(harvest_res.get("destroyed", false)):
+			var amt: int = int(harvest_res.get("amount", 2))
+			add_resource(res_kind, amt)
+			action_message.emit("Harvested +%d %s" % [amt, res_kind.capitalize()])
+		else:
+			action_message.emit("Chopping %s..." % res_kind.capitalize())
+
+	stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
+
+
+func trigger_interact() -> void:
+	if _is_dead or get_tree().paused or _world_ref == null:
+		return
+	var msg: String = _world_ref.try_player_interact(self)
+	if msg != "":
+		action_message.emit(msg)
+
+
+func eat_berry() -> void:
+	if _is_dead or get_tree().paused:
+		return
+	if berries <= 0:
+		action_message.emit("No Berries! Press INTERACT in forest/grassland to forage.")
+		return
+	berries -= 1
+	hunger = minf(100.0, hunger + 28.0)
+	hp = minf(max_hp, hp + 18.0)
+	AudioManager.play_sfx("pickup", -4.0, 0.08)
+	action_message.emit("Ate Wild Berries (+28 Hunger, +18 HP)")
+	_emit_all_state()
+
+
+func try_build_structure(kind: String) -> void:
+	if _is_dead or get_tree().paused or _world_ref == null:
+		return
+	var need_wood := 3 if kind == "campfire" else 5
+	var need_stone := 2 if kind == "campfire" else 0
+	if wood < need_wood or stone < need_stone:
+		action_message.emit("Need %d Wood, %d Stone for %s" % [need_wood, need_stone, kind.capitalize()])
+		return
+
+	var fwd := camera_manager.get_forward_flat()
+	var place_pos := global_position + fwd * 3.2
+	place_pos.y = _world_ref.sample_ground_height(place_pos.x, place_pos.z)
+	if place_pos.y < _world_ref.get_sea_level() + 0.2:
+		action_message.emit("Cannot build underwater!")
+		return
+
+	wood -= need_wood
+	stone -= need_stone
+	_world_ref.place_built_structure(kind, place_pos, atan2(fwd.x, fwd.z))
+	AudioManager.play_sfx("upgrade", -4.0, 0.06)
+	action_message.emit("Built %s!" % kind.capitalize())
+	_emit_all_state()
+
+
+func add_resource(res_kind: String, amount: int) -> void:
+	match res_kind:
+		"wood":
+			wood += amount
+		"stone":
+			stone += amount
+		"ore":
+			ore += amount
+		"berries":
+			berries += amount
+	inventory_changed.emit(wood, stone, ore, berries)
+
+
+func take_damage(amount: float) -> void:
+	if _is_dead or _hurt_iframe > 0.0:
+		return
+	_hurt_iframe = 0.55
+	hp = maxf(0.0, hp - amount)
+	AudioManager.play_sfx("hurt", -3.0, 0.08)
+	stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
+	if hp <= 0.0:
+		_is_dead = true
+		AudioManager.play_sfx("game_over", -2.0, 0.0)
+		player_died.emit()
+
+
+func serialize_state() -> Dictionary:
+	return {
+		"pos": [global_position.x, global_position.y, global_position.z],
+		"yaw": camera_manager.yaw,
+		"pitch": camera_manager.pitch,
+		"camera_mode": camera_manager.get_mode_name(),
+		"hp": hp,
+		"stamina": stamina,
+		"hunger": hunger,
+		"wood": wood,
+		"stone": stone,
+		"ore": ore,
+		"berries": berries,
+		"weapon_id": weapon_slots[0],
+		"secondary_weapon_id": weapon_slots[1],
+		"hero_id": hero_id,
+	}
+
+
+func _emit_all_state() -> void:
+	stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
+	inventory_changed.emit(wood, stone, ore, berries)
+
+
+func _play_anim(anim_name: String, force: bool = false) -> void:
+	if _anim_player == null or not _anim_player.has_animation(anim_name):
+		return
+	if not force and _current_anim == anim_name and _anim_player.is_playing():
+		return
+	_current_anim = anim_name
+	_anim_player.play(anim_name, 0.12)
+
+
+func _find_skeleton(node: Node) -> Skeleton3D:
+	if node is Skeleton3D:
+		return node
+	for c in node.get_children():
+		var f := _find_skeleton(c)
+		if f != null:
+			return f
+	return null
