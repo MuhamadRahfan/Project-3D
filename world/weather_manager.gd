@@ -39,7 +39,6 @@ var _rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	_rng.randomize()
 	_build_rain_system(180)
-	_build_ambient_audio()
 	set_weather(Weather.CLEAR, true)
 
 

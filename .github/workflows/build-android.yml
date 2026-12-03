@@ -118,6 +118,15 @@ jobs:
         run: |
           godot --headless --path . --script res://tools/smoke_test_open_world.gd
 
+      - name: Run live Main.tscn 30-frame startup regression test
+        run: |
+          godot --headless --path . --quit-after 30 2>&1 | tee build_boot.log
+          if grep -E "(SCRIPT ERROR|Parse Error|Invalid call|Invalid access|Assertion failed|CrashHandlerException)" build_boot.log; then
+            echo "Live Main.tscn startup test detected runtime errors!"
+            exit 1
+          fi
+          rm -f build_boot.log
+
       - name: Export Android Debug APK
         run: |
           mkdir -p build
@@ -157,7 +166,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="survival-v1.3.1-${SHORT_SHA}"
+          TAG="survival-v1.3.2-${SHORT_SHA}"
           gh release create "$TAG" build/BonefallGrove.apk build/BonefallGrove-Windows.zip \
-            --title "Bonefall Grove Survival ${TAG} (Android Install Fix + Landscape Overhaul v1.3.1)" \
-            --notes "Fixes Android 11-15 'package appears to be invalid' install error caused by Godot 4.7.2 duplicate provider authorities (FileProvider vs androidx.startup.InitializationProvider) + zipalign & apksigner verification, with full v1.3 Landscape Graphics/Animation/HUD/Audio Overhaul."
+            --title "Bonefall Grove Survival ${TAG} (Android Startup Stability Fix)" \
+            --notes "Fixes Android startup crash on Mali/MediaTek devices: thread-safe time-sliced ChunkManager streaming (eliminating ARM64 WorkerThreadPool races), Mali-G52 GLES3 incremental Sky & deferred HDR Glow, non-blocking incremental AudioManager WAV warmup, single-chunk fast boot, and 30-frame live Main.tscn CI verification."

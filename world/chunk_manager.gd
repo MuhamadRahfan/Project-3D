@@ -12,12 +12,14 @@ var vegetation_manager: VegetationManager = null
 var performance_manager: PerformanceManager = null
 var save_system: SaveSystem = null
 
-var use_async_generation: bool = true
+# Time-sliced main-thread streaming avoids Godot 4.x ARM64 WorkerThreadPool races on shared BiomeManager/Resource data
+var use_async_generation: bool = false
 
 var _active_chunks: Dictionary = {} # Vector2i -> WorldChunk
 var _pending_coords: Dictionary = {} # Vector2i -> bool
 var _request_queue: Array[Vector2i] = []
 var _completed_data: Array[Dictionary] = []
+var _task_ids: Array[int] = []
 var _mutex := Mutex.new()
 var _chunk_pool: ObjectPool = null
 var _chunk_scene: PackedScene = null
@@ -25,7 +27,7 @@ var _terrain_mat: Material = null
 var _water_mat: Material = null
 var _last_center_coord: Vector2i = Vector2i(999999, 999999)
 var _active_tasks: int = 0
-const MAX_CONCURRENT_TASKS := 2
+const MAX_CONCURRENT_TASKS := 1
 
 
 func setup(
@@ -233,12 +235,15 @@ func _dispatch_async_tasks() -> void:
 
 		if use_async_generation:
 			_active_tasks += 1
-			WorkerThreadPool.add_task(_worker_generate_chunk.bind(coord, subdiv, veg_mult, destroyed))
+			var tid := WorkerThreadPool.add_task(_worker_generate_chunk.bind(coord, subdiv, veg_mult, destroyed))
+			_task_ids.append(tid)
 		else:
+			_active_tasks += 1
 			var data := chunk_generator.generate_chunk_data(coord.x, coord.y, subdiv, veg_mult, destroyed)
 			_mutex.lock()
 			_completed_data.append(data)
 			_mutex.unlock()
+			break
 
 
 func _worker_generate_chunk(coord: Vector2i, subdiv: int, veg_mult: float, destroyed: Dictionary) -> void:
@@ -246,6 +251,12 @@ func _worker_generate_chunk(coord: Vector2i, subdiv: int, veg_mult: float, destr
 	_mutex.lock()
 	_completed_data.append(data)
 	_mutex.unlock()
+
+
+func _exit_tree() -> void:
+	for tid in _task_ids:
+		WorkerThreadPool.wait_for_task_completion(tid)
+	_task_ids.clear()
 
 
 func _commit_completed_chunks() -> void:

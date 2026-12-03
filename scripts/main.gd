@@ -24,7 +24,7 @@ func _ready() -> void:
 	AudioManager.set_bgm_volume(-14.0)
 
 	# Capture mouse automatically on desktop PC platforms
-	if not (OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("mobile")):
+	if not (OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("mobile")) and DisplayServer.get_name() != "headless":
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 

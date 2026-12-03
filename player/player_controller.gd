@@ -147,7 +147,7 @@ func _mount_character_model() -> void:
 	_anim_player.root_node = NodePath("..")
 	var lib := load(String(cfg["anim_path"])) as AnimationLibrary
 	if lib != null:
-		_anim_player.add_animation_library("", lib.duplicate(true))
+		_anim_player.add_animation_library("", lib.duplicate(false))
 		var looping := [
 			"Idle_A", "Idle_B", "Walking_A", "Walking_Backwards",
 			"Running_A", "Running_B", "Running_Strafe_Left", "Running_Strafe_Right",

@@ -34,6 +34,7 @@ var _wind_db: float = -42.0
 var _forest_db: float = -42.0
 var _water_db: float = -42.0
 var _initialized: bool = false
+var _synth_stage: int = 0
 
 
 func _ready() -> void:
@@ -57,10 +58,6 @@ func _ready() -> void:
 		if ResourceLoader.exists(path):
 			_streams[key] = load(path)
 
-	# Procedural stylized Foley & Surface SFX (zero missing asset dependencies)
-	_build_procedural_sfx()
-	_build_ambient_loops()
-
 	if ResourceLoader.exists(BGM_PATH):
 		var bgm := load(BGM_PATH) as AudioStream
 		if bgm != null:
@@ -69,6 +66,28 @@ func _ready() -> void:
 			_bgm_player.stream = bgm
 			_bgm_player.finished.connect(_on_bgm_finished)
 			_bgm_player.play()
+
+
+func _process(_delta: float) -> void:
+	# Incremental non-blocking procedural audio warmup (1 small buffer per frame -> zero startup stall on Android!)
+	if _synth_stage > 12:
+		set_process(false)
+		return
+	match _synth_stage:
+		0: _streams["step_grass"] = _synth_footstep(0.09, 130.0, 0.72, 0.35)
+		1: _streams["step_stone"] = _synth_footstep(0.07, 340.0, 0.25, 0.85)
+		2: _streams["step_sand"] = _synth_footstep(0.10, 95.0, 0.90, 0.15)
+		3: _streams["step_wood"] = _synth_footstep(0.08, 185.0, 0.30, 0.75)
+		4: _streams["step_water"] = _synth_water_splash(0.16)
+		5: _streams["grass_rustle"] = _synth_rustle(0.14)
+		6: _streams["axe_chop"] = _synth_axe_chop(0.14)
+		7: _streams["tree_fall"] = _synth_tree_fall(0.40)
+		8: _streams["mining_hit"] = _synth_mining_clink(0.18)
+		9: _streams["pickup_chime"] = _synth_pickup_chime(0.18)
+		10: _wind_player = _make_loop_player(_synth_ambient_loop(1.4, "wind"), _wind_db)
+		11: _forest_player = _make_loop_player(_synth_ambient_loop(1.6, "forest"), _forest_db)
+		12: _water_player = _make_loop_player(_synth_ambient_loop(1.4, "water"), _water_db)
+	_synth_stage += 1
 
 
 func _on_bgm_finished() -> void:
@@ -119,7 +138,7 @@ func play_footstep(surface: String, sprinting: bool = false) -> void:
 
 
 func update_ambient(delta: float, biome_id: int, wind_strength: float, night_factor: float, near_water: bool) -> void:
-	if muted or _wind_player == null:
+	if muted or _wind_player == null or _forest_player == null or _water_player == null:
 		return
 	var t := minf(1.0, delta * 2.2)
 
@@ -149,32 +168,14 @@ func update_ambient(delta: float, biome_id: int, wind_strength: float, night_fac
 	_water_player.volume_db = _water_db
 
 
-func _build_procedural_sfx() -> void:
-	_streams["step_grass"] = _synth_footstep(0.11, 130.0, 0.72, 0.35)
-	_streams["step_stone"] = _synth_footstep(0.08, 340.0, 0.25, 0.85)
-	_streams["step_sand"] = _synth_footstep(0.13, 95.0, 0.90, 0.15)
-	_streams["step_wood"] = _synth_footstep(0.10, 185.0, 0.30, 0.75)
-	_streams["step_water"] = _synth_water_splash(0.22)
-	_streams["grass_rustle"] = _synth_rustle(0.18)
-	_streams["axe_chop"] = _synth_axe_chop(0.17)
-	_streams["tree_fall"] = _synth_tree_fall(0.55)
-	_streams["mining_hit"] = _synth_mining_clink(0.24)
-	_streams["pickup_chime"] = _synth_pickup_chime(0.22)
-
-
-func _build_ambient_loops() -> void:
-	_wind_player = _make_loop_player(_synth_ambient_loop(2.6, "wind"), _wind_db)
-	_forest_player = _make_loop_player(_synth_ambient_loop(3.2, "forest"), _forest_db)
-	_water_player = _make_loop_player(_synth_ambient_loop(2.4, "water"), _water_db)
-
-
 func _make_loop_player(wav: AudioStreamWAV, init_db: float) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.bus = "Master"
 	p.stream = wav
 	p.volume_db = init_db
 	add_child(p)
-	p.play()
+	if not muted:
+		p.play()
 	return p
 
 

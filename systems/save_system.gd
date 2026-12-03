@@ -16,7 +16,7 @@ var progress_data: Dictionary = {}
 func reset_new_world(new_seed: int) -> void:
 	world_seed = new_seed
 	player_data = {
-		"pos": [0.0, 6.0, 0.0],
+		"pos": [16.0, 6.0, 16.0],
 		"yaw": 0.0,
 		"pitch": 0.0,
 		"camera_mode": "FPP",

@@ -120,12 +120,14 @@ func _initialize() -> void:
 	hud.close_menu()
 	print("[OK] SurvivalHUD smooth bars, resource counter, pickup banner & menu fade verified.")
 
-	# 7. Audio & Animation Sync test (procedural surface footsteps, foley & ambient loops)
+	# 7. Audio & Animation Sync test (incremental procedural SFX, foley & ambient loops)
 	var am_script := load("res://scripts/audio_manager.gd") as GDScript
 	if am_script != null:
 		var audio_mgr: Node = am_script.new()
 		root.add_child(audio_mgr)
 		audio_mgr._ready()
+		for _f in range(14):
+			audio_mgr._process(0.016)
 		audio_mgr.play_footstep("grass", false)
 		audio_mgr.play_footstep("stone", true)
 		audio_mgr.play_footstep("water", false)
@@ -135,12 +137,27 @@ func _initialize() -> void:
 		audio_mgr.play_sfx("pickup_chime")
 		audio_mgr.update_ambient(0.1, int(BiomeData.BiomeId.DENSE_FOREST), 2.5, 0.1, false)
 		audio_mgr.set_muted(true)
-		print("[OK] AudioManager procedural surface footsteps, foley & ambient loops verified.")
+		print("[OK] AudioManager incremental procedural footsteps, foley & ambient loops verified.")
 	else:
 		push_error("Failed to load res://scripts/audio_manager.gd!")
 		ok = false
 
-	# 8. Delta SaveSystem roundtrip test
+	# 8. EnvironmentManager + WeatherManager + Incremental ChunkManager 15-frame startup stability test
+	var env_mgr := EnvironmentManager.new()
+	root.add_child(env_mgr)
+	env_mgr.apply_performance_settings(perf)
+	var test_biome := bm_a.sample_biome_data(16.0, 16.0)
+	cm.ensure_immediate_area(Vector3(16.0, 6.0, 16.0), 0)
+	for _tick in range(15):
+		env_mgr.update_environment(0.05, Vector3(16.0, 6.0, 16.0), test_biome)
+		cm.update_around_position(Vector3(16.0, 6.0, 16.0), 0.05)
+	if cm.get_active_chunk_count() < 4:
+		push_error("Incremental chunk streaming failed to grow beyond spawn chunk! count=%d" % cm.get_active_chunk_count())
+		ok = false
+	else:
+		print("[OK] EnvironmentManager (Mali-safe Sky) + incremental ChunkManager 15-frame startup test verified (%d chunks)." % cm.get_active_chunk_count())
+
+	# 9. Delta SaveSystem roundtrip test
 	var test_save_path := "user://smoke_test_world_save.json"
 	save_sys.mark_object_destroyed(2, -3, "t_2_-3_0")
 	save_sys.add_built_object(0, 0, "campfire", Vector3(4.0, 2.0, -3.0), 1.2)

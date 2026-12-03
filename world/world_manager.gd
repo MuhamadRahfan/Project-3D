@@ -110,13 +110,14 @@ func _initialize_from_save_system(place_on_surface: bool) -> void:
 	environment_manager.load_state(save_system.environment_data)
 
 	var pdata: Dictionary = save_system.player_data.duplicate(true)
-	var spawn_pos := SaveSystem.array_to_vec3(pdata.get("pos", [0.0, 6.0, 0.0]), Vector3(0.0, 6.0, 0.0))
+	var spawn_pos := SaveSystem.array_to_vec3(pdata.get("pos", [16.0, 6.0, 16.0]), Vector3(16.0, 6.0, 16.0))
 	if place_on_surface:
 		var gh := sample_ground_height(spawn_pos.x, spawn_pos.z)
 		spawn_pos.y = maxf(gh, terrain_config.sea_level + 0.5) + 1.4
 		pdata["pos"] = [spawn_pos.x, spawn_pos.y, spawn_pos.z]
 
-	chunk_manager.ensure_immediate_area(spawn_pos, 1)
+	# Build only the spawn chunk synchronously at boot; surrounding chunks stream 1/frame after Frame 1
+	chunk_manager.ensure_immediate_area(spawn_pos, 0)
 	player.setup_player(self, pdata)
 	_current_biome_id = -1
 	_apply_performance_to_all()

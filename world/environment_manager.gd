@@ -20,6 +20,7 @@ var _cloud_mat: StandardMaterial3D = null
 var _cloud_offsets: Array[Vector3] = []
 var _cloud_scales: Array[Vector3] = []
 var _last_phase: String = ""
+var _sky_update_accum: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -48,17 +49,19 @@ func _build_sky_and_lights() -> void:
 
 	var sky := Sky.new()
 	sky.sky_material = _sky_mat
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 
 	_world_env = Environment.new()
 	_world_env.background_mode = Environment.BG_SKY
 	_world_env.sky = sky
-	_world_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	_world_env.ambient_light_sky_contribution = 0.80
+	_world_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_world_env.ambient_light_sky_contribution = 0.45
 	_world_env.ambient_light_color = Color(0.62, 0.70, 0.66)
 	_world_env.ambient_light_energy = 0.92
 	_world_env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	_world_env.tonemap_exposure = 1.06
-	_world_env.glow_enabled = true
+	# Keep HDR Glow FBO disabled by default for Mali/GLES3 stability; enabled on PC High/Ultra
+	_world_env.glow_enabled = false
 	_world_env.glow_intensity = 0.35
 	_world_env.glow_strength = 0.72
 	_world_env.glow_bloom = 0.14
@@ -66,8 +69,8 @@ func _build_sky_and_lights() -> void:
 	_world_env.fog_enabled = true
 	_world_env.fog_light_color = Color(0.54, 0.68, 0.72)
 	_world_env.fog_density = 0.0046
-	_world_env.fog_aerial_perspective = 0.48
-	_world_env.fog_sky_affect = 0.55
+	_world_env.fog_aerial_perspective = 0.35
+	_world_env.fog_sky_affect = 0.45
 	we.environment = _world_env
 	add_child(we)
 
@@ -127,7 +130,8 @@ func apply_performance_settings(perf: PerformanceManager) -> void:
 	if _sun_light != null:
 		_sun_light.shadow_enabled = perf.get_bool("shadows_enabled", false)
 	if _world_env != null:
-		_world_env.glow_enabled = perf.current_preset != PerformanceManager.Preset.LOW
+		# Avoid multi-pass HDR glow FBO overhead/driver instability on mobile GLES3 GPUs unless Ultra
+		_world_env.glow_enabled = (not perf.is_mobile_platform and perf.current_preset >= PerformanceManager.Preset.HIGH) or (perf.is_mobile_platform and perf.current_preset == PerformanceManager.Preset.ULTRA)
 	var cc := perf.get_int("cloud_count", 14)
 	if _cloud_offsets.size() != cc:
 		_build_clouds(cc)
@@ -181,10 +185,13 @@ func update_environment(delta: float, focus_pos: Vector3, current_biome: BiomeDa
 	var target_sun_e := lerpf(1.48, 0.44, night_factor) * lerpf(1.0, 0.52, rain_f)
 
 	var lt := minf(1.0, delta * 2.0)
-	if _sky_mat != null:
-		_sky_mat.sky_top_color = _sky_mat.sky_top_color.lerp(sky_top, lt)
-		_sky_mat.sky_horizon_color = _sky_mat.sky_horizon_color.lerp(sky_hor, lt)
-		_sky_mat.ground_horizon_color = _sky_mat.ground_horizon_color.lerp(target_fog, lt)
+	_sky_update_accum += delta
+	if _sky_mat != null and _sky_update_accum >= 0.25:
+		var st := minf(1.0, _sky_update_accum * 2.0)
+		_sky_update_accum = 0.0
+		_sky_mat.sky_top_color = _sky_mat.sky_top_color.lerp(sky_top, st)
+		_sky_mat.sky_horizon_color = _sky_mat.sky_horizon_color.lerp(sky_hor, st)
+		_sky_mat.ground_horizon_color = _sky_mat.ground_horizon_color.lerp(target_fog, st)
 	_world_env.fog_light_color = _world_env.fog_light_color.lerp(target_fog, lt)
 	_world_env.fog_density = lerpf(_world_env.fog_density, target_fog_d, lt)
 	_world_env.ambient_light_color = _world_env.ambient_light_color.lerp(target_amb, lt)
