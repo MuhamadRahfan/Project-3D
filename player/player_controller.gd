@@ -11,6 +11,8 @@ signal hit_confirmed(heavy: bool)
 signal damaged_flash
 signal player_died
 signal sprint_state_changed(active: bool)
+signal rpg_state_changed(level: int, cur_exp: int, next_exp: int, gold: int, potions: int, sp: int)
+signal skill_cooldowns_changed(cd1: float, max1: float, cd2: float, max2: float, cd3: float, max3: float)
 
 const GRAVITY := 22.0
 const WALK_SPEED := 6.0
@@ -155,6 +157,17 @@ const ITEM_CATALOG: Dictionary = {
 		"desc": "Building Kit • 5 Wood",
 		"accent": Color(0.74, 0.56, 0.34),
 	},
+	"potion": {
+		"id": "potion",
+		"name": "Health Potion",
+		"short_name": "Potion",
+		"action_label": "HEAL",
+		"icon": "berries",
+		"kind": "potion",
+		"specialty": "heal",
+		"desc": "Restores 45% Max HP & +30 Stamina",
+		"accent": Color(0.96, 0.24, 0.42),
+	},
 }
 
 var hero_id: String = "Knight"
@@ -174,6 +187,11 @@ var hotbar_items: Array[String] = []
 var active_slot: int = 0
 var active_hotbar_slot: int = 0
 var weapon_id: String = "axe_B"
+
+var rpg_mode_enabled: bool = true
+var rpg_stats: RPGStats = null
+var rpg_equipment: RPGEquipment = null
+var rpg_skill_tree: RPGSkillTree = null
 
 var move_input: Vector2 = Vector2.ZERO
 var sprint_toggled: bool = false
@@ -200,6 +218,10 @@ var _build_preview: MeshInstance3D = null
 var _build_preview_mat: StandardMaterial3D = null
 
 var _attack_cd: float = 0.0
+var _skill1_cd: float = 0.0
+var _skill2_cd: float = 0.0
+var _skill3_cd: float = 0.0
+var _dash_vel: Vector3 = Vector3.ZERO
 var _action_anim_lock: float = 0.0
 var _combo_step: int = 0
 var _combo_reset_timer: float = 0.0
@@ -221,6 +243,8 @@ func _ready() -> void:
 	collision_layer = 1
 	collision_mask = 2 | 4 | 8
 	floor_max_angle = deg_to_rad(52.0)
+
+	ensure_rpg_initialized()
 
 	if hotbar_items.is_empty():
 		hotbar_items.assign(DEFAULT_HOTBAR)
@@ -246,6 +270,144 @@ func _ready() -> void:
 	camera_manager.bind_player_collider(self)
 
 	_init_build_preview()
+
+
+func ensure_rpg_initialized() -> void:
+	if rpg_stats == null:
+		rpg_stats = RPGStats.new()
+		rpg_stats.leveled_up.connect(_on_rpg_leveled_up)
+	if rpg_equipment == null:
+		rpg_equipment = RPGEquipment.new()
+	if rpg_skill_tree == null:
+		rpg_skill_tree = RPGSkillTree.new()
+	rpg_stats.recalculate(rpg_equipment, rpg_skill_tree)
+	max_hp = rpg_stats.max_hp
+	max_stamina = rpg_stats.max_stamina
+
+
+func load_rpg_data(rpg_dict: Dictionary) -> void:
+	ensure_rpg_initialized()
+	rpg_mode_enabled = bool(rpg_dict.get("rpg_mode", true))
+	var eq_d: Variant = rpg_dict.get("equipment", null)
+	if eq_d is Dictionary:
+		rpg_equipment.from_dict(eq_d as Dictionary)
+	else:
+		rpg_equipment.reset_new_adventurer()
+	var sk_d: Variant = rpg_dict.get("skills", null)
+	if sk_d is Dictionary:
+		rpg_skill_tree.from_dict(sk_d as Dictionary)
+	else:
+		rpg_skill_tree.reset()
+	var st_d: Variant = rpg_dict.get("stats", null)
+	if st_d is Dictionary:
+		rpg_stats.from_dict(st_d as Dictionary, rpg_equipment, rpg_skill_tree)
+	else:
+		rpg_stats.reset_new_character()
+		rpg_stats.recalculate(rpg_equipment, rpg_skill_tree)
+	_sync_rpg_totals(false)
+
+
+func _sync_rpg_totals(refill_on_grow: bool = false) -> void:
+	if rpg_stats == null:
+		return
+	var prev_max := max_hp
+	rpg_stats.recalculate(rpg_equipment, rpg_skill_tree)
+	max_hp = rpg_stats.max_hp
+	max_stamina = rpg_stats.max_stamina
+	if refill_on_grow and max_hp > prev_max:
+		hp = minf(max_hp, hp + (max_hp - prev_max))
+	hp = clampf(hp, 1.0 if not _is_dead else 0.0, max_hp)
+	stamina = clampf(stamina, 0.0, max_stamina)
+	_emit_rpg_state()
+	stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
+
+
+func _on_rpg_leveled_up(new_level: int, total_sp: int) -> void:
+	max_hp = rpg_stats.max_hp
+	max_stamina = rpg_stats.max_stamina
+	hp = max_hp
+	stamina = max_stamina
+	_play_sfx("upgrade", -1.5, 0.04)
+	if _world_ref != null and _world_ref.has_method("spawn_heal_vfx"):
+		_world_ref.spawn_heal_vfx(global_position)
+	action_message.emit("LEVEL UP! Level %d (+1 Skill Point • Total SP: %d)" % [new_level, total_sp])
+	_emit_all_state()
+
+
+func grant_rpg_reward(reward: Dictionary) -> void:
+	ensure_rpg_initialized()
+	var exp_amt := int(reward.get("exp", 0))
+	var gold_amt := int(reward.get("gold", 0))
+	var ess_amt := int(reward.get("essence", 0))
+	var pot_amt := int(reward.get("potions", 0))
+	var w_id := String(reward.get("weapon", ""))
+	var a_id := String(reward.get("armor", ""))
+
+	if gold_amt > 0:
+		var bonus_g := roundi(float(gold_amt) * rpg_stats.reward_bonus_mult)
+		rpg_equipment.add_gold(bonus_g)
+	if ess_amt > 0:
+		rpg_equipment.add_essence(ess_amt)
+	if pot_amt > 0:
+		rpg_equipment.add_potions(pot_amt)
+		# Place potion on hotbar if slot 3 or empty slot is free
+		if not hotbar_items.has("potion"):
+			var empty_i := hotbar_items.find("")
+			if empty_i >= 1:
+				hotbar_items[empty_i] = "potion"
+	if w_id != "" and RPGEquipment.WEAPON_CATALOG.has(w_id):
+		var had_any := not rpg_equipment.owned_weapons.is_empty()
+		rpg_equipment.grant_weapon(w_id, true)
+		if not had_any or hotbar_items[0] == "":
+			hotbar_items[0] = w_id
+			active_hotbar_slot = 0
+		elif not hotbar_items.has(w_id):
+			var empty_slot := hotbar_items.find("")
+			if empty_slot >= 0:
+				hotbar_items[empty_slot] = w_id
+		equip_rpg_weapon(w_id)
+	if a_id != "" and RPGEquipment.ARMOR_CATALOG.has(a_id):
+		rpg_equipment.grant_armor(a_id, true)
+		_sync_rpg_totals(true)
+	if exp_amt > 0:
+		rpg_stats.add_exp(exp_amt, rpg_equipment, rpg_skill_tree)
+	_sync_rpg_totals(false)
+	_emit_all_state()
+
+
+func equip_rpg_weapon(wid: String) -> void:
+	ensure_rpg_initialized()
+	if not rpg_equipment.equip_weapon(wid):
+		return
+	if wid != "":
+		var existing := hotbar_items.find(wid)
+		if existing >= 0:
+			active_hotbar_slot = existing
+		else:
+			hotbar_items[0] = wid
+			active_hotbar_slot = 0
+	_sync_rpg_totals(false)
+	_equip_hotbar_item(true)
+
+
+func equip_rpg_armor(aid: String) -> void:
+	ensure_rpg_initialized()
+	if not rpg_equipment.equip_armor(aid):
+		return
+	_sync_rpg_totals(true)
+	action_message.emit("Equipped Armor: " + rpg_equipment.get_armor_display_name(aid))
+
+
+func _emit_rpg_state() -> void:
+	if rpg_stats != null and rpg_equipment != null:
+		rpg_state_changed.emit(
+			rpg_stats.level,
+			rpg_stats.current_exp,
+			rpg_stats.get_exp_to_next_level(),
+			rpg_equipment.gold,
+			rpg_equipment.potions,
+			rpg_stats.skill_points
+		)
 
 
 func apply_control_settings(settings: ControlSettings) -> void:
@@ -348,7 +510,7 @@ func setup_player(world_node: Node, saved_data: Dictionary) -> void:
 	if saved_hb is Array and (saved_hb as Array).size() == HOTBAR_SIZE:
 		for item_v in (saved_hb as Array):
 			var sid := String(item_v)
-			if sid == "" or ITEM_CATALOG.has(sid):
+			if sid == "" or ITEM_CATALOG.has(sid) or RPGEquipment.WEAPON_CATALOG.has(sid):
 				hotbar_items.append(sid)
 			else:
 				hotbar_items.append("")
@@ -497,14 +659,44 @@ func _make_empty_entry(index: int) -> Dictionary:
 
 
 func _build_item_state(item_id: String, slot_index: int = -1) -> Dictionary:
-	if item_id == "" or not ITEM_CATALOG.has(item_id):
+	if item_id == "":
+		return _make_empty_entry(slot_index)
+
+	# Resolve RPG Weapon Catalog items dynamically (includes upgrade +N & real ATK!)
+	if RPGEquipment.WEAPON_CATALOG.has(item_id) and (not ITEM_CATALOG.has(item_id) or (rpg_equipment != null and rpg_equipment.has_weapon(item_id))):
+		var wcfg: Dictionary = RPGEquipment.WEAPON_CATALOG[item_id] as Dictionary
+		var disp_name := rpg_equipment.get_weapon_display_name(item_id) if rpg_equipment != null else String(wcfg["name"])
+		var atk_val := rpg_equipment.get_weapon_attack(item_id) if rpg_equipment != null else float(wcfg["attack"])
+		var spec := String(wcfg.get("specialty", "combat"))
+		var act_lbl := "CHOP" if spec == "wood" else ("MINE" if spec == "stone" else "ATTACK")
+		return {
+			"index": slot_index,
+			"id": item_id,
+			"name": disp_name,
+			"short_name": String(wcfg["short_name"]),
+			"action_label": act_lbl,
+			"icon": String(wcfg["icon"]),
+			"kind": "weapon",
+			"specialty": spec,
+			"weapon_id": item_id,
+			"model_path": String(wcfg["model_path"]),
+			"desc": "%s • ATK %.0f" % [String(wcfg["rarity"]), atk_val],
+			"accent": wcfg["accent"] as Color,
+			"count": -1,
+			"available": true,
+		}
+
+	if not ITEM_CATALOG.has(item_id):
 		return _make_empty_entry(slot_index)
 	var base: Dictionary = ITEM_CATALOG[item_id] as Dictionary
 	var entry: Dictionary = base.duplicate()
 	var kind: String = String(base["kind"])
 	var cnt: int = -1
 	var available: bool = true
-	if kind == "consumable" or kind == "material" or kind == "resource":
+	if kind == "potion":
+		cnt = rpg_equipment.potions if rpg_equipment != null else 0
+		available = cnt > 0
+	elif kind == "consumable" or kind == "material" or kind == "resource":
 		var rkey: String = String(base.get("resource", item_id))
 		cnt = get_resource_count(rkey)
 		available = cnt > 0
@@ -551,8 +743,17 @@ func get_hotbar_state() -> Array:
 
 func get_inventory_catalog_state() -> Array:
 	var out: Array = []
-	for item_id in ITEM_ORDER:
-		out.append(_build_item_state(item_id, -1))
+	var seen: Dictionary = {}
+	# First list all owned RPG weapons (earned through gameplay!)
+	if rpg_equipment != null:
+		for wid in rpg_equipment.owned_weapons:
+			out.append(_build_item_state(wid, -1))
+			seen[wid] = true
+	# Then Health Potion, Torch, Herbs, and Crafting Materials
+	for item_id in ["potion", "torch", "berries", "ore", "wood", "stone", "campfire"]:
+		if not seen.has(item_id):
+			out.append(_build_item_state(item_id, -1))
+			seen[item_id] = true
 	return out
 
 
@@ -560,7 +761,7 @@ func assign_item_to_hotbar(slot_index: int, item_id: String) -> void:
 	if hotbar_items.size() < HOTBAR_SIZE:
 		hotbar_items.assign(DEFAULT_HOTBAR)
 	var idx := clampi(slot_index, 0, HOTBAR_SIZE - 1)
-	if item_id != "" and not ITEM_CATALOG.has(item_id):
+	if item_id != "" and not ITEM_CATALOG.has(item_id) and not RPGEquipment.WEAPON_CATALOG.has(item_id):
 		return
 	hotbar_items[idx] = item_id
 	if idx == active_hotbar_slot:
@@ -580,7 +781,9 @@ func select_hotbar_slot(index: int, quick_use_if_same: bool = false) -> void:
 		if quick_use_if_same:
 			var cur := get_active_hotbar_entry()
 			var k: String = String(cur["kind"])
-			if k == "consumable":
+			if k == "potion":
+				use_health_potion()
+			elif k == "consumable":
 				eat_berry()
 			elif k == "buildable":
 				try_build_structure(String(cur["id"]))
@@ -613,25 +816,27 @@ func _equip_hotbar_item(emit_hotbar: bool = true) -> void:
 			ch.queue_free()
 
 	if kind == "tool" or kind == "weapon":
-		var mapped_w: String = String(entry.get("weapon_id", "axe_B"))
-		weapon_id = mapped_w if mapped_w != "" else "axe_B"
-		var wpath := "res://assets/weapons/%s.gltf" % weapon_id
-		var gc := get_node_or_null("/root/GameConfig")
-		if gc != null:
-			var weapons: Dictionary = gc.WEAPONS as Dictionary
-			if not weapons.has(weapon_id):
-				weapon_id = "axe_B"
-			var wcfg: Dictionary = weapons[weapon_id] as Dictionary
-			wpath = String(wcfg["model_path"])
-		if _hand_r_attach != null:
+		var mapped_w: String = String(entry.get("weapon_id", slot_id))
+		weapon_id = mapped_w if mapped_w != "" else "sword_A"
+		if rpg_equipment != null and rpg_equipment.has_weapon(weapon_id):
+			rpg_equipment.equip_weapon(weapon_id)
+			_sync_rpg_totals(false)
+		var wpath := String(entry.get("model_path", "res://assets/weapons/%s.gltf" % weapon_id))
+		if not ResourceLoader.exists(wpath):
+			var gc := get_node_or_null("/root/GameConfig")
+			if gc != null:
+				var weapons: Dictionary = gc.WEAPONS as Dictionary
+				if weapons.has(weapon_id):
+					wpath = String((weapons[weapon_id] as Dictionary)["model_path"])
+		if _hand_r_attach != null and ResourceLoader.exists(wpath):
 			var sc := load(wpath) as PackedScene
 			if sc != null:
 				_hand_r_attach.add_child(sc.instantiate())
-		if camera_manager != null:
+		if camera_manager != null and ResourceLoader.exists(wpath):
 			camera_manager.set_fp_weapon_model(wpath)
-		var next_w_idx := (active_slot + 1) % weapon_slots.size()
-		var other_id: String = weapon_slots[next_w_idx]
-		var other_name: String = String((ITEM_CATALOG.get(other_id, {}) as Dictionary).get("short_name", "Tool"))
+		var next_w_idx := (active_slot + 1) % maxi(1, weapon_slots.size())
+		var other_id: String = weapon_slots[next_w_idx] if not weapon_slots.is_empty() else ""
+		var other_name: String = String((ITEM_CATALOG.get(other_id, {}) as Dictionary).get("short_name", "Swap"))
 		loadout_changed.emit(String(entry["name"]), other_name)
 	elif kind == "light":
 		if _hand_r_attach != null:
@@ -644,17 +849,17 @@ func _equip_hotbar_item(emit_hotbar: bool = true) -> void:
 	elif kind == "empty":
 		if camera_manager != null:
 			camera_manager.set_fp_held_prop("")
-		loadout_changed.emit("Bare Hand", "Tools")
+		loadout_changed.emit("Bare Hand", "Gear")
 	else:
 		if camera_manager != null:
-			var show_prop := slot_id
+			var show_prop := "berries" if kind == "potion" else slot_id
 			if not bool(entry.get("available", true)) and kind != "buildable":
 				show_prop = ""
 			camera_manager.set_fp_held_prop(show_prop)
-		loadout_changed.emit(String(entry["name"]), "Tools")
+		loadout_changed.emit(String(entry["name"]), "Gear")
 
 	if _build_preview != null:
-		var shows_preview := (kind == "buildable" or (kind == "material" and (slot_id == "wood" or slot_id == "stone")))
+		var shows_preview := (not rpg_mode_enabled) and (kind == "buildable" or (kind == "material" and (slot_id == "wood" or slot_id == "stone")))
 		_build_preview.visible = shows_preview
 
 	if emit_hotbar:
@@ -678,6 +883,12 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_attack_cd = maxf(0.0, _attack_cd - delta)
+	var prev_cds := (_skill1_cd > 0.0 or _skill2_cd > 0.0 or _skill3_cd > 0.0)
+	_skill1_cd = maxf(0.0, _skill1_cd - delta)
+	_skill2_cd = maxf(0.0, _skill2_cd - delta)
+	_skill3_cd = maxf(0.0, _skill3_cd - delta)
+	if prev_cds:
+		skill_cooldowns_changed.emit(_skill1_cd, 6.0, _skill2_cd, 14.0, _skill3_cd, 4.5)
 	_action_anim_lock = maxf(0.0, _action_anim_lock - delta)
 	_hurt_iframe = maxf(0.0, _hurt_iframe - delta)
 	if _combo_reset_timer > 0.0:
@@ -744,13 +955,15 @@ func _physics_process(delta: float) -> void:
 	elif is_in_water:
 		spd *= 0.68
 
+	var regen_mult := rpg_stats.stamina_regen_mult if rpg_stats != null else 1.0
 	if is_sprinting:
-		stamina = maxf(0.0, stamina - 18.0 * delta)
+		stamina = maxf(0.0, stamina - 16.0 * delta)
 	else:
-		stamina = minf(max_stamina, stamina + 16.0 * delta)
+		stamina = minf(max_stamina, stamina + 18.0 * regen_mult * delta)
 
-	velocity.x = move_dir.x * spd
-	velocity.z = move_dir.z * spd
+	_dash_vel = _dash_vel.lerp(Vector3.ZERO, minf(1.0, delta * 9.5))
+	velocity.x = move_dir.x * spd + _dash_vel.x
+	velocity.z = move_dir.z * spd + _dash_vel.z
 
 	if is_swimming:
 		# Smooth swimming buoyancy keeps player afloat near surface without impairing shore exit
@@ -824,17 +1037,19 @@ func _physics_process(delta: float) -> void:
 	_update_locomotion_animation(delta, now_grounded or is_swimming, is_moving, is_sprinting, input_vec)
 	_update_build_preview(fwd)
 
-	# Survival hunger & campfire warmth regen
+	# RPG Mode: Hunger survival drain disabled (Sanctuary & optional legacy campfire grant gentle rest heal)
 	_hunger_tick += delta
 	if _hunger_tick >= 1.0:
 		_hunger_tick = 0.0
-		hunger = maxf(0.0, hunger - (0.38 if is_sprinting else 0.16))
-		if hunger <= 0.0:
-			hp = maxf(1.0, hp - 1.2)
-		if _world_ref.is_near_campfire(global_position):
+		if not rpg_mode_enabled:
+			hunger = maxf(0.0, hunger - (0.38 if is_sprinting else 0.16))
+			if hunger <= 0.0:
+				hp = maxf(1.0, hp - 1.2)
+		var near_rest: bool = _world_ref.is_near_campfire(global_position) or (_world_ref.has_method("is_in_sanctuary") and bool(_world_ref.call("is_in_sanctuary", global_position)))
+		if near_rest:
 			_campfire_heal_accum += 4.5
 			if _campfire_heal_accum >= 4.0 and hp < max_hp:
-				hp = minf(max_hp, hp + 4.0)
+				hp = minf(max_hp, hp + maxf(5.0, max_hp * 0.06))
 				_campfire_heal_accum = 0.0
 		stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
 
@@ -933,6 +1148,9 @@ func trigger_manual_attack() -> void:
 	var active_kind: String = String(active_entry["kind"])
 	var active_id: String = String(active_entry["id"])
 
+	if active_kind == "potion":
+		use_health_potion()
+		return
 	if active_kind == "consumable":
 		eat_berry()
 		return
@@ -940,13 +1158,16 @@ func trigger_manual_attack() -> void:
 		try_build_structure(active_id)
 		return
 	if active_kind == "material":
-		if active_id == "wood":
-			try_build_structure("shelter")
-		elif active_id == "stone":
-			try_build_structure("campfire")
+		if not rpg_mode_enabled:
+			if active_id == "wood":
+				try_build_structure("shelter")
+			elif active_id == "stone":
+				try_build_structure("campfire")
+		else:
+			action_message.emit("%s: %d (Bring to Blacksmith Garrick to craft/upgrade gear)" % [String(active_entry["name"]), get_resource_count(active_id)])
 		return
 	if active_kind == "resource":
-		action_message.emit("%s: %d in Inventory" % [String(active_entry["name"]), get_resource_count(active_id)])
+		action_message.emit("%s: %d (Bring to Blacksmith Garrick to upgrade gear)" % [String(active_entry["name"]), get_resource_count(active_id)])
 		return
 	if active_kind == "light":
 		_action_anim_lock = 0.30
@@ -967,13 +1188,13 @@ func trigger_manual_attack() -> void:
 	var is_heavy := (_combo_step == 3)
 
 	if specialty == "combat":
-		_attack_cd = 0.38 if is_heavy else 0.30
+		_attack_cd = 0.36 if is_heavy else 0.28
 	elif specialty == "stone":
-		_attack_cd = 0.46 if is_heavy else 0.38
-	elif specialty == "empty":
-		_attack_cd = 0.36
-	else:
 		_attack_cd = 0.44 if is_heavy else 0.36
+	elif specialty == "empty":
+		_attack_cd = 0.34
+	else:
+		_attack_cd = 0.42 if is_heavy else 0.34
 
 	_action_anim_lock = 0.34 if is_heavy else 0.26
 	stamina = maxf(0.0, stamina - (9.0 if is_heavy else 6.5))
@@ -985,27 +1206,24 @@ func trigger_manual_attack() -> void:
 	if _world_ref.has_method("spawn_swing_vfx") and specialty != "empty":
 		_world_ref.spawn_swing_vfx(global_position, aim_dir, is_heavy, _combo_step)
 
-	# 1. Manual Combat Hit Check (Sword excels in combat; bare hand deals light damage)
-	var dmg := 38.0 if is_heavy else 24.0
-	var reach := 3.8
-	if specialty == "combat":
-		dmg *= 1.28
-		reach = 4.15
-	elif specialty == "stone":
-		dmg *= 1.05
-	elif specialty == "empty":
-		dmg = 12.0
-		reach = 2.8
-	var hit_enemy: bool = _world_ref.try_manual_attack_enemies(global_position, aim_dir, reach, dmg, is_heavy)
+	# 1. RPG Real-Time Combat Hit Check (Attack + Weapon + Upgrade + Crit + Reach!)
+	ensure_rpg_initialized()
+	var dmg_roll := rpg_stats.compute_outgoing_damage(is_heavy, 0.65 if specialty == "empty" else 1.0)
+	var dmg: float = float(dmg_roll["amount"])
+	var is_crit: bool = bool(dmg_roll["is_crit"])
+	var reach: float = (2.8 if specialty == "empty" else 3.9) + rpg_stats.reach_bonus
+	var hit_enemy: bool = _world_ref.try_manual_attack_enemies(global_position, aim_dir, reach, dmg, is_heavy or is_crit)
 	if hit_enemy:
 		var combat_anim := _pick_tool_animation(specialty, is_heavy)
 		_play_anim(combat_anim, true, 0.06)
-		camera_manager.add_shake(0.42 if is_heavy else 0.22)
-		hit_confirmed.emit(is_heavy)
+		camera_manager.add_shake(0.42 if (is_heavy or is_crit) else 0.22)
+		hit_confirmed.emit(is_heavy or is_crit)
+		if is_crit:
+			action_message.emit("CRITICAL HIT! %.0f DMG" % dmg)
 		stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
 		return
 
-	# 2. Manual Resource Harvesting Check (Axe -> Chop wood bonus, Pickaxe -> Mine stone/ore bonus)
+	# 2. Optional Material Gathering (Ore / Wood / Stone for Blacksmith Forge)
 	var harvest_pos := global_position + camera_manager.get_forward_flat() * 2.4
 	if aim_dir.y < -0.25:
 		harvest_pos = aim_origin + aim_dir * 3.0
@@ -1024,13 +1242,143 @@ func trigger_manual_attack() -> void:
 			if matched_tool:
 				amt += 1
 			add_resource(res_kind, amt)
-			action_message.emit("Harvested +%d %s" % [amt, res_kind.capitalize()])
+			action_message.emit("Collected +%d %s" % [amt, res_kind.capitalize()])
 		else:
-			action_message.emit("Harvesting %s..." % res_kind.capitalize())
+			action_message.emit("Gathering %s..." % res_kind.capitalize())
 	else:
 		_play_anim(_pick_tool_animation(specialty, is_heavy), true, 0.08)
 
 	stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
+
+
+func trigger_skill_1() -> void:
+	# Active Skill 1: Power Cleave (unlocked via Blade branch in Skill Tree)
+	if _is_dead or _world_ref == null:
+		return
+	if is_inside_tree() and get_tree().paused:
+		return
+	ensure_rpg_initialized()
+	if not rpg_skill_tree.is_unlocked("power_cleave"):
+		action_message.emit("Unlock Power Cleave in Skill Tree [K / RPG]!")
+		return
+	if _skill1_cd > 0.0:
+		action_message.emit("Power Cleave cooling down (%.1fs)" % _skill1_cd)
+		return
+	if stamina < 18.0:
+		action_message.emit("Need 18 Stamina for Power Cleave!")
+		return
+	_skill1_cd = 6.0
+	stamina = maxf(0.0, stamina - 18.0)
+	_action_anim_lock = 0.42
+	_play_anim("Melee_1H_Attack_Jump_Chop", true, 0.06)
+	camera_manager.trigger_fp_swing(3)
+	camera_manager.add_shake(0.45)
+	_play_sfx("swing", -1.5, 0.06)
+	var aim_dir := camera_manager.get_aim_direction()
+	if _world_ref.has_method("spawn_swing_vfx"):
+		_world_ref.spawn_swing_vfx(global_position, aim_dir, true, 3)
+	var dmg_roll := rpg_stats.compute_outgoing_damage(true, 1.55)
+	var hit := false
+	if _world_ref.has_method("try_skill_cleave_enemies"):
+		hit = bool(_world_ref.call("try_skill_cleave_enemies", global_position, 4.8 + rpg_stats.reach_bonus, float(dmg_roll["amount"])))
+	else:
+		hit = _world_ref.try_manual_attack_enemies(global_position, aim_dir, 4.8, float(dmg_roll["amount"]), true)
+	if hit:
+		hit_confirmed.emit(true)
+	action_message.emit("POWER CLEAVE! (%.0f DMG)" % float(dmg_roll["amount"]))
+	skill_cooldowns_changed.emit(_skill1_cd, 6.0, _skill2_cd, 14.0, _skill3_cd, 4.5)
+	stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
+
+
+func trigger_skill_2() -> void:
+	# Active Skill 2: Grove Mend (unlocked via Warden branch in Skill Tree)
+	if _is_dead:
+		return
+	if is_inside_tree() and get_tree().paused:
+		return
+	ensure_rpg_initialized()
+	if not rpg_skill_tree.is_unlocked("grove_mend"):
+		action_message.emit("Unlock Grove Mend in Skill Tree [K / RPG]!")
+		return
+	if _skill2_cd > 0.0:
+		action_message.emit("Grove Mend cooling down (%.1fs)" % _skill2_cd)
+		return
+	if stamina < 14.0:
+		action_message.emit("Need 14 Stamina for Grove Mend!")
+		return
+	_skill2_cd = 14.0
+	stamina = minf(max_stamina, stamina - 14.0 + 35.0)
+	var heal_amt := max_hp * 0.38
+	hp = minf(max_hp, hp + heal_amt)
+	_action_anim_lock = 0.35
+	_play_anim("Use_Item", true, 0.08)
+	if camera_manager != null:
+		camera_manager.trigger_fp_use_item()
+	if _world_ref != null and _world_ref.has_method("spawn_heal_vfx"):
+		_world_ref.spawn_heal_vfx(global_position)
+	_play_sfx("pickup_chime", -2.5, 0.05)
+	action_message.emit("GROVE MEND! (+%.0f HP, +35 Stamina)" % heal_amt)
+	skill_cooldowns_changed.emit(_skill1_cd, 6.0, _skill2_cd, 14.0, _skill3_cd, 4.5)
+	stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
+
+
+func trigger_skill_3() -> void:
+	# Active Skill 3: Evade / Shadow Dash (basic dodge always available; Shadow Dash boosts distance + i-frames!)
+	if _is_dead:
+		return
+	if is_inside_tree() and get_tree().paused:
+		return
+	ensure_rpg_initialized()
+	if _skill3_cd > 0.0:
+		return
+	var upgraded := rpg_skill_tree.is_unlocked("shadow_dash")
+	var cost := 12.0 if upgraded else 16.0
+	if stamina < cost:
+		action_message.emit("Low Stamina to Dodge!")
+		return
+	_skill3_cd = 4.5 if upgraded else 2.6
+	stamina = maxf(0.0, stamina - cost)
+	_hurt_iframe = 0.50 if upgraded else 0.28
+	var fwd := camera_manager.get_forward_flat()
+	var dash_dir := fwd
+	if move_input.length_squared() > 0.04:
+		var right := camera_manager.get_right_flat()
+		dash_dir = (right * move_input.x - fwd * move_input.y).normalized()
+	_dash_vel = dash_dir * (18.5 if upgraded else 13.5)
+	_play_sfx("dodge", -4.0, 0.08)
+	if _world_ref != null and _world_ref.has_method("spawn_step_vfx"):
+		_world_ref.spawn_step_vfx(global_position, is_in_water)
+	if upgraded:
+		action_message.emit("SHADOW DASH!")
+	skill_cooldowns_changed.emit(_skill1_cd, 6.0, _skill2_cd, 14.0, _skill3_cd, 4.5)
+	stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
+
+
+func use_health_potion() -> void:
+	if _is_dead:
+		return
+	if is_inside_tree() and get_tree().paused:
+		return
+	ensure_rpg_initialized()
+	if rpg_equipment.potions > 0:
+		rpg_equipment.add_potions(-1)
+		var heal := max_hp * 0.45
+		hp = minf(max_hp, hp + heal)
+		stamina = minf(max_stamina, stamina + 30.0)
+		_action_anim_lock = 0.36
+		_play_anim("Use_Item", true, 0.08)
+		if camera_manager != null:
+			camera_manager.trigger_fp_use_item()
+		if _world_ref != null and _world_ref.has_method("spawn_heal_vfx"):
+			_world_ref.spawn_heal_vfx(global_position)
+		_play_sfx("pickup_chime", -3.0, 0.06)
+		action_message.emit("Used Health Potion (+%.0f HP, +30 Stamina)" % heal)
+		_emit_all_state()
+		return
+	if berries > 0:
+		eat_berry()
+		return
+	action_message.emit("No Health Potions! Visit Blacksmith Garrick or forage Herbs.")
 
 
 func _pick_tool_animation(specialty: String, is_heavy: bool) -> String:
@@ -1064,11 +1412,13 @@ func eat_berry() -> void:
 	if is_inside_tree() and get_tree().paused:
 		return
 	if berries <= 0:
-		action_message.emit("No Berries! Press USE in forest/grassland to forage.")
+		action_message.emit("No Healing Herbs! Press USE in forests or buy Potions at Sanctuary.")
 		return
 	berries -= 1
 	hunger = minf(100.0, hunger + 28.0)
-	hp = minf(max_hp, hp + 18.0)
+	var heal := maxf(24.0, max_hp * 0.22)
+	hp = minf(max_hp, hp + heal)
+	stamina = minf(max_stamina, stamina + 18.0)
 	_action_anim_lock = 0.38
 	_play_anim("Use_Item", true, 0.08)
 	if camera_manager != null:
@@ -1078,7 +1428,7 @@ func eat_berry() -> void:
 	if _world_ref != null and _world_ref.has_method("spawn_heal_vfx"):
 		_world_ref.spawn_heal_vfx(global_position)
 	_play_sfx("pickup_chime", -4.0, 0.08)
-	action_message.emit("Ate Wild Berries (+28 Food, +18 HP)")
+	action_message.emit("Used Healing Herbs (+%.0f HP, +18 Stamina)" % heal)
 	_emit_all_state()
 
 
@@ -1097,7 +1447,7 @@ func try_build_structure(kind: String) -> void:
 	var place_pos := global_position + fwd * 3.2
 	place_pos.y = _world_ref.sample_ground_height(place_pos.x, place_pos.z)
 	if place_pos.y < _world_ref.get_sea_level() + 0.2:
-		action_message.emit("Cannot build underwater!")
+		action_message.emit("Cannot place underwater!")
 		return
 
 	wood -= need_wood
@@ -1107,7 +1457,7 @@ func try_build_structure(kind: String) -> void:
 	camera_manager.trigger_fp_swing(3)
 	_world_ref.place_built_structure(kind, place_pos, atan2(fwd.x, fwd.z))
 	_play_sfx("upgrade", -4.0, 0.06)
-	action_message.emit("Built %s!" % kind.capitalize())
+	action_message.emit("Placed %s!" % kind.capitalize())
 	_emit_all_state()
 
 
@@ -1115,29 +1465,33 @@ func add_resource(res_kind: String, amount: int) -> void:
 	var prev_berries := berries
 	match res_kind:
 		"wood":
-			wood += amount
+			wood = maxi(0, wood + amount)
 		"stone":
-			stone += amount
+			stone = maxi(0, stone + amount)
 		"ore":
-			ore += amount
+			ore = maxi(0, ore + amount)
 		"berries":
-			berries += amount
+			berries = maxi(0, berries + amount)
 	inventory_changed.emit(wood, stone, ore, berries)
 	hotbar_changed.emit(active_hotbar_slot, get_hotbar_state())
 	if prev_berries <= 0 and berries > 0 and String(get_active_hotbar_entry()["id"]) == "berries" and camera_manager != null:
 		camera_manager.set_fp_held_prop("berries")
 	if amount > 0:
 		resource_gained.emit("+%d %s" % [amount, res_kind.capitalize()])
+		if _world_ref != null and _world_ref.has_method("notify_resource_collected"):
+			_world_ref.call("notify_resource_collected", res_kind, amount)
 
 
 func take_damage(amount: float) -> void:
 	if _is_dead or _hurt_iframe > 0.0:
 		return
-	_hurt_iframe = 0.55
-	hp = maxf(0.0, hp - amount)
-	camera_manager.add_shake(0.55)
+	ensure_rpg_initialized()
+	_hurt_iframe = 0.52
+	var final_dmg := rpg_stats.compute_incoming_damage(amount, hp / maxf(1.0, max_hp))
+	hp = maxf(0.0, hp - final_dmg)
+	camera_manager.add_shake(0.50)
 	damaged_flash.emit()
-	_action_anim_lock = 0.22
+	_action_anim_lock = 0.20
 	_play_anim("Hit_A", true, 0.06)
 	_play_sfx("hurt", -3.0, 0.08)
 	stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
@@ -1161,12 +1515,22 @@ func serialize_state() -> Dictionary:
 		"stone": stone,
 		"ore": ore,
 		"berries": berries,
-		"weapon_id": weapon_slots[0],
-		"secondary_weapon_id": weapon_slots[1],
-		"tertiary_weapon_id": weapon_slots[2] if weapon_slots.size() > 2 else "pickaxe",
+		"weapon_id": rpg_equipment.equipped_weapon_id if rpg_equipment != null else weapon_slots[0],
+		"secondary_weapon_id": weapon_slots[1] if weapon_slots.size() > 1 else "",
+		"tertiary_weapon_id": weapon_slots[2] if weapon_slots.size() > 2 else "",
 		"hotbar_slot": active_hotbar_slot,
 		"hotbar_items": hotbar_items.duplicate(),
 		"hero_id": hero_id,
+	}
+
+
+func serialize_rpg_state() -> Dictionary:
+	ensure_rpg_initialized()
+	return {
+		"rpg_mode": rpg_mode_enabled,
+		"stats": rpg_stats.to_dict(),
+		"equipment": rpg_equipment.to_dict(),
+		"skills": rpg_skill_tree.to_dict(),
 	}
 
 
@@ -1174,6 +1538,7 @@ func _emit_all_state() -> void:
 	stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
 	inventory_changed.emit(wood, stone, ore, berries)
 	hotbar_changed.emit(active_hotbar_slot, get_hotbar_state())
+	_emit_rpg_state()
 
 
 func _play_sfx(sfx_name: String, vol_db: float = -3.0, pitch_var: float = 0.08) -> void:

@@ -20,6 +20,10 @@ signal preset_selected(preset_name: String)
 signal weather_cycle_requested
 signal control_settings_changed(settings: ControlSettings)
 signal return_to_menu_requested
+signal skill_1_pressed
+signal skill_2_pressed
+signal skill_3_pressed
+signal rpg_menu_requested
 
 var joystick: TouchJoystick = null
 var touch_look_pad: TouchLookPad = null
@@ -39,6 +43,12 @@ var _wall_btn: ModernTouchButton = null
 var _tl_panel: PanelContainer = null
 var _tc_panel: PanelContainer = null
 var _tr_v: VBoxContainer = null
+var _quest_panel: PanelContainer = null
+var _quest_title_lbl: Label = null
+var _quest_detail_lbl: Label = null
+var _boss_panel: PanelContainer = null
+var _boss_name_lbl: Label = null
+var _boss_bar: ProgressBar = null
 
 var _hp_bar: ProgressBar = null
 var _stamina_bar: ProgressBar = null
@@ -47,6 +57,14 @@ var _target_hp: float = 100.0
 var _target_stamina: float = 100.0
 var _target_hunger: float = 100.0
 var _stats_initialized: bool = false
+var _rpg_mode_bars: bool = false
+var _rpg_level: int = 1
+var _rpg_gold: int = 0
+var _rpg_potions: int = 0
+var _rpg_sp: int = 0
+var _last_inv_counts: Vector4i = Vector4i(0, 0, 0, 0)
+var _level_badge: Label = null
+var _rpg_btn: Button = null
 var _weapon_row: HBoxContainer = null
 var _weapon_label: Label = null
 var _swap_btn: Button = null
@@ -253,6 +271,12 @@ func recompute_layout(override_vp_size: Vector2 = Vector2.ZERO) -> void:
 	# Position top HUD panels strictly inside safe area (never clipped by notches/cutouts)
 	if _tl_panel != null:
 		_tl_panel.position = Vector2(_safe_rect.position.x + 6.0, _safe_rect.position.y + 6.0)
+	if _quest_panel != null:
+		_quest_panel.anchor_left = 0.0
+		_quest_panel.anchor_right = 0.0
+		_quest_panel.offset_left = _safe_rect.position.x + 6.0
+		_quest_panel.offset_right = _safe_rect.position.x + 282.0
+		_quest_panel.offset_top = _safe_rect.position.y + 134.0
 	if _tc_panel != null:
 		var tc_w := minf(390.0, _safe_rect.size.x * 0.34)
 		_tc_panel.anchor_left = 0.0
@@ -260,15 +284,22 @@ func recompute_layout(override_vp_size: Vector2 = Vector2.ZERO) -> void:
 		_tc_panel.offset_left = _safe_rect.position.x + (_safe_rect.size.x - tc_w) * 0.5
 		_tc_panel.offset_right = _tc_panel.offset_left + tc_w
 		_tc_panel.offset_top = _safe_rect.position.y + 6.0
+	if _boss_panel != null:
+		var boss_w := minf(440.0, _safe_rect.size.x * 0.42)
+		_boss_panel.anchor_left = 0.0
+		_boss_panel.anchor_right = 0.0
+		_boss_panel.offset_left = _safe_rect.position.x + (_safe_rect.size.x - boss_w) * 0.5
+		_boss_panel.offset_right = _boss_panel.offset_left + boss_w
+		_boss_panel.offset_top = _safe_rect.position.y + 92.0
 	if _tr_v != null:
-		var tr_w := 238.0
+		var tr_w := 272.0
 		_tr_v.anchor_left = 0.0
 		_tr_v.anchor_right = 0.0
 		_tr_v.offset_left = _safe_rect.end.x - tr_w - 6.0
 		_tr_v.offset_right = _safe_rect.end.x - 6.0
 		_tr_v.offset_top = _safe_rect.position.y + 6.0
 	if _pickup_panel != null:
-		var tr_w := 238.0
+		var tr_w := 272.0
 		_pickup_base_y = _safe_rect.position.y + 136.0
 		_pickup_panel.anchor_left = 0.0
 		_pickup_panel.anchor_right = 0.0
@@ -416,15 +447,15 @@ func _build_hud() -> void:
 	_interact_btn = _create_touch_button("interact", "USE", "interact", Color(0.30, 0.68, 0.92), 76.0)
 	_interact_btn.pressed.connect(func(): interact_pressed.emit())
 
-	# Right-side Compact Circular Survival Quick Shortcuts (EAT / FIRE / WALL preserved!)
-	_eat_btn = _create_touch_button("eat", "EAT", "eat", Color(0.32, 0.76, 0.42), 56.0)
+	# Right-side Compact Circular Action RPG Skill & Potion Shortcuts (keep control_ids "eat"/"fire"/"wall" for saved layout compatibility!)
+	_eat_btn = _create_touch_button("eat", "HEAL", "eat", Color(0.32, 0.82, 0.46), 56.0)
 	_eat_btn.pressed.connect(func(): eat_pressed.emit())
 
-	_fire_btn = _create_touch_button("fire", "FIRE", "fire", Color(0.94, 0.52, 0.18), 56.0)
-	_fire_btn.pressed.connect(func(): build_campfire_pressed.emit())
+	_fire_btn = _create_touch_button("fire", "CLEAVE", "attack", Color(0.95, 0.56, 0.22), 56.0)
+	_fire_btn.pressed.connect(func(): skill_1_pressed.emit())
 
-	_wall_btn = _create_touch_button("wall", "WALL", "wall", Color(0.76, 0.56, 0.34), 56.0)
-	_wall_btn.pressed.connect(func(): build_shelter_pressed.emit())
+	_wall_btn = _create_touch_button("wall", "DASH", "sprint", Color(0.34, 0.72, 0.96), 56.0)
+	_wall_btn.pressed.connect(func(): skill_3_pressed.emit())
 
 	# Center FPP/TPP Crosshair dot
 	_crosshair = ColorRect.new()
@@ -440,11 +471,11 @@ func _build_hud() -> void:
 	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_crosshair)
 
-	# Top-left: Survival Vitals + Active Tool/Weapon + Swap
+	# Top-left: Hero Vitals (HP, Stamina, EXP) + Level Badge + Active Weapon + Swap
 	_tl_panel = PanelContainer.new()
 	_tl_panel.position = Vector2(16, 14)
 	_tl_panel.custom_minimum_size = Vector2(276, 122)
-	_tl_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.09, 0.08, 0.78), Color(0.32, 0.50, 0.38, 0.82)))
+	_tl_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.09, 0.08, 0.78), Color(0.38, 0.56, 0.42, 0.84)))
 	_root.add_child(_tl_panel)
 
 	var tl_v := VBoxContainer.new()
@@ -457,28 +488,61 @@ func _build_hud() -> void:
 	_stamina_bar = _make_bar(Color(0.28, 0.78, 0.44), 13)
 	tl_v.add_child(_make_labeled_bar("STM", _stamina_bar))
 
-	_hunger_bar = _make_bar(Color(0.92, 0.64, 0.22), 13)
-	tl_v.add_child(_make_labeled_bar("FOOD", _hunger_bar))
+	_hunger_bar = _make_bar(Color(0.76, 0.54, 0.96), 13)
+	tl_v.add_child(_make_labeled_bar("EXP", _hunger_bar))
 
 	_weapon_row = HBoxContainer.new()
-	_weapon_row.add_theme_constant_override("separation", 8)
+	_weapon_row.add_theme_constant_override("separation", 6)
 	tl_v.add_child(_weapon_row)
+
+	_level_badge = Label.new()
+	_level_badge.text = "Lv.1"
+	_level_badge.add_theme_font_size_override("font_size", 14)
+	_level_badge.add_theme_color_override("font_color", Color(0.98, 0.86, 0.40))
+	_weapon_row.add_child(_level_badge)
 
 	_weapon_label = Label.new()
 	_weapon_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_weapon_label.add_theme_font_size_override("font_size", 14)
+	_weapon_label.clip_text = true
+	_weapon_label.add_theme_font_size_override("font_size", 13)
 	_weapon_label.add_theme_color_override("font_color", Color(0.92, 0.94, 0.78))
-	_weapon_label.text = "Tool: Berserker Axe"
+	_weapon_label.text = "Item: Bare Hands"
 	_weapon_row.add_child(_weapon_label)
 
 	_swap_btn = Button.new()
-	_swap_btn.custom_minimum_size = Vector2(72, 26)
+	_swap_btn.custom_minimum_size = Vector2(64, 26)
 	_swap_btn.focus_mode = Control.FOCUS_NONE
 	_swap_btn.text = "SWAP"
-	_swap_btn.add_theme_font_size_override("font_size", 13)
+	_swap_btn.add_theme_font_size_override("font_size", 12)
 	_swap_btn.pressed.connect(func(): swap_weapon_pressed.emit())
 	_attach_button_anim(_swap_btn)
 	_weapon_row.add_child(_swap_btn)
+
+	# Compact Active Quest Tracker (positioned directly beneath _tl_panel)
+	_quest_panel = PanelContainer.new()
+	_quest_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.05, 0.08, 0.09, 0.72), Color(0.84, 0.70, 0.34, 0.76)))
+	_quest_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_quest_panel)
+
+	var qv := VBoxContainer.new()
+	qv.add_theme_constant_override("separation", 2)
+	qv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_quest_panel.add_child(qv)
+
+	_quest_title_lbl = Label.new()
+	_quest_title_lbl.add_theme_font_size_override("font_size", 13)
+	_quest_title_lbl.add_theme_color_override("font_color", Color(0.98, 0.88, 0.46))
+	_quest_title_lbl.text = "★ Prologue: Call of the Grove"
+	_quest_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	qv.add_child(_quest_title_lbl)
+
+	_quest_detail_lbl = Label.new()
+	_quest_detail_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_quest_detail_lbl.add_theme_font_size_override("font_size", 11)
+	_quest_detail_lbl.add_theme_color_override("font_color", Color(0.82, 0.90, 0.86))
+	_quest_detail_lbl.text = "Speak with Elder Rowan at Sanctuary."
+	_quest_detail_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	qv.add_child(_quest_detail_lbl)
 
 	# Top-center: Biome, Day/Time, Weather & Coordinates
 	_tc_panel = PanelContainer.new()
@@ -513,9 +577,34 @@ func _build_hud() -> void:
 	_coords_label.text = "X: 0  Z: 0  •  Chunks: 0"
 	tc_v.add_child(_coords_label)
 
-	# Top-right: Resources + Camera Toggle + Inventory + Pause/Settings Menu
+	# Top-center Boss Health Bar (visible during Boss Encounters)
+	_boss_panel = PanelContainer.new()
+	_boss_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.14, 0.05, 0.06, 0.88), Color(0.94, 0.34, 0.28, 0.92)))
+	_boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_panel.visible = false
+	_root.add_child(_boss_panel)
+
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 4)
+	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_panel.add_child(bv)
+
+	_boss_name_lbl = Label.new()
+	_boss_name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_name_lbl.add_theme_font_size_override("font_size", 15)
+	_boss_name_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.56))
+	_boss_name_lbl.text = "BOSS"
+	_boss_name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bv.add_child(_boss_name_lbl)
+
+	_boss_bar = _make_bar(Color(0.90, 0.20, 0.22), 14)
+	_boss_bar.custom_minimum_size = Vector2(280, 14)
+	_boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bv.add_child(_boss_bar)
+
+	# Top-right: Gold / Potions / Materials + Camera Toggle + RPG Codex + Inventory + Menu
 	_tr_v = VBoxContainer.new()
-	_tr_v.offset_left = 1020
+	_tr_v.offset_left = 990
 	_tr_v.offset_right = 1264
 	_tr_v.offset_top = 14
 	_tr_v.add_theme_constant_override("separation", 6)
@@ -527,39 +616,49 @@ func _build_hud() -> void:
 
 	_res_label = Label.new()
 	_res_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_res_label.add_theme_font_size_override("font_size", 14)
+	_res_label.add_theme_font_size_override("font_size", 13)
 	_res_label.add_theme_color_override("font_color", Color(0.95, 0.88, 0.62))
-	_res_label.text = "Wood: 6  Stone: 4\nOre: 0  Berries: 3"
+	_res_label.text = "Gold: 0  Potions: 0\nOre: 0  Herbs: 1"
 	_res_panel.add_child(_res_label)
 
 	var top_btns := HBoxContainer.new()
-	top_btns.add_theme_constant_override("separation", 6)
+	top_btns.add_theme_constant_override("separation", 5)
 	_tr_v.add_child(top_btns)
 
 	_cam_btn = Button.new()
 	_cam_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cam_btn.custom_minimum_size = Vector2(0, 38)
 	_cam_btn.focus_mode = Control.FOCUS_NONE
-	_cam_btn.text = "CAM: FPP"
-	_cam_btn.add_theme_font_size_override("font_size", 13)
+	_cam_btn.text = "CAM"
+	_cam_btn.add_theme_font_size_override("font_size", 12)
 	_cam_btn.pressed.connect(func(): camera_toggle_pressed.emit())
 	_attach_button_anim(_cam_btn)
 	top_btns.add_child(_cam_btn)
 
+	_rpg_btn = Button.new()
+	_rpg_btn.custom_minimum_size = Vector2(56, 38)
+	_rpg_btn.focus_mode = Control.FOCUS_NONE
+	_rpg_btn.text = "RPG"
+	_rpg_btn.add_theme_font_size_override("font_size", 12)
+	_rpg_btn.add_theme_stylebox_override("normal", _panel_style(Color(0.20, 0.16, 0.08, 0.92), Color(0.92, 0.76, 0.34, 0.90)))
+	_rpg_btn.pressed.connect(func(): rpg_menu_requested.emit())
+	_attach_button_anim(_rpg_btn)
+	top_btns.add_child(_rpg_btn)
+
 	var inv_btn := Button.new()
-	inv_btn.custom_minimum_size = Vector2(58, 38)
+	inv_btn.custom_minimum_size = Vector2(48, 38)
 	inv_btn.focus_mode = Control.FOCUS_NONE
 	inv_btn.text = "INV"
-	inv_btn.add_theme_font_size_override("font_size", 13)
+	inv_btn.add_theme_font_size_override("font_size", 12)
 	inv_btn.pressed.connect(toggle_inventory)
 	_attach_button_anim(inv_btn)
 	top_btns.add_child(inv_btn)
 
 	var menu_btn := Button.new()
-	menu_btn.custom_minimum_size = Vector2(68, 38)
+	menu_btn.custom_minimum_size = Vector2(58, 38)
 	menu_btn.focus_mode = Control.FOCUS_NONE
 	menu_btn.text = "MENU"
-	menu_btn.add_theme_font_size_override("font_size", 13)
+	menu_btn.add_theme_font_size_override("font_size", 12)
 	menu_btn.pressed.connect(open_menu)
 	_attach_button_anim(menu_btn)
 	top_btns.add_child(menu_btn)
@@ -693,8 +792,12 @@ func _register_touch_exclusions() -> void:
 	var common_hud: Array[Control] = []
 	if _tl_panel != null:
 		common_hud.append(_tl_panel)
+	if _quest_panel != null:
+		common_hud.append(_quest_panel)
 	if _tc_panel != null:
 		common_hud.append(_tc_panel)
+	if _boss_panel != null:
+		common_hud.append(_boss_panel)
 	if _tr_v != null:
 		common_hud.append(_tr_v)
 	if _hotbar_panel != null:
@@ -968,14 +1071,14 @@ func _build_pause_menu() -> void:
 	_menu_panel.add_child(v)
 
 	var title := Label.new()
-	title.text = "OPEN WORLD SURVIVAL — MENU"
+	title.text = "BONEFALLGROVE — ACTION RPG MENU"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 24)
 	title.add_theme_color_override("font_color", Color(0.98, 0.90, 0.48))
 	v.add_child(title)
 
 	var hint := Label.new()
-	hint.text = "PC: WASD Move • Shift Sprint • Space Jump • Mouse Look • LMB Attack • E Interact • 1-9 Hotbar • Tab Inv • V Cam • Esc Menu\nMobile: Left Joystick + Sprint • Right Swipe Camera + Circular Action Buttons • Customize in Control Settings"
+	hint.text = "PC: WASD Move • Shift Sprint • Space Jump • LMB Attack • E Interact/NPC • Q Cleave • R Mend • C Dash • F Potion • K RPG Codex • Tab Inv • V Cam\nMobile: Left Joystick + Sprint • Right Swipe Camera + Circular Attack/Skill/Potion Buttons • Customize in Control Settings"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 12)
@@ -1115,7 +1218,7 @@ func _build_pause_menu() -> void:
 	var resume_btn := Button.new()
 	resume_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	resume_btn.custom_minimum_size = Vector2(0, 48)
-	resume_btn.text = "RESUME SURVIVAL"
+	resume_btn.text = "RESUME ADVENTURE"
 	resume_btn.add_theme_font_size_override("font_size", 18)
 	resume_btn.pressed.connect(close_menu)
 	_attach_button_anim(resume_btn)
@@ -1604,21 +1707,96 @@ func set_sprint_active(active: bool) -> void:
 
 
 func set_stats(hp: float, max_hp: float, stam: float, max_stam: float, hung: float) -> void:
+	if _hp_bar == null or _stamina_bar == null or _hunger_bar == null:
+		return
 	_hp_bar.max_value = maxf(1.0, max_hp)
 	_stamina_bar.max_value = maxf(1.0, max_stam)
-	_hunger_bar.max_value = 100.0
 	_target_hp = clampf(hp, 0.0, _hp_bar.max_value)
 	_target_stamina = clampf(stam, 0.0, _stamina_bar.max_value)
-	_target_hunger = clampf(hung, 0.0, 100.0)
+	if not _rpg_mode_bars:
+		_hunger_bar.max_value = 100.0
+		_target_hunger = clampf(hung, 0.0, 100.0)
 	if not _stats_initialized:
 		_stats_initialized = true
 		_hp_bar.value = _target_hp
 		_stamina_bar.value = _target_stamina
-		_hunger_bar.value = _target_hunger
+		if not _rpg_mode_bars:
+			_hunger_bar.value = _target_hunger
+
+
+func set_rpg_state(level: int, cur_exp: int, next_exp: int, gold: int, potions: int, sp: int) -> void:
+	_rpg_mode_bars = true
+	_rpg_level = level
+	_rpg_gold = gold
+	_rpg_potions = potions
+	_rpg_sp = sp
+	if _level_badge != null:
+		_level_badge.text = "Lv.%d" % level
+	if _hunger_bar != null:
+		_hunger_bar.max_value = maxf(1.0, float(next_exp))
+		_target_hunger = clampf(float(cur_exp), 0.0, _hunger_bar.max_value)
+		if not _stats_initialized:
+			_hunger_bar.value = _target_hunger
+	if _rpg_btn != null:
+		_rpg_btn.text = ("RPG*" if sp > 0 else "RPG")
+		if sp > 0:
+			_rpg_btn.add_theme_stylebox_override("normal", _panel_style(Color(0.32, 0.24, 0.08, 0.96), Color(1.0, 0.86, 0.36, 0.98)))
+		else:
+			_rpg_btn.add_theme_stylebox_override("normal", _panel_style(Color(0.20, 0.16, 0.08, 0.92), Color(0.92, 0.76, 0.34, 0.90)))
+	if _eat_btn != null:
+		_eat_btn.set_label_and_icon("HEAL %d" % potions if potions > 0 else "HEAL", "eat", Color(0.32, 0.82, 0.46) if potions > 0 else Color(0.46, 0.56, 0.48))
+	_refresh_resource_label()
+
+
+func set_quest_tracker(info: Dictionary) -> void:
+	if _quest_panel == null or _quest_title_lbl == null or _quest_detail_lbl == null:
+		return
+	var chapter: String = String(info.get("chapter", "Quest"))
+	var title: String = String(info.get("title", "Explore Bonefall Grove"))
+	var detail: String = String(info.get("detail", ""))
+	var ready: bool = bool(info.get("ready", false))
+	_quest_title_lbl.text = "%s %s: %s" % ["✓" if ready else "★", chapter, title]
+	_quest_title_lbl.add_theme_color_override("font_color", Color(0.56, 0.96, 0.64) if ready else Color(0.98, 0.88, 0.46))
+	_quest_detail_lbl.text = detail
+
+
+func set_boss_bar(boss_name: String, cur_hp: float, max_hp: float, phase: int, visible_bar: bool) -> void:
+	if _boss_panel == null or _boss_name_lbl == null or _boss_bar == null:
+		return
+	_boss_panel.visible = visible_bar
+	if not visible_bar:
+		return
+	var p_tag := "  [PHASE II — ENRAGED]" if phase >= 2 else ""
+	_boss_name_lbl.text = "%s%s  (%d / %d)" % [boss_name, p_tag, roundi(maxf(0.0, cur_hp)), roundi(maxf(1.0, max_hp))]
+	_boss_bar.max_value = maxf(1.0, max_hp)
+	_boss_bar.value = clampf(cur_hp, 0.0, _boss_bar.max_value)
+
+
+func set_skill_cooldowns(cd1: float, _max1: float, _cd2: float, _max2: float, cd3: float, _max3: float) -> void:
+	if _fire_btn != null:
+		if cd1 > 0.05:
+			_fire_btn.set_label_and_icon("%.1fs" % cd1, "attack", Color(0.52, 0.42, 0.36))
+		else:
+			_fire_btn.set_label_and_icon("CLEAVE", "attack", Color(0.95, 0.56, 0.22))
+	if _wall_btn != null:
+		if cd3 > 0.05:
+			_wall_btn.set_label_and_icon("%.1fs" % cd3, "sprint", Color(0.36, 0.46, 0.54))
+		else:
+			_wall_btn.set_label_and_icon("DASH", "sprint", Color(0.34, 0.72, 0.96))
+
+
+func _refresh_resource_label() -> void:
+	if _res_label == null:
+		return
+	if _rpg_mode_bars:
+		_res_label.text = "Gold: %d  Potions: %d\nOre: %d  Herbs: %d" % [_rpg_gold, _rpg_potions, _last_inv_counts.z, _last_inv_counts.w]
+	else:
+		_res_label.text = "Wood: %d  Stone: %d\nOre: %d  Berries: %d" % [_last_inv_counts.x, _last_inv_counts.y, _last_inv_counts.z, _last_inv_counts.w]
 
 
 func set_inventory(w: int, s: int, o: int, b: int) -> void:
-	_res_label.text = "Wood: %d  Stone: %d\nOre: %d  Berries: %d" % [w, s, o, b]
+	_last_inv_counts = Vector4i(w, s, o, b)
+	_refresh_resource_label()
 	var total := w + s + o + b
 	if _last_res_total >= 0 and total != _last_res_total and _res_panel != null and is_inside_tree():
 		_res_panel.pivot_offset = _res_panel.size * 0.5
@@ -1714,7 +1892,7 @@ func set_underwater_depth(depth: float) -> void:
 
 func set_camera_mode(m_name: String) -> void:
 	if _cam_btn != null:
-		_cam_btn.text = "CAM: " + m_name
+		_cam_btn.text = m_name
 
 
 func set_biome(b_name: String) -> void:

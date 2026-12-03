@@ -522,6 +522,147 @@ func _initialize() -> void:
 	else:
 		print("[OK] Professional Main Menu System (MainMenu.tscn entry, 3D Background + Hero Preview, Multi-World Registry, GameSettings & 5 Menu Scenes) verified.")
 
+	# 14. Open World Action RPG Migration, Authentic Prologue, Leveling, Skill Tree, Forge, Quests, Dungeons, Multi-Phase Boss & Save v1->v2 Compatibility
+	var rpg_save_new := SaveSystem.new()
+	rpg_save_new.reset_new_world(999200, true)
+	var rpg_new_eq: Dictionary = (rpg_save_new.rpg_data.get("equipment", {}) as Dictionary)
+	var rpg_new_hb: Array = (rpg_save_new.player_data.get("hotbar_items", []) as Array)
+	var prologue_start_ok := (
+		(rpg_new_eq.get("owned_weapons", []) as Array).is_empty()
+		and String(rpg_new_eq.get("equipped_armor", "")) == "adventurer_tunic"
+		and rpg_new_hb.size() == 9 and String(rpg_new_hb[0]) == ""
+		and int(rpg_save_new.player_data.get("berries", 0)) == 1
+	)
+
+	var r_stats := RPGStats.new()
+	var r_equip := RPGEquipment.new()
+	var r_skills := RPGSkillTree.new()
+	var r_quests := RPGQuestSystem.new()
+	r_stats.recalculate(r_equip, r_skills)
+
+	# Prologue -> Elder Rowan gives starter sword + potions + EXP + Chapter 1
+	var prologue_reward: Dictionary = r_quests.on_npc_talked("elder_rowan")
+	var prologue_done_ok := (
+		String(prologue_reward.get("weapon", "")) == "sword_A"
+		and r_quests.get_state("mq_prologue") == RPGQuestSystem.QuestState.COMPLETED
+		and r_quests.get_state("mq_ch1_outskirts") == RPGQuestSystem.QuestState.ACTIVE
+	)
+	r_equip.grant_weapon(String(prologue_reward.get("weapon", "sword_A")), true)
+	r_equip.add_gold(int(prologue_reward.get("gold", 0)) + 200)
+	r_equip.add_potions(int(prologue_reward.get("potions", 0)))
+
+	# Leveling + 3-Branch Skill Tree unlock
+	r_stats.add_exp(450, r_equip, r_skills)
+	var leveled_ok := r_stats.level >= 2 and r_stats.skill_points >= 1
+	var sk1_ok := r_skills.upgrade_skill("keen_edge", r_stats, r_equip)
+	r_stats.add_exp(600, r_equip, r_skills)
+	var sk2_ok := r_skills.upgrade_skill("power_cleave", r_stats, r_equip)
+
+	# Weapon & Armor Crafting + Forge +1 Upgrade + Defense mitigation
+	var base_atk := r_stats.attack
+	var base_def := r_stats.defense
+	var craft_a: Dictionary = r_equip.craft_armor("leather_jerkin", 20, 20)
+	r_equip.equip_armor("leather_jerkin")
+	var upg_w: Dictionary = r_equip.upgrade_weapon("sword_A", 20)
+	var upg_a: Dictionary = r_equip.upgrade_armor("leather_jerkin", 20)
+	r_stats.recalculate(r_equip, r_skills)
+	var dmg_unmitigated := 30.0
+	var dmg_mitigated := r_stats.compute_incoming_damage(dmg_unmitigated, 1.0)
+	var forge_ok := (
+		bool(craft_a.get("ok", false))
+		and bool(upg_w.get("ok", false))
+		and bool(upg_a.get("ok", false))
+		and r_stats.attack > base_atk
+		and r_stats.defense > base_def
+		and dmg_mitigated < dmg_unmitigated
+	)
+
+	# Side Quest Accept + Completion + Main Quest Tracker
+	var sq_acc := r_quests.accept_quest("sq_herbal_remedy")
+	r_quests.on_resource_collected("berries", 4)
+	var sq_done := (r_quests.get_state("sq_herbal_remedy") == RPGQuestSystem.QuestState.COMPLETED)
+	var tracker_info: Dictionary = r_quests.get_tracked_quest_info()
+	var quest_ok := prologue_done_ok and sq_acc and sq_done and String(tracker_info.get("title", "")) != ""
+
+	# Backward Save Compatibility (v1 Legacy Save -> v2 RPG Save without losing inventory/weapons/builds)
+	var legacy_v1_path := "user://smoke_test_legacy_v1_save.json"
+	var legacy_v1_payload: Dictionary = {
+		"schema_version": 1,
+		"world_seed": 424242,
+		"player": {
+			"position": [12.0, 4.0, -8.0],
+			"yaw": 0.5,
+			"pitch": 0.0,
+			"hp": 92.0,
+			"max_hp": 100.0,
+			"stamina": 88.0,
+			"hunger": 85.0,
+			"wood": 9,
+			"stone": 7,
+			"ore": 4,
+			"berries": 5,
+			"active_hotbar_slot": 1,
+			"hotbar_items": ["axe_B", "sword_B", "pickaxe", "torch", "berries", "wood", "stone", "ore", ""],
+			"camera_mode": "TPP",
+		},
+		"environment": {"time_of_day": 0.4, "day_count": 3, "weather_state": "CLEAR"},
+		"destroyed_objects": {"0,0": ["t_0_0_1"]},
+		"built_objects": {"0,0": [{"kind": "campfire", "pos": [10.0, 2.0, 10.0], "rot_y": 0.0}]},
+		"discovered_biomes": ["Grassland", "Forest"],
+	}
+	var lf := FileAccess.open(legacy_v1_path, FileAccess.WRITE)
+	if lf != null:
+		lf.store_string(JSON.stringify(legacy_v1_payload))
+		lf.close()
+	var migr_save := SaveSystem.new()
+	var migr_loaded := migr_save.load_world(legacy_v1_path)
+	var migr_eq: Dictionary = (migr_save.rpg_data.get("equipment", {}) as Dictionary)
+	var migr_weapons: Array = (migr_eq.get("owned_weapons", []) as Array)
+	var v1_compat_ok := (
+		migr_loaded
+		and migr_save.world_seed == 424242
+		and int(migr_save.player_data.get("wood", 0)) == 9
+		and int(migr_save.player_data.get("ore", 0)) == 4
+		and migr_save.get_built_objects_for_chunk(0, 0).size() == 1
+		and bool(migr_save.rpg_data.get("migrated_from_v1", false))
+		and migr_weapons.has("axe_B") and migr_weapons.has("sword_B")
+	)
+
+	# Multi-Phase Boss Enemy + DungeonManager + RPGNPC + RPGUIPanels + HUD RPG setters
+	var boss := SurvivalEnemy.new()
+	root.add_child(boss)
+	var boss_phase_seen: Array[int] = [1]
+	boss.boss_hp_changed.connect(func(_bn: String, _chp: float, _mhp: float, ph: int, _vis: bool):
+		boss_phase_seen[0] = maxi(boss_phase_seen[0], ph)
+	)
+	boss.spawn_archetype(null, Vector3(0.0, 5.0, 0.0), "hollow_sentinel", 5, true)
+	boss.take_damage(boss.max_hp * 0.60, Vector3.ZERO)
+	var boss_ok := boss.is_boss and boss.boss_phase == 2 and boss_phase_seen[0] == 2
+	boss.queue_free()
+
+	var dm := DungeonManager.new()
+	var npc := RPGNPC.new()
+	var rpg_ui := RPGUIPanels.new()
+	rpg_ui.ensure_built()
+	hud.set_rpg_state(r_stats.level, r_stats.current_exp, r_stats.get_exp_to_next_level(), r_equip.gold, r_equip.potions, r_stats.skill_points)
+	hud.set_quest_tracker(tracker_info)
+	hud.set_boss_bar("Hollow Sentinel", 180.0, 320.0, 2, true)
+	hud.set_boss_bar("", 0.0, 1.0, 1, false)
+	hud.set_skill_cooldowns(2.5, 5.5, 0.0, 12.0, 1.2, 4.0)
+	var rpg_nodes_ok := (dm != null and npc != null and rpg_ui != null and not rpg_ui.is_any_open())
+	dm.free()
+	npc.free()
+	rpg_ui.free()
+
+	if not (prologue_start_ok and leveled_ok and sk1_ok and sk2_ok and forge_ok and quest_ok and v1_compat_ok and boss_ok and rpg_nodes_ok):
+		push_error("Action RPG Migration test FAILED! start=%s lvl=%s sk1=%s sk2=%s forge=%s quest=%s v1=%s boss=%s nodes=%s" % [
+			str(prologue_start_ok), str(leveled_ok), str(sk1_ok), str(sk2_ok),
+			str(forge_ok), str(quest_ok), str(v1_compat_ok), str(boss_ok), str(rpg_nodes_ok)
+		])
+		ok = false
+	else:
+		print("[OK] Open World Action RPG Migration (Authentic Prologue, Leveling, 3-Branch Skill Tree, Forge +1 Upgrades, Story & Side Quests, Multi-Phase Boss, Dungeons, RPGUIPanels & Save v1->v2 Compatibility) verified.")
+
 	cm.unload_all_chunks()
 	print("=== Smoke Test Complete (ok=%s) ===" % str(ok))
 	quit(0 if ok else 1)

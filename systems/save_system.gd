@@ -2,40 +2,84 @@ class_name SaveSystem
 extends Node
 
 const DEFAULT_SAVE_PATH := "user://open_world_save.json"
-const SAVE_SCHEMA_VERSION := 1
+const SAVE_SCHEMA_VERSION := 2
 
 var save_path: String = DEFAULT_SAVE_PATH
+var schema_version: int = SAVE_SCHEMA_VERSION
 var world_seed: int = 20261203
 var player_data: Dictionary = {}
 var environment_data: Dictionary = {}
 var destroyed_objects: Dictionary = {}
 var built_objects: Dictionary = {}
 var progress_data: Dictionary = {}
+var rpg_data: Dictionary = {}
 
 
-func reset_new_world(new_seed: int) -> void:
+func reset_new_world(new_seed: int, rpg_prologue_start: bool = true) -> void:
+	schema_version = SAVE_SCHEMA_VERSION
 	world_seed = new_seed
-	player_data = {
-		"pos": [16.0, 6.0, 16.0],
-		"yaw": 0.0,
-		"pitch": 0.0,
-		"camera_mode": "FPP",
-		"hp": 100.0,
-		"stamina": 100.0,
-		"hunger": 100.0,
-		"wood": 6,
-		"stone": 4,
-		"berries": 3,
-		"ore": 0,
-		"weapon_id": "axe_B",
-		"secondary_weapon_id": "sword_B",
-		"tertiary_weapon_id": "pickaxe",
-		"hotbar_slot": 0,
-		"hotbar_items": ["axe_B", "sword_B", "pickaxe", "torch", "berries", "wood", "stone", "ore", ""],
-		"hero_id": "Knight",
-	}
+	if rpg_prologue_start:
+		# Authentic Action RPG start: simple traveler attire, torch & 1 healing herb — NO free weapons!
+		player_data = {
+			"pos": [16.0, 6.0, 16.0],
+			"yaw": 0.0,
+			"pitch": 0.0,
+			"camera_mode": "FPP",
+			"hp": 100.0,
+			"stamina": 100.0,
+			"hunger": 100.0,
+			"wood": 0,
+			"stone": 0,
+			"berries": 1,
+			"ore": 0,
+			"weapon_id": "",
+			"secondary_weapon_id": "",
+			"tertiary_weapon_id": "",
+			"hotbar_slot": 0,
+			"hotbar_items": ["", "torch", "berries", "", "", "", "", "", ""],
+			"hero_id": "Knight",
+		}
+		var stats := RPGStats.new()
+		stats.reset_new_character()
+		var eq := RPGEquipment.new()
+		eq.reset_new_adventurer()
+		var sk := RPGSkillTree.new()
+		sk.reset()
+		var qs := RPGQuestSystem.new()
+		qs.reset_new_story()
+		rpg_data = {
+			"rpg_mode": true,
+			"stats": stats.to_dict(),
+			"equipment": eq.to_dict(),
+			"skills": sk.to_dict(),
+			"quests": qs.to_dict(),
+			"dungeons_cleared": [],
+			"bosses_defeated": [],
+		}
+	else:
+		player_data = {
+			"pos": [16.0, 6.0, 16.0],
+			"yaw": 0.0,
+			"pitch": 0.0,
+			"camera_mode": "FPP",
+			"hp": 100.0,
+			"stamina": 100.0,
+			"hunger": 100.0,
+			"wood": 6,
+			"stone": 4,
+			"berries": 3,
+			"ore": 0,
+			"weapon_id": "axe_B",
+			"secondary_weapon_id": "sword_B",
+			"tertiary_weapon_id": "pickaxe",
+			"hotbar_slot": 0,
+			"hotbar_items": ["axe_B", "sword_B", "pickaxe", "torch", "berries", "wood", "stone", "ore", ""],
+			"hero_id": "Knight",
+		}
+		rpg_data = _build_migrated_v1_rpg_data(player_data)
+
 	environment_data = {
-		"day_time": 0.32,
+		"day_time": 0.30,
 		"weather_state": "CLEAR",
 		"weather_timer": 45.0,
 	}
@@ -47,6 +91,52 @@ func reset_new_world(new_seed: int) -> void:
 		"objects_harvested": 0,
 		"structures_built": 0,
 		"threats_defeated": 0,
+	}
+
+
+func _build_migrated_v1_rpg_data(legacy_player: Dictionary) -> Dictionary:
+	# Safe non-destructive migration: preserves ALL legacy weapons & inventory items for existing worlds!
+	var stats := RPGStats.new()
+	stats.reset_new_character()
+	var eq := RPGEquipment.new()
+	eq.reset_new_adventurer()
+	eq.gold = 40
+	eq.potions = 2
+
+	var legacy_candidates: Array[String] = []
+	for wk in ["weapon_id", "secondary_weapon_id", "tertiary_weapon_id"]:
+		var wid := String(legacy_player.get(wk, ""))
+		if wid == "pickaxe":
+			wid = "hammer_A"
+		if wid != "":
+			legacy_candidates.append(wid)
+	var hb_v: Variant = legacy_player.get("hotbar_items", [])
+	if hb_v is Array:
+		for item_v in (hb_v as Array):
+			var sid := String(item_v)
+			if sid == "pickaxe":
+				sid = "hammer_A"
+			if RPGEquipment.WEAPON_CATALOG.has(sid):
+				legacy_candidates.append(sid)
+
+	for cand in legacy_candidates:
+		if RPGEquipment.WEAPON_CATALOG.has(cand):
+			eq.grant_weapon(cand, true)
+
+	var sk := RPGSkillTree.new()
+	sk.reset()
+	var qs := RPGQuestSystem.new()
+	qs.reset_new_story()
+
+	return {
+		"rpg_mode": true,
+		"migrated_from_v1": true,
+		"stats": stats.to_dict(),
+		"equipment": eq.to_dict(),
+		"skills": sk.to_dict(),
+		"quests": qs.to_dict(),
+		"dungeons_cleared": [],
+		"bosses_defeated": [],
 	}
 
 
@@ -128,6 +218,7 @@ func save_world(custom_path: String = "") -> bool:
 		"destroyed_objects": destroyed_objects,
 		"built_objects": built_objects,
 		"progress": progress_data,
+		"rpg": rpg_data,
 	}
 	var json_text := JSON.stringify(payload, "  ")
 	var f := FileAccess.open(path, FileAccess.WRITE)
@@ -154,13 +245,21 @@ func load_world(custom_path: String = "") -> bool:
 		push_error("SaveSystem: Corrupted JSON in %s" % path)
 		return false
 
-	var data: Dictionary = parsed
+	var data: Dictionary = parsed as Dictionary
+	schema_version = int(data.get("schema_version", 1))
 	world_seed = int(data.get("world_seed", 20261203))
 	player_data = (data.get("player", {}) as Dictionary).duplicate(true)
 	environment_data = (data.get("environment", {}) as Dictionary).duplicate(true)
 	destroyed_objects = (data.get("destroyed_objects", {}) as Dictionary).duplicate(true)
 	built_objects = (data.get("built_objects", {}) as Dictionary).duplicate(true)
 	progress_data = (data.get("progress", {}) as Dictionary).duplicate(true)
+
+	# Seamless additive v1 -> v2 migration (zero data loss!)
+	var raw_rpg: Variant = data.get("rpg", null)
+	if raw_rpg is Dictionary and not (raw_rpg as Dictionary).is_empty():
+		rpg_data = (raw_rpg as Dictionary).duplicate(true)
+	else:
+		rpg_data = _build_migrated_v1_rpg_data(player_data)
 	return true
 
 

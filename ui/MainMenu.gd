@@ -103,7 +103,7 @@ func ensure_built() -> void:
 	logo_v.add_child(title)
 
 	var subtitle := Label.new()
-	subtitle.text = "OPEN WORLD SURVIVAL  •  EDITION v1.6.0"
+	subtitle.text = "OPEN WORLD ACTION RPG  •  EDITION v2.0.0"
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.add_theme_font_size_override("font_size", 12)
 	subtitle.add_theme_color_override("font_color", Color(0.76, 0.92, 0.82))
