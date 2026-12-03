@@ -24,22 +24,31 @@ var _target_hp: float = 100.0
 var _target_stamina: float = 100.0
 var _target_hunger: float = 100.0
 var _stats_initialized: bool = false
+var _weapon_row: HBoxContainer = null
 var _weapon_label: Label = null
 var _swap_btn: Button = null
 
 var _biome_label: Label = null
 var _env_label: Label = null
 var _coords_label: Label = null
+var _res_panel: PanelContainer = null
 var _res_label: Label = null
+var _last_res_total: int = -1
 var _cam_btn: Button = null
 var _toast_label: Label = null
 var _toast_timer: float = 0.0
+var _pickup_panel: PanelContainer = null
+var _pickup_label: Label = null
+var _pickup_timer: float = 0.0
+var _pickup_base_y: float = 154.0
 var _crosshair: ColorRect = null
 var _hit_flash_timer: float = 0.0
 var _damage_vignette: ColorRect = null
 var _damage_flash_timer: float = 0.0
 
-var _menu_overlay: Control = null
+var _menu_overlay: ColorRect = null
+var _menu_panel: PanelContainer = null
+var _menu_tween: Tween = null
 var _seed_input: LineEdit = null
 var _preset_label: Label = null
 var _weather_btn: Button = null
@@ -108,23 +117,24 @@ func _build_hud() -> void:
 	_hunger_bar = _make_bar(Color(0.92, 0.64, 0.22), 13)
 	tl_v.add_child(_make_labeled_bar("FOOD", _hunger_bar))
 
-	var w_row := HBoxContainer.new()
-	w_row.add_theme_constant_override("separation", 8)
-	tl_v.add_child(w_row)
+	_weapon_row = HBoxContainer.new()
+	_weapon_row.add_theme_constant_override("separation", 8)
+	tl_v.add_child(_weapon_row)
 
 	_weapon_label = Label.new()
 	_weapon_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_weapon_label.add_theme_font_size_override("font_size", 14)
 	_weapon_label.add_theme_color_override("font_color", Color(0.92, 0.94, 0.78))
 	_weapon_label.text = "Tool: Berserker Axe"
-	w_row.add_child(_weapon_label)
+	_weapon_row.add_child(_weapon_label)
 
 	_swap_btn = Button.new()
 	_swap_btn.custom_minimum_size = Vector2(74, 26)
 	_swap_btn.text = "SWAP"
 	_swap_btn.add_theme_font_size_override("font_size", 13)
 	_swap_btn.pressed.connect(func(): swap_weapon_pressed.emit())
-	w_row.add_child(_swap_btn)
+	_attach_button_anim(_swap_btn)
+	_weapon_row.add_child(_swap_btn)
 
 	# Top-center: Biome, Day/Time, Weather & Coordinates
 	var tc_panel := PanelContainer.new()
@@ -171,16 +181,16 @@ func _build_hud() -> void:
 	tr_v.add_theme_constant_override("separation", 6)
 	root.add_child(tr_v)
 
-	var res_panel := PanelContainer.new()
-	res_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.09, 0.08, 0.78), Color(0.46, 0.42, 0.28, 0.80)))
-	tr_v.add_child(res_panel)
+	_res_panel = PanelContainer.new()
+	_res_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.09, 0.08, 0.78), Color(0.46, 0.42, 0.28, 0.80)))
+	tr_v.add_child(_res_panel)
 
 	_res_label = Label.new()
 	_res_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_res_label.add_theme_font_size_override("font_size", 14)
 	_res_label.add_theme_color_override("font_color", Color(0.95, 0.88, 0.62))
 	_res_label.text = "Wood: 6  Stone: 4\nOre: 0  Berries: 3"
-	res_panel.add_child(_res_label)
+	_res_panel.add_child(_res_label)
 
 	var top_btns := HBoxContainer.new()
 	top_btns.add_theme_constant_override("separation", 8)
@@ -192,6 +202,7 @@ func _build_hud() -> void:
 	_cam_btn.text = "CAM: FPP"
 	_cam_btn.add_theme_font_size_override("font_size", 15)
 	_cam_btn.pressed.connect(func(): camera_toggle_pressed.emit())
+	_attach_button_anim(_cam_btn)
 	top_btns.add_child(_cam_btn)
 
 	var menu_btn := Button.new()
@@ -200,7 +211,28 @@ func _build_hud() -> void:
 	menu_btn.text = "MENU"
 	menu_btn.add_theme_font_size_override("font_size", 15)
 	menu_btn.pressed.connect(open_menu)
+	_attach_button_anim(menu_btn)
 	top_btns.add_child(menu_btn)
+
+	# Floating animated item pickup notification banner (top-right below HUD buttons)
+	_pickup_panel = PanelContainer.new()
+	_pickup_panel.anchor_left = 1.0
+	_pickup_panel.anchor_right = 1.0
+	_pickup_panel.offset_left = -236
+	_pickup_panel.offset_right = -16
+	_pickup_panel.offset_top = _pickup_base_y
+	_pickup_panel.offset_bottom = _pickup_base_y + 34.0
+	_pickup_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.10, 0.22, 0.14, 0.88), Color(0.92, 0.82, 0.34, 0.92)))
+	_pickup_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pickup_panel.visible = false
+	root.add_child(_pickup_panel)
+
+	_pickup_label = Label.new()
+	_pickup_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pickup_label.add_theme_font_size_override("font_size", 15)
+	_pickup_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.56))
+	_pickup_label.text = "+2 Wood"
+	_pickup_panel.add_child(_pickup_label)
 
 	# Transient notification toast
 	_toast_label = Label.new()
@@ -280,20 +312,21 @@ func _build_pause_menu() -> void:
 	_menu_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_menu_overlay.color = Color(0.04, 0.06, 0.06, 0.86)
 	_menu_overlay.visible = false
+	_menu_overlay.modulate.a = 0.0
 	add_child(_menu_overlay)
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_menu_overlay.add_child(center)
 
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(560, 490)
-	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.12, 0.11, 0.98), Color(0.36, 0.56, 0.42, 0.90)))
-	center.add_child(panel)
+	_menu_panel = PanelContainer.new()
+	_menu_panel.custom_minimum_size = Vector2(560, 490)
+	_menu_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.12, 0.11, 0.98), Color(0.36, 0.56, 0.42, 0.90)))
+	center.add_child(_menu_panel)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
-	panel.add_child(v)
+	_menu_panel.add_child(v)
 
 	var title := Label.new()
 	title.text = "OPEN WORLD SURVIVAL — MENU"
@@ -320,6 +353,7 @@ func _build_pause_menu() -> void:
 	save_btn.text = "SAVE WORLD"
 	save_btn.add_theme_font_size_override("font_size", 17)
 	save_btn.pressed.connect(func(): save_requested.emit())
+	_attach_button_anim(save_btn)
 	sl_row.add_child(save_btn)
 
 	var load_btn := Button.new()
@@ -331,6 +365,7 @@ func _build_pause_menu() -> void:
 		close_menu()
 		load_requested.emit()
 	)
+	_attach_button_anim(load_btn)
 	sl_row.add_child(load_btn)
 
 	# Seed selector
@@ -359,6 +394,7 @@ func _build_pause_menu() -> void:
 		close_menu()
 		new_seed_requested.emit(parsed)
 	)
+	_attach_button_anim(new_w_btn)
 	seed_row.add_child(new_w_btn)
 
 	# Performance Preset Selector (Low / Medium / High / Ultra)
@@ -380,6 +416,7 @@ func _build_pause_menu() -> void:
 			_preset_label.text = "Graphics Preset: " + pname
 			preset_selected.emit(pname)
 		)
+		_attach_button_anim(pb)
 		p_row.add_child(pb)
 
 	# Weather & Audio toggles
@@ -392,6 +429,7 @@ func _build_pause_menu() -> void:
 	_weather_btn.custom_minimum_size = Vector2(0, 42)
 	_weather_btn.text = "CYCLE WEATHER"
 	_weather_btn.pressed.connect(func(): weather_cycle_requested.emit())
+	_attach_button_anim(_weather_btn)
 	misc_row.add_child(_weather_btn)
 
 	_mute_btn = Button.new()
@@ -402,6 +440,7 @@ func _build_pause_menu() -> void:
 		AudioManager.set_muted(not AudioManager.muted)
 		_mute_btn.text = "AUDIO: OFF" if AudioManager.muted else "AUDIO: ON"
 	)
+	_attach_button_anim(_mute_btn)
 	misc_row.add_child(_mute_btn)
 
 	var resume_btn := Button.new()
@@ -409,25 +448,45 @@ func _build_pause_menu() -> void:
 	resume_btn.text = "RESUME SURVIVAL"
 	resume_btn.add_theme_font_size_override("font_size", 20)
 	resume_btn.pressed.connect(close_menu)
+	_attach_button_anim(resume_btn)
 	v.add_child(resume_btn)
 
 
 func open_menu() -> void:
 	if _menu_overlay == null:
 		return
+	if _menu_tween != null and _menu_tween.is_valid():
+		_menu_tween.kill()
 	_menu_overlay.visible = true
+	_menu_overlay.modulate.a = 0.0
+	if _menu_panel != null:
+		_menu_panel.pivot_offset = _menu_panel.size * 0.5
+		_menu_panel.scale = Vector2(0.92, 0.92)
 	get_tree().paused = true
-	if not (OS.has_feature("android") or OS.has_feature("ios")):
+	if not (OS.has_feature("android") or OS.has_feature("ios")) and DisplayServer.get_name() != "headless":
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	_menu_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
+	_menu_tween.tween_property(_menu_overlay, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if _menu_panel != null:
+		_menu_tween.tween_property(_menu_panel, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func close_menu() -> void:
 	if _menu_overlay == null:
 		return
-	_menu_overlay.visible = false
+	if _menu_tween != null and _menu_tween.is_valid():
+		_menu_tween.kill()
 	get_tree().paused = false
-	if not (OS.has_feature("android") or OS.has_feature("ios")):
+	if not (OS.has_feature("android") or OS.has_feature("ios")) and DisplayServer.get_name() != "headless":
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	_menu_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
+	_menu_tween.tween_property(_menu_overlay, "modulate:a", 0.0, 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	if _menu_panel != null:
+		_menu_tween.tween_property(_menu_panel, "scale", Vector2(0.95, 0.95), 0.14)
+	_menu_tween.chain().tween_callback(func():
+		if _menu_overlay != null:
+			_menu_overlay.visible = false
+	)
 
 
 func is_menu_open() -> bool:
@@ -450,11 +509,24 @@ func set_stats(hp: float, max_hp: float, stam: float, max_stam: float, hung: flo
 
 func set_inventory(w: int, s: int, o: int, b: int) -> void:
 	_res_label.text = "Wood: %d  Stone: %d\nOre: %d  Berries: %d" % [w, s, o, b]
+	var total := w + s + o + b
+	if _last_res_total >= 0 and total != _last_res_total and _res_panel != null and is_inside_tree():
+		_res_panel.pivot_offset = _res_panel.size * 0.5
+		var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(_res_panel, "scale", Vector2(1.09, 1.09), 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(_res_panel, "modulate", Color(1.22, 1.15, 0.85, 1.0), 0.09)
+		tw.tween_property(_res_panel, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_SINE)
+		tw.parallel().tween_property(_res_panel, "modulate", Color.WHITE, 0.16)
+	_last_res_total = total
 
 
 func set_loadout(active_name: String, backup_name: String) -> void:
 	_weapon_label.text = "Tool: " + active_name
 	_swap_btn.text = "SWAP" if backup_name == "" else backup_name.left(6).to_upper()
+	if _weapon_row != null and is_inside_tree():
+		_weapon_row.modulate = Color(1.0, 1.0, 1.0, 0.45)
+		var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(_weapon_row, "modulate", Color.WHITE, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 func set_camera_mode(m_name: String) -> void:
@@ -468,7 +540,26 @@ func set_biome(b_name: String) -> void:
 func show_toast(msg: String) -> void:
 	_toast_label.text = msg
 	_toast_label.visible = true
+	_toast_label.modulate.a = 1.0
 	_toast_timer = 2.6
+
+
+func show_pickup_notice(item_text: String) -> void:
+	if _pickup_panel == null or _pickup_label == null:
+		return
+	_pickup_label.text = "✦ " + item_text
+	_pickup_panel.visible = true
+	_pickup_panel.modulate.a = 1.0
+	_pickup_panel.offset_top = _pickup_base_y + 14.0
+	_pickup_panel.offset_bottom = _pickup_base_y + 48.0
+	_pickup_timer = 1.85
+	if is_inside_tree():
+		_pickup_panel.pivot_offset = _pickup_panel.size * 0.5
+		_pickup_panel.scale = Vector2(0.88, 0.88)
+		var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
+		tw.tween_property(_pickup_panel, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_pickup_panel, "offset_top", _pickup_base_y, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_pickup_panel, "offset_bottom", _pickup_base_y + 34.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func flash_hitmarker(heavy: bool = false) -> void:
@@ -489,7 +580,7 @@ func flash_damage() -> void:
 
 
 func _process(delta: float) -> void:
-	# Smooth animated transitions for HP, Stamina, and Hunger bars
+	# Smooth animated transitions for HP, Stamina, and Food bars
 	var bar_t := minf(1.0, delta * 9.0)
 	if _hp_bar != null:
 		_hp_bar.value = lerpf(_hp_bar.value, _target_hp, bar_t)
@@ -500,8 +591,17 @@ func _process(delta: float) -> void:
 
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
+		if _toast_timer < 0.45 and _toast_label != null:
+			_toast_label.modulate.a = clampf(_toast_timer / 0.45, 0.0, 1.0)
 		if _toast_timer <= 0.0:
 			_toast_label.visible = false
+
+	if _pickup_timer > 0.0:
+		_pickup_timer -= delta
+		if _pickup_timer < 0.40 and _pickup_panel != null:
+			_pickup_panel.modulate.a = clampf(_pickup_timer / 0.40, 0.0, 1.0)
+		if _pickup_timer <= 0.0 and _pickup_panel != null:
+			_pickup_panel.visible = false
 
 	if _hit_flash_timer > 0.0:
 		_hit_flash_timer -= delta
@@ -525,6 +625,23 @@ func _process(delta: float) -> void:
 			var em := _world_ref.environment_manager
 			var wn := em.weather_manager.get_weather_name() if em.weather_manager != null else "Clear"
 			_env_label.text = "Day %d  •  %s  •  %s" % [em.day_count, em.get_time_phase(), wn]
+
+
+func _attach_button_anim(btn: Button) -> void:
+	btn.button_down.connect(func():
+		if not is_inside_tree():
+			return
+		btn.pivot_offset = btn.size * 0.5
+		var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(btn, "scale", Vector2(0.91, 0.91), 0.06).set_trans(Tween.TRANS_SINE)
+	)
+	btn.button_up.connect(func():
+		if not is_inside_tree():
+			return
+		btn.pivot_offset = btn.size * 0.5
+		var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(btn, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	)
 
 
 func _make_bar(col: Color, h: int) -> ProgressBar:
@@ -569,6 +686,7 @@ func _make_circle_btn(label_txt: String, sz: int, col: Color) -> Button:
 	var sbp := sb.duplicate() as StyleBoxFlat
 	sbp.bg_color = col.lightened(0.18)
 	btn.add_theme_stylebox_override("pressed", sbp)
+	_attach_button_anim(btn)
 	return btn
 
 
@@ -583,6 +701,7 @@ func _make_small_btn(label_txt: String, col: Color) -> Button:
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(12)
 	btn.add_theme_stylebox_override("normal", sb)
+	_attach_button_anim(btn)
 	return btn
 
 

@@ -65,6 +65,7 @@ func _connect_signals() -> void:
 
 	p.stats_changed.connect(_hud.set_stats)
 	p.inventory_changed.connect(_hud.set_inventory)
+	p.resource_gained.connect(_hud.show_pickup_notice)
 	p.loadout_changed.connect(_hud.set_loadout)
 	p.action_message.connect(_hud.show_toast)
 	p.hit_confirmed.connect(_hud.flash_hitmarker)

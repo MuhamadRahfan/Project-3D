@@ -3,6 +3,7 @@ extends CharacterBody3D
 
 signal stats_changed(hp: float, max_hp: float, stamina: float, max_stamina: float, hunger: float)
 signal inventory_changed(wood: int, stone: int, ore: int, berries: int)
+signal resource_gained(label: String)
 signal loadout_changed(active_name: String, backup_name: String)
 signal action_message(msg: String)
 signal hit_confirmed(heavy: bool)
@@ -320,25 +321,27 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	# Touchdown detection -> Jump_Land animation + spring camera dip + dust/splash VFX + landing SFX
+	# Touchdown detection -> Jump_Land animation + spring camera dip + dust/splash VFX + surface landing SFX
 	var now_grounded := is_on_floor() or (_ground_ray != null and _ground_ray.is_colliding())
 	if now_grounded and not _was_grounded and _air_fall_speed > 3.5:
 		camera_manager.trigger_land_dip(clampf(_air_fall_speed * 0.018, 0.08, 0.24))
 		if _world_ref.has_method("spawn_step_vfx"):
 			_world_ref.spawn_step_vfx(global_position, is_in_water)
-		AudioManager.play_sfx("dodge" if is_in_water else "hit", -11.0 if is_in_water else -14.0, 0.16)
+		var land_surf: String = _world_ref.get_surface_type(global_position) if _world_ref.has_method("get_surface_type") else ("water" if is_in_water else "grass")
+		AudioManager.play_footstep(land_surf, true)
 		if _action_anim_lock <= 0.0:
 			_action_anim_lock = 0.16
 			_play_anim("Jump_Land", true, 0.08)
 		_air_fall_speed = 0.0
 	_was_grounded = now_grounded
 
-	# Footstep dust / water splash & rhythmic footstep audio while moving on ground
+	# Footstep dust / water splash & surface-synced footstep audio while moving on ground
 	if is_moving and now_grounded:
 		_step_timer -= delta
 		if _step_timer <= 0.0:
 			_step_timer = 0.28 if is_sprinting else 0.46
-			AudioManager.play_sfx("dodge" if is_in_water else "click", -13.0 if is_in_water else -16.0, 0.22)
+			var surf: String = _world_ref.get_surface_type(global_position) if _world_ref.has_method("get_surface_type") else ("water" if is_in_water else "grass")
+			AudioManager.play_footstep(surf, is_sprinting)
 			if is_sprinting or is_in_water:
 				if _world_ref.has_method("spawn_step_vfx"):
 					_world_ref.spawn_step_vfx(global_position, is_in_water)
@@ -473,7 +476,6 @@ func trigger_manual_attack() -> void:
 		_play_anim("Chop" if res_kind == "wood" else "Pickaxe", true, 0.06)
 		camera_manager.add_shake(0.32 if bool(harvest_res.get("destroyed", false)) else 0.18)
 		hit_confirmed.emit(bool(harvest_res.get("destroyed", false)))
-		AudioManager.play_sfx("hit", -4.0, 0.14)
 		if bool(harvest_res.get("destroyed", false)):
 			var amt: int = int(harvest_res.get("amount", 2))
 			add_resource(res_kind, amt)
@@ -512,7 +514,7 @@ func eat_berry() -> void:
 	camera_manager.trigger_fp_use_item()
 	if _world_ref != null and _world_ref.has_method("spawn_heal_vfx"):
 		_world_ref.spawn_heal_vfx(global_position)
-	AudioManager.play_sfx("pickup", -4.0, 0.08)
+	AudioManager.play_sfx("pickup_chime", -4.0, 0.08)
 	action_message.emit("Ate Wild Berries (+28 Food, +18 HP)")
 	_emit_all_state()
 
@@ -555,6 +557,8 @@ func add_resource(res_kind: String, amount: int) -> void:
 		"berries":
 			berries += amount
 	inventory_changed.emit(wood, stone, ore, berries)
+	if amount > 0:
+		resource_gained.emit("+%d %s" % [amount, res_kind.capitalize()])
 
 
 func take_damage(amount: float) -> void:

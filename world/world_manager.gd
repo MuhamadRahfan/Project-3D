@@ -149,6 +149,9 @@ func _process(delta: float) -> void:
 	if vfx_manager != null:
 		vfx_manager.update_vfx(delta, ppos, cur_biome.biome_id, environment_manager.night_factor, wind_dir, wind_str)
 
+	var near_water := ppos.y < (terrain_config.sea_level + 0.65)
+	AudioManager.update_ambient(delta, int(cur_biome.biome_id), wind_str, environment_manager.night_factor, near_water)
+
 	_update_survival_threats(delta, ppos, cur_biome)
 
 
@@ -209,6 +212,10 @@ func try_harvest_world(world_pos: Vector3, reach: float, dmg: int = 1) -> Dictio
 	if not res.is_empty():
 		var wpos: Vector3 = res.get("world_pos", world_pos) as Vector3
 		var rk: String = String(res.get("resource_kind", "wood"))
+		if rk == "wood":
+			AudioManager.play_sfx("axe_chop", -3.0, 0.14)
+		else:
+			AudioManager.play_sfx("mining_hit", -3.5, 0.12)
 		if vfx_manager != null:
 			if rk == "wood":
 				vfx_manager.spawn_wood_chips(wpos)
@@ -217,6 +224,9 @@ func try_harvest_world(world_pos: Vector3, reach: float, dmg: int = 1) -> Dictio
 		if bool(res.get("destroyed", false)):
 			var coord: Vector2i = res["coord"] as Vector2i
 			save_system.mark_object_destroyed(coord.x, coord.y, String(res["obj_id"]))
+			if rk == "wood":
+				AudioManager.play_sfx("tree_fall", -4.0, 0.10)
+			AudioManager.play_sfx("pickup_chime", -5.0, 0.08)
 			if vfx_manager != null:
 				vfx_manager.spawn_pickup_burst(wpos)
 	return res
@@ -228,7 +238,7 @@ func try_player_interact(p: PlayerController) -> String:
 		p.stamina = p.max_stamina
 		p.stats_changed.emit(p.hp, p.max_hp, p.stamina, p.max_stamina, p.hunger)
 		spawn_heal_vfx(p.global_position)
-		AudioManager.play_sfx("pickup", -4.0, 0.06)
+		AudioManager.play_sfx("pickup_chime", -4.0, 0.06)
 		return "Warmed by Campfire (+25 HP, Full Stamina)"
 
 	if _forage_cd > 0.0:
@@ -238,24 +248,22 @@ func try_player_interact(p: PlayerController) -> String:
 	_forage_cd = 4.0
 	if vfx_manager != null:
 		vfx_manager.spawn_pickup_burst(p.global_position)
+	AudioManager.play_sfx("pickup_chime", -4.0, 0.10)
 	match biome.biome_id:
 		BiomeData.BiomeId.DENSE_FOREST, BiomeData.BiomeId.GRASSLAND:
+			AudioManager.play_sfx("grass_rustle", -10.0, 0.14)
 			p.add_resource("berries", 2)
-			AudioManager.play_sfx("pickup", -4.0, 0.10)
 			return "Foraged +2 Wild Berries"
 		BiomeData.BiomeId.BEACH, BiomeData.BiomeId.RIVER, BiomeData.BiomeId.MOUNTAIN:
 			p.add_resource("stone", 2)
-			AudioManager.play_sfx("pickup", -4.0, 0.10)
 			return "Gathered +2 Smooth Stones"
 		BiomeData.BiomeId.CAVE:
 			p.add_resource("ore", 1)
 			p.add_resource("berries", 1)
-			AudioManager.play_sfx("pickup", -4.0, 0.10)
 			return "Found +1 Cave Ore & +1 Edible Mushroom"
 		BiomeData.BiomeId.ABANDONED_AREA:
 			p.add_resource("wood", 2)
 			p.add_resource("stone", 1)
-			AudioManager.play_sfx("pickup", -4.0, 0.10)
 			return "Scavenged +2 Wood & +1 Stone from Ruins"
 		_:
 			p.add_resource("berries", 1)
@@ -284,6 +292,23 @@ func spawn_heal_vfx(pos: Vector3) -> void:
 func spawn_swing_vfx(pos: Vector3, aim_dir: Vector3, heavy: bool, style: int) -> void:
 	if vfx_manager != null:
 		vfx_manager.spawn_swing_arc(pos, aim_dir, heavy, style)
+
+
+func get_surface_type(world_pos: Vector3) -> String:
+	if world_pos.y < terrain_config.sea_level - 0.12:
+		return "water"
+	var bid := biome_manager.sample_biome_id(world_pos.x, world_pos.z)
+	match bid:
+		BiomeData.BiomeId.BEACH:
+			return "sand"
+		BiomeData.BiomeId.MOUNTAIN, BiomeData.BiomeId.CAVE:
+			return "stone"
+		BiomeData.BiomeId.ABANDONED_AREA:
+			return "wood"
+		BiomeData.BiomeId.RIVER, BiomeData.BiomeId.LAKE:
+			return "water" if world_pos.y < terrain_config.sea_level + 0.45 else "sand"
+		_:
+			return "grass"
 
 
 func is_near_campfire(world_pos: Vector3) -> bool:
@@ -315,5 +340,7 @@ func _on_preset_changed(_preset_name: String, _settings: Dictionary) -> void:
 func _apply_performance_to_all() -> void:
 	if environment_manager != null:
 		environment_manager.apply_performance_settings(performance_manager)
+	if vfx_manager != null:
+		vfx_manager.apply_performance_settings(performance_manager)
 	if player != null and player.camera_manager != null:
 		player.camera_manager.apply_performance_settings(performance_manager)

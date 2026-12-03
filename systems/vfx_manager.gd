@@ -17,6 +17,9 @@ var _birds: Array[Dictionary] = []
 var _mote_mat: StandardMaterial3D = null
 var _leaf_mat: StandardMaterial3D = null
 var _rng := RandomNumberGenerator.new()
+var _active_mote_limit: int = MOTE_COUNT
+var _active_leaf_limit: int = LEAF_COUNT
+var _active_bird_limit: int = BIRD_COUNT
 
 
 func _ready() -> void:
@@ -27,6 +30,15 @@ func _ready() -> void:
 	_init_ambient_motes()
 	_init_falling_leaves()
 	_init_flying_birds()
+
+
+func apply_performance_settings(perf: PerformanceManager) -> void:
+	if perf == null:
+		return
+	var sc := clampf(perf.get_float("vfx_scale", 0.8), 0.3, 1.0)
+	_active_mote_limit = clampi(int(round(float(MOTE_COUNT) * sc)), 6, MOTE_COUNT)
+	_active_leaf_limit = clampi(int(round(float(LEAF_COUNT) * sc)), 6, LEAF_COUNT)
+	_active_bird_limit = clampi(int(round(float(BIRD_COUNT) * sc)), 2, BIRD_COUNT)
 
 
 func _init_particle_pool() -> void:
@@ -337,7 +349,13 @@ func update_vfx(delta: float, focus_pos: Vector3, biome_id: BiomeData.BiomeId, n
 		_mote_mat.emission = _mote_mat.emission.lerp(Color(target_col.r, target_col.g, target_col.b), lt)
 		_mote_mat.emission_energy_multiplier = lerpf(1.4, 3.6, night_factor)
 
-	for m in _motes:
+	for idx in _motes.size():
+		var m: Dictionary = _motes[idx]
+		var mi: MeshInstance3D = m["node"]
+		var m_on := idx < _active_mote_limit
+		mi.visible = m_on
+		if not m_on:
+			continue
 		var ph: float = float(m["phase"]) + delta * float(m["speed"])
 		m["phase"] = ph
 		var off: Vector3 = m["offset"]
@@ -352,16 +370,17 @@ func update_vfx(delta: float, focus_pos: Vector3, biome_id: BiomeData.BiomeId, n
 		elif off.z < -14.0:
 			off.z = 14.0
 		m["offset"] = off
-		var mi: MeshInstance3D = m["node"]
 		mi.position = Vector3(focus_pos.x + off.x, focus_pos.y + off.y + sin(ph * 1.8) * 0.35, focus_pos.z + off.z)
 		mi.scale = Vector3.ONE * (0.65 + sin(ph * 2.8) * 0.35)
 
 	# Falling forest leaves
 	var show_leaves := (biome_id == BiomeData.BiomeId.DENSE_FOREST or biome_id == BiomeData.BiomeId.GRASSLAND or biome_id == BiomeData.BiomeId.ABANDONED_AREA)
-	for lf in _leaves:
+	for idx in _leaves.size():
+		var lf: Dictionary = _leaves[idx]
 		var node: MeshInstance3D = lf["node"]
-		node.visible = show_leaves
-		if not show_leaves:
+		var l_on := show_leaves and idx < _active_leaf_limit
+		node.visible = l_on
+		if not l_on:
 			continue
 		var ph: float = float(lf["phase"]) + delta * 2.2
 		lf["phase"] = ph
@@ -379,10 +398,12 @@ func update_vfx(delta: float, focus_pos: Vector3, biome_id: BiomeData.BiomeId, n
 
 	# Circling stylized birds overhead during daytime
 	var birds_vis := night_factor < 0.65
-	for b in _birds:
+	for idx in _birds.size():
+		var b: Dictionary = _birds[idx]
 		var root: Node3D = b["root"]
-		root.visible = birds_vis
-		if not birds_vis:
+		var b_on := birds_vis and idx < _active_bird_limit
+		root.visible = b_on
+		if not b_on:
 			continue
 		var ang: float = float(b["angle"]) + float(b["speed"]) * delta
 		b["angle"] = ang

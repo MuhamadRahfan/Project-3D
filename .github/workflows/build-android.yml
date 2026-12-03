@@ -144,7 +144,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="survival-v1.2.0-${SHORT_SHA}"
+          TAG="survival-v1.3.0-${SHORT_SHA}"
           gh release create "$TAG" build/BonefallGrove.apk build/BonefallGrove-Windows.zip \
-            --title "Bonefall Grove Survival ${TAG} (Graphics & Animation Overhaul v1.2)" \
-            --notes "Complete Graphics & Animation Overhaul v1.2: AnimationTree BlendSpace2D + OneShot, Visible FPP Hands & Smooth FPP/TPP Camera Blend, Interactive Grass Bending, Flying Birds & Falling Leaves, 3D Axe Swing Arc & Item Pickup VFX, Footstep Audio, and Smooth Animated HUD Bars for Android & Windows PC."
+            --title "Bonefall Grove Survival ${TAG} (Landscape + Full Overhaul v1.3)" \
+            --notes "Full Graphics, Animation, UI & Audio Overhaul v1.3: Strict Landscape Lock (Android), AnimationTree BlendSpace2D + OneShot, Visible FPP Hands & Smooth FPP/TPP Camera, Interactive Grass/Birds/Leaves, Full HUD Animations (Smooth Bars, Resource Counter Pop, Button Bounce, Menu Fade, Pickup Notice), Procedural Surface Footsteps & Dynamic Wind/Forest/Water Ambients, Preset VFX Budget Scaling for Android & Windows PC."

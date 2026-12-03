@@ -24,6 +24,7 @@ const ANDROID_PRESETS := {
 		"commits_per_frame": 1,
 		"shadows_enabled": false,
 		"camera_far": 115.0,
+		"vfx_scale": 0.40,
 	},
 	Preset.MEDIUM: {
 		"name": "Medium",
@@ -41,6 +42,7 @@ const ANDROID_PRESETS := {
 		"commits_per_frame": 1,
 		"shadows_enabled": false,
 		"camera_far": 150.0,
+		"vfx_scale": 0.68,
 	},
 	Preset.HIGH: {
 		"name": "High",
@@ -58,6 +60,7 @@ const ANDROID_PRESETS := {
 		"commits_per_frame": 2,
 		"shadows_enabled": false,
 		"camera_far": 185.0,
+		"vfx_scale": 0.95,
 	},
 	Preset.ULTRA: {
 		"name": "Ultra",
@@ -75,6 +78,7 @@ const ANDROID_PRESETS := {
 		"commits_per_frame": 2,
 		"shadows_enabled": true,
 		"camera_far": 225.0,
+		"vfx_scale": 1.0,
 	},
 }
 
@@ -95,6 +99,7 @@ const PC_PRESETS := {
 		"commits_per_frame": 2,
 		"shadows_enabled": false,
 		"camera_far": 145.0,
+		"vfx_scale": 0.60,
 	},
 	Preset.MEDIUM: {
 		"name": "Medium",
@@ -112,6 +117,7 @@ const PC_PRESETS := {
 		"commits_per_frame": 2,
 		"shadows_enabled": false,
 		"camera_far": 185.0,
+		"vfx_scale": 0.85,
 	},
 	Preset.HIGH: {
 		"name": "High",
@@ -129,6 +135,7 @@ const PC_PRESETS := {
 		"commits_per_frame": 3,
 		"shadows_enabled": true,
 		"camera_far": 230.0,
+		"vfx_scale": 1.0,
 	},
 	Preset.ULTRA: {
 		"name": "Ultra",
@@ -146,6 +153,7 @@ const PC_PRESETS := {
 		"commits_per_frame": 3,
 		"shadows_enabled": true,
 		"camera_far": 280.0,
+		"vfx_scale": 1.0,
 	},
 }
 
