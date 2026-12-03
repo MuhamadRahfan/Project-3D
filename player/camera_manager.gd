@@ -6,13 +6,26 @@ signal camera_mode_changed(mode_name: String)
 enum CameraMode { FIRST_PERSON, THIRD_PERSON }
 
 var mode: CameraMode = CameraMode.FIRST_PERSON
-var yaw: float = 0.0
-var pitch: float = -0.08
+var yaw: float = 0.0:
+	set(v):
+		yaw = v
+		if not _updating_smooth_look:
+			_target_yaw = v
+var pitch: float = -0.08:
+	set(v):
+		pitch = clampf(v, min_pitch, max_pitch)
+		if not _updating_smooth_look:
+			_target_pitch = pitch
 var mouse_sensitivity: float = 0.0028
-var touch_sensitivity: float = 0.0052
+var touch_sensitivity: float = 0.0048
+var sensitivity_scale: float = 1.0
+var invert_y: bool = false
+var invert_x: bool = false
+var look_smoothing: float = 24.0
 var min_pitch: float = -1.25
 var max_pitch: float = 1.28
 var look_enabled: bool = true
+var external_touch_pad_active: bool = false
 
 var camera: Camera3D = null
 
@@ -23,6 +36,9 @@ var _fp_weapon_holder: Node3D = null
 var _fp_arm_node: Node3D = null
 var _character_visual: Node3D = null
 var _look_touch_index: int = -1
+var _target_yaw: float = 0.0
+var _target_pitch: float = -0.08
+var _updating_smooth_look: bool = false
 
 var _cam_blend: float = 0.0 # 0.0 = FPP, 1.0 = TPP
 var _swing_timer: float = 0.0
@@ -55,6 +71,9 @@ func _build_rig() -> void:
 	_spring_arm.name = "CameraSpringArm"
 	_spring_arm.spring_length = 0.0
 	_spring_arm.margin = 0.22
+	var cam_shape := SphereShape3D.new()
+	cam_shape.radius = 0.24
+	_spring_arm.shape = cam_shape
 	_spring_arm.collision_mask = 4 | 8
 	_head_pivot.add_child(_spring_arm)
 
@@ -412,44 +431,91 @@ func _sync_mode_visibility() -> void:
 		_character_visual.visible = not show_fp
 
 
+func bind_player_collider(player_body: PhysicsBody3D) -> void:
+	if _spring_arm != null and player_body != null:
+		_spring_arm.add_excluded_object(player_body.get_rid())
+
+
+func apply_control_settings(settings: ControlSettings) -> void:
+	if settings == null:
+		return
+	sensitivity_scale = clampf(settings.camera_sensitivity, 0.25, 2.5)
+	invert_y = settings.invert_camera_y
+	invert_x = settings.invert_camera_x
+
+
+func apply_mouse_look(relative: Vector2) -> void:
+	if not look_enabled:
+		return
+	var sens := mouse_sensitivity * sensitivity_scale
+	var sx := -1.0 if invert_x else 1.0
+	var sy := -1.0 if invert_y else 1.0
+	_target_yaw -= relative.x * sens * sx
+	_target_pitch = clampf(_target_pitch - relative.y * sens * sy, min_pitch, max_pitch)
+	_sway_offset.x = clampf(_sway_offset.x - relative.x * 0.0014, -0.09, 0.09)
+	_sway_offset.y = clampf(_sway_offset.y + relative.y * 0.0012, -0.07, 0.07)
+
+
+func apply_touch_look(relative: Vector2) -> void:
+	if not look_enabled:
+		return
+	var sens := touch_sensitivity * sensitivity_scale
+	var sx := -1.0 if invert_x else 1.0
+	var sy := -1.0 if invert_y else 1.0
+	_target_yaw -= relative.x * sens * sx
+	_target_pitch = clampf(_target_pitch - relative.y * sens * sy, min_pitch, max_pitch)
+	_sway_offset.x = clampf(_sway_offset.x - relative.x * 0.0018, -0.09, 0.09)
+	_sway_offset.y = clampf(_sway_offset.y + relative.y * 0.0015, -0.07, 0.07)
+
+
+func get_spring_arm() -> SpringArm3D:
+	return _spring_arm
+
+
 func _input(event: InputEvent) -> void:
-	if not look_enabled or get_tree().paused:
+	if not look_enabled or (get_tree() != null and get_tree().paused):
 		return
 
 	if event is InputEventMouseMotion:
 		if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 			var mm := event as InputEventMouseMotion
-			yaw -= mm.relative.x * mouse_sensitivity
-			pitch = clampf(pitch - mm.relative.y * mouse_sensitivity, min_pitch, max_pitch)
-			_sway_offset.x = clampf(_sway_offset.x - mm.relative.x * 0.0014, -0.09, 0.09)
-			_sway_offset.y = clampf(_sway_offset.y + mm.relative.y * 0.0012, -0.07, 0.07)
-	elif event is InputEventScreenTouch:
-		var st := event as InputEventScreenTouch
-		if not st.pressed and st.index == _look_touch_index:
-			_look_touch_index = -1
-	elif event is InputEventScreenDrag:
-		var sd := event as InputEventScreenDrag
-		if sd.index == _look_touch_index:
-			yaw -= sd.relative.x * touch_sensitivity
-			pitch = clampf(pitch - sd.relative.y * touch_sensitivity, min_pitch, max_pitch)
-			_sway_offset.x = clampf(_sway_offset.x - sd.relative.x * 0.0018, -0.09, 0.09)
-			_sway_offset.y = clampf(_sway_offset.y + sd.relative.y * 0.0015, -0.07, 0.07)
+			apply_mouse_look(mm.relative)
+	elif not external_touch_pad_active:
+		if event is InputEventScreenTouch:
+			var st := event as InputEventScreenTouch
+			if not st.pressed and st.index == _look_touch_index:
+				_look_touch_index = -1
+		elif event is InputEventScreenDrag:
+			var sd := event as InputEventScreenDrag
+			if sd.index == _look_touch_index:
+				apply_touch_look(sd.relative)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not look_enabled or get_tree().paused:
+	if external_touch_pad_active or not look_enabled or (get_tree() != null and get_tree().paused):
 		return
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
 		if st.pressed and _look_touch_index == -1:
 			var vp_size := get_viewport().get_visible_rect().size
-			if st.position.x > vp_size.x * 0.36 and st.position.y > vp_size.y * 0.14:
+			if st.position.x > vp_size.x * 0.44 and st.position.y > vp_size.y * 0.14:
 				_look_touch_index = st.index
 
 
 func update_rig(delta: float, is_moving: bool, is_sprinting: bool, strafe_input: float = 0.0) -> void:
 	if _head_pivot == null or camera == null:
 		return
+
+	# Smooth camera rotation (eliminates touchscreen & high-DPI mouse micro-jitter while staying snappy)
+	var smooth_t := 1.0 - exp(-look_smoothing * maxf(delta, 0.001))
+	_updating_smooth_look = true
+	yaw = lerpf(yaw, _target_yaw, smooth_t)
+	pitch = clampf(lerpf(pitch, _target_pitch, smooth_t), min_pitch, max_pitch)
+	if absf(_target_yaw - yaw) < 0.0001:
+		yaw = _target_yaw
+	if absf(_target_pitch - pitch) < 0.0001:
+		pitch = _target_pitch
+	_updating_smooth_look = false
 
 	# Smooth FPP <-> TPP transition along SpringArm3D
 	var target_blend := 0.0 if mode == CameraMode.FIRST_PERSON else 1.0

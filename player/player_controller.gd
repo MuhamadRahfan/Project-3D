@@ -10,6 +10,7 @@ signal action_message(msg: String)
 signal hit_confirmed(heavy: bool)
 signal damaged_flash
 signal player_died
+signal sprint_state_changed(active: bool)
 
 const GRAVITY := 22.0
 const WALK_SPEED := 6.0
@@ -176,6 +177,10 @@ var weapon_id: String = "axe_B"
 
 var move_input: Vector2 = Vector2.ZERO
 var sprint_toggled: bool = false
+var sprint_mode: int = ControlSettings.SprintMode.TOGGLE
+var sprint_held_mobile: bool = false
+var joystick_auto_sprint: bool = false
+var is_sprinting_active: bool = false
 var is_grounded: bool = false
 var is_in_water: bool = false
 var is_swimming: bool = false
@@ -209,6 +214,7 @@ var _was_in_water: bool = false
 var _air_fall_speed: float = 0.0
 var _current_anim: String = ""
 var _is_dead: bool = false
+var _last_emitted_sprint: bool = false
 
 
 func _ready() -> void:
@@ -237,8 +243,55 @@ func _ready() -> void:
 	camera_manager = CameraManager.new()
 	camera_manager.name = "CameraManager"
 	add_child(camera_manager)
+	camera_manager.bind_player_collider(self)
 
 	_init_build_preview()
+
+
+func apply_control_settings(settings: ControlSettings) -> void:
+	if settings == null:
+		return
+	sprint_mode = settings.sprint_mode
+	if sprint_mode == ControlSettings.SprintMode.HOLD:
+		sprint_toggled = false
+	if camera_manager != null:
+		camera_manager.apply_control_settings(settings)
+	_sync_sprint_signal()
+
+
+func set_mobile_sprint_held(held: bool) -> void:
+	if _is_dead:
+		sprint_held_mobile = false
+		return
+	if is_inside_tree() and get_tree().paused:
+		sprint_held_mobile = false
+		return
+	match sprint_mode:
+		ControlSettings.SprintMode.HOLD:
+			sprint_held_mobile = held
+		ControlSettings.SprintMode.TOGGLE:
+			if held:
+				sprint_toggled = not sprint_toggled
+		ControlSettings.SprintMode.AUTO_PUSH:
+			if held:
+				sprint_toggled = not sprint_toggled
+	_sync_sprint_signal()
+
+
+func toggle_sprint() -> void:
+	if _is_dead:
+		return
+	if is_inside_tree() and get_tree().paused:
+		return
+	sprint_toggled = not sprint_toggled
+	_sync_sprint_signal()
+
+
+func _sync_sprint_signal() -> void:
+	var active_ind := sprint_toggled or sprint_held_mobile or joystick_auto_sprint or is_sprinting_active
+	if active_ind != _last_emitted_sprint:
+		_last_emitted_sprint = active_ind
+		sprint_state_changed.emit(active_ind)
 
 
 func _init_build_preview() -> void:
@@ -650,14 +703,18 @@ func _physics_process(delta: float) -> void:
 	if input_vec.length_squared() < 0.01:
 		var ix := 0.0
 		var iy := 0.0
-		if Input.is_key_pressed(KEY_D) or Input.is_action_pressed("ui_right"):
-			ix += 1.0
-		if Input.is_key_pressed(KEY_A) or Input.is_action_pressed("ui_left"):
-			ix -= 1.0
-		if Input.is_key_pressed(KEY_S) or Input.is_action_pressed("ui_down"):
-			iy += 1.0
-		if Input.is_key_pressed(KEY_W) or Input.is_action_pressed("ui_up"):
-			iy -= 1.0
+		if InputMap.has_action("move_right") and InputMap.has_action("move_left") and InputMap.has_action("move_forward") and InputMap.has_action("move_back"):
+			ix = Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
+			iy = Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
+		else:
+			if Input.is_key_pressed(KEY_D) or Input.is_action_pressed("ui_right"):
+				ix += 1.0
+			if Input.is_key_pressed(KEY_A) or Input.is_action_pressed("ui_left"):
+				ix -= 1.0
+			if Input.is_key_pressed(KEY_S) or Input.is_action_pressed("ui_down"):
+				iy += 1.0
+			if Input.is_key_pressed(KEY_W) or Input.is_action_pressed("ui_up"):
+				iy -= 1.0
 		input_vec = Vector2(ix, iy)
 		if input_vec.length() > 1.0:
 			input_vec = input_vec.normalized()
@@ -668,9 +725,19 @@ func _physics_process(delta: float) -> void:
 	if move_dir.length() > 1.0:
 		move_dir = move_dir.normalized()
 
-	var wants_sprint := sprint_toggled or Input.is_key_pressed(KEY_SHIFT)
+	var pc_shift := (InputMap.has_action("sprint") and Input.is_action_pressed("sprint")) or Input.is_key_pressed(KEY_SHIFT)
+	var wants_sprint := false
+	match sprint_mode:
+		ControlSettings.SprintMode.HOLD:
+			wants_sprint = pc_shift or sprint_held_mobile
+		ControlSettings.SprintMode.AUTO_PUSH:
+			wants_sprint = joystick_auto_sprint or pc_shift or sprint_toggled or sprint_held_mobile
+		_:
+			wants_sprint = sprint_toggled or pc_shift
 	var is_moving := move_dir.length_squared() > 0.04
 	var is_sprinting := is_moving and wants_sprint and stamina > 4.0 and not is_in_water
+	is_sprinting_active = is_sprinting
+	_sync_sprint_signal()
 	var spd := SPRINT_SPEED if is_sprinting else WALK_SPEED
 	if is_swimming:
 		spd *= 0.72

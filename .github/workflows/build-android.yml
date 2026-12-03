@@ -166,7 +166,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="survival-v1.4.0-${SHORT_SHA}"
+          TAG="survival-v1.5.0-${SHORT_SHA}"
           gh release create "$TAG" build/BonefallGrove.apk build/BonefallGrove-Windows.zip \
-            --title "Bonefall Grove Survival ${TAG} (Hotbar System & Water Graphics Overhaul)" \
-            --notes "v1.4.0 Update: 9-Slot Quick Access Toolbar (Hotbar) with procedural icons, live inventory sync, empty slot support, handheld Torch lighting, Axe/Sword/Pickaxe animations, Android touch & PC 1-9/scroll/Inventory (I) controls, plus full Water Graphics Overhaul (subdivided depth-baked water meshes, smooth shoreline transitions & foam, distinct river flow vs calm lake animation, sky-synced Fresnel, player ripples/splashes/swimming, and Android/PC water quality scaling)."
+            --title "Bonefall Grove Survival ${TAG} (Mobile & PC Control System Redesign)" \
+            --notes "v1.5.0 Update: Complete Mobile & PC Control System Redesign — Modern translucent circular multi-touch buttons with procedural vector icons & ripple/scale animations, upgraded dynamic virtual analog joystick + dedicated Sprint button, isolated right-side Camera Swipe Pad with smooth rotation & sensitivity/inversion, TPP SphereShape3D anti-clipping, unified Godot 4 InputMap PC controls (WASD, Mouse, Left Shift, Space, LMB, E, 1-9, Tab Inventory, V Camera, Esc Menu) with strict PC/touch input isolation, Android safe-area auto-scaling, persistent Control Settings modal, and live drag-and-drop Custom Control Layout Editor."

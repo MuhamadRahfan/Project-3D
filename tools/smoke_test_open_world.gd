@@ -239,6 +239,191 @@ func _initialize() -> void:
 	else:
 		print("[OK] Subdivided depth-baked water mesh, river flow vectors, shader uniforms & Android/PC water quality presets verified.")
 
+	# 12. Mobile & PC Control System Redesign Test (InputMap, ControlSettings, Multi-Touch, Smoothing, Inversion, TPP Anti-Clip, Sprint Modes & Multi-Resolution Scaling)
+	ControlSettings.ensure_input_map()
+	var required_actions: Array[String] = [
+		"move_forward", "move_back", "move_left", "move_right",
+		"sprint", "jump", "attack", "interact",
+		"inventory", "switch_camera", "pause_menu",
+		"hotbar_1", "hotbar_5", "hotbar_9",
+	]
+	var input_map_ok := true
+	for act in required_actions:
+		if not InputMap.has_action(act) or InputMap.action_get_events(act).is_empty():
+			push_error("Missing InputMap action: " + act)
+			input_map_ok = false
+
+	# ControlSettings JSON persistence & clamping roundtrip
+	var ctrl_cfg := ControlSettings.new()
+	ctrl_cfg.set_joystick_sensitivity(1.45)
+	ctrl_cfg.set_camera_sensitivity(1.60)
+	ctrl_cfg.set_button_size(1.15)
+	ctrl_cfg.set_button_opacity(0.68)
+	ctrl_cfg.set_invert_camera_y(true)
+	ctrl_cfg.set_sprint_mode(ControlSettings.SprintMode.AUTO_PUSH)
+	ctrl_cfg.set_touch_controls_mode(ControlSettings.TouchControlsMode.ALWAYS_SHOW)
+	ctrl_cfg.set_control_pos("jump", Vector2(0.76, 0.77))
+	var test_ctrl_path := "user://smoke_test_control_settings.json"
+	var ctrl_saved := ctrl_cfg.save_settings(test_ctrl_path)
+	var ctrl_cfg2 := ControlSettings.new()
+	var ctrl_loaded := ctrl_cfg2.load_settings(test_ctrl_path)
+	var ctrl_persist_ok := (
+		ctrl_saved and ctrl_loaded
+		and absf(ctrl_cfg2.joystick_sensitivity - 1.45) < 0.01
+		and absf(ctrl_cfg2.camera_sensitivity - 1.60) < 0.01
+		and absf(ctrl_cfg2.button_size - 1.15) < 0.01
+		and absf(ctrl_cfg2.button_opacity - 0.68) < 0.01
+		and ctrl_cfg2.invert_camera_y
+		and ctrl_cfg2.sprint_mode == ControlSettings.SprintMode.AUTO_PUSH
+		and ctrl_cfg2.get_control_pos("jump").distance_to(Vector2(0.76, 0.77)) < 0.01
+	)
+
+	# Bind settings to HUD, PlayerController & CameraManager
+	hud.bind_control_settings(ctrl_cfg2)
+	hud.recompute_layout(Vector2(1280.0, 720.0))
+	pc.apply_control_settings(ctrl_cfg2)
+	cam_mgr.apply_control_settings(ctrl_cfg2)
+
+	# Verify TPP SpringArm3D SphereShape3D anti-clipping collider & mask
+	var spring_arm := cam_mgr.get_spring_arm()
+	var tpp_clip_ok := (spring_arm != null and spring_arm.shape is SphereShape3D and (spring_arm.collision_mask & (4 | 8)) == (4 | 8))
+
+	# Verify Camera sensitivity, Y-inversion & smooth rotation in FPP and TPP
+	cam_mgr.yaw = 0.0
+	cam_mgr.pitch = 0.0
+	cam_mgr.apply_touch_look(Vector2(40.0, 30.0)) # invert_y == true -> pitch increases!
+	cam_mgr.update_rig(0.05, true, false, 0.0)
+	var cam_smooth_ok := (cam_mgr.yaw < -0.05 and cam_mgr.pitch > 0.05)
+
+	# Verify simultaneous 3-finger Multi-Touch (Finger 0 Joystick + Finger 1 Camera Swipe + Finger 2 Action Buttons)
+	var mt_look_events: Array[Vector2] = []
+	var mt_attack_count: Array[int] = [0]
+	var mt_jump_count: Array[int] = [0]
+	var mt_use_count: Array[int] = [0]
+	var mt_sprint_held: Array[bool] = [false]
+	hud.touch_look_dragged.connect(func(d: Vector2): mt_look_events.append(d))
+	hud.attack_pressed.connect(func(): mt_attack_count[0] += 1)
+	hud.jump_pressed.connect(func(): mt_jump_count[0] += 1)
+	hud.interact_pressed.connect(func(): mt_use_count[0] += 1)
+	hud.sprint_held_changed.connect(func(h: bool): mt_sprint_held[0] = h)
+
+	# Finger 0: Joystick touch & forward push (triggers Auto-Sprint!)
+	var joy_c := hud.joystick.get_center_screen()
+	var f0_down := InputEventScreenTouch.new()
+	f0_down.index = 0
+	f0_down.pressed = true
+	f0_down.position = joy_c
+	hud.joystick._unhandled_input(f0_down)
+
+	var f0_drag := InputEventScreenDrag.new()
+	f0_drag.index = 0
+	f0_drag.position = joy_c + Vector2(0.0, -90.0)
+	f0_drag.relative = Vector2(0.0, -90.0)
+	hud.joystick._input(f0_drag)
+
+	# Finger 1: Right-side Camera Swipe Pad (simultaneous while Finger 0 holds Joystick!)
+	var f1_down := InputEventScreenTouch.new()
+	f1_down.index = 1
+	f1_down.pressed = true
+	f1_down.position = Vector2(780.0, 300.0)
+	hud.touch_look_pad._unhandled_input(f1_down)
+
+	var f1_drag := InputEventScreenDrag.new()
+	f1_drag.index = 1
+	f1_drag.position = Vector2(840.0, 280.0)
+	f1_drag.relative = Vector2(60.0, -20.0)
+	hud.touch_look_pad._input(f1_drag)
+
+	# Finger 2: Tap Attack, Jump, Interact & Sprint buttons (while Finger 0 & 1 stay active!)
+	for cid in ["attack", "jump", "interact", "sprint"]:
+		var tb := hud.get_touch_button(cid)
+		if tb != null:
+			var tap_down := InputEventScreenTouch.new()
+			tap_down.index = 2
+			tap_down.pressed = true
+			tap_down.position = tb.get_center_screen()
+			tb._input(tap_down)
+			var tap_up := InputEventScreenTouch.new()
+			tap_up.index = 2
+			tap_up.pressed = false
+			tap_up.position = tb.get_center_screen()
+			tb._input(tap_up)
+
+	var multitouch_ok := (
+		hud.joystick.is_touch_active()
+		and hud.joystick.output.y < -0.8
+		and hud.joystick.is_auto_sprinting
+		and hud.touch_look_pad.is_touch_active()
+		and mt_look_events.size() == 1
+		and mt_attack_count[0] == 1
+		and mt_jump_count[0] == 1
+		and mt_use_count[0] == 1
+	)
+
+	# Release Finger 0 & 1 cleanly
+	var f0_up := InputEventScreenTouch.new()
+	f0_up.index = 0
+	f0_up.pressed = false
+	hud.joystick._input(f0_up)
+	var f1_up := InputEventScreenTouch.new()
+	f1_up.index = 1
+	f1_up.pressed = false
+	hud.touch_look_pad._input(f1_up)
+
+	# Verify Sprint Modes (Toggle & Hold)
+	ctrl_cfg2.set_sprint_mode(ControlSettings.SprintMode.TOGGLE)
+	pc.apply_control_settings(ctrl_cfg2)
+	pc.sprint_toggled = false
+	pc.set_mobile_sprint_held(true)
+	var toggle_on := pc.sprint_toggled
+	pc.set_mobile_sprint_held(true)
+	var toggle_off := not pc.sprint_toggled
+	ctrl_cfg2.set_sprint_mode(ControlSettings.SprintMode.HOLD)
+	pc.apply_control_settings(ctrl_cfg2)
+	pc.set_mobile_sprint_held(true)
+	var hold_on := pc.sprint_held_mobile
+	pc.set_mobile_sprint_held(false)
+	var hold_off := not pc.sprint_held_mobile
+	var sprint_modes_ok := toggle_on and toggle_off and hold_on and hold_off
+
+	# Verify Responsive Android Scaling across 16:9, 20:9, FHD & 4:3 resolutions + Safe Area bounds
+	var scaling_ok := true
+	var test_resolutions: Array[Vector2] = [
+		Vector2(1280.0, 720.0),
+		Vector2(2400.0, 1080.0),
+		Vector2(1920.0, 1080.0),
+		Vector2(960.0, 720.0),
+	]
+	for res in test_resolutions:
+		hud.recompute_layout(res)
+		var sr := hud.get_safe_rect()
+		for cid in ["attack", "jump", "interact", "sprint"]:
+			var tb := hud.get_touch_button(cid)
+			if tb == null:
+				scaling_ok = false
+				continue
+			var bc := tb.get_center_screen()
+			if bc.x < sr.position.x or bc.x > sr.end.x or bc.y < sr.position.y + 120.0 or bc.y > sr.end.y:
+				push_error("Button %s out of safe bounds at %s: %s vs %s" % [cid, str(res), str(bc), str(sr)])
+				scaling_ok = false
+
+	# Verify Control Settings Modal & Custom Layout Editor lifecycle
+	hud.open_control_settings()
+	var ctrl_modal_ok := hud.is_control_settings_open()
+	hud.open_layout_editor()
+	var layout_ed_ok := hud.is_layout_editor_open()
+	hud.close_layout_editor(true)
+	hud.close_control_settings(false)
+
+	if not (input_map_ok and ctrl_persist_ok and tpp_clip_ok and cam_smooth_ok and multitouch_ok and sprint_modes_ok and scaling_ok and ctrl_modal_ok and layout_ed_ok):
+		push_error("Control System Redesign test FAILED! input=%s persist=%s tpp_clip=%s cam=%s mt=%s sprint=%s scale=%s modal=%s layout=%s" % [
+			str(input_map_ok), str(ctrl_persist_ok), str(tpp_clip_ok), str(cam_smooth_ok),
+			str(multitouch_ok), str(sprint_modes_ok), str(scaling_ok), str(ctrl_modal_ok), str(layout_ed_ok)
+		])
+		ok = false
+	else:
+		print("[OK] Mobile & PC Control Redesign (InputMap, ControlSettings, 3-finger Multi-Touch, Smoothed Camera, Inversion, TPP Anti-Clip, Sprint Modes, Multi-Res Safe Area & Layout Editor) verified.")
+
 	cm.unload_all_chunks()
 	print("=== Smoke Test Complete (ok=%s) ===" % str(ok))
 	quit(0 if ok else 1)
