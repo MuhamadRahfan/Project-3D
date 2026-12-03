@@ -118,14 +118,19 @@ jobs:
         run: |
           godot --headless --path . --script res://tools/smoke_test_open_world.gd
 
-      - name: Run live Main.tscn 30-frame startup regression test
+      - name: Run live MainMenu.tscn & Main.tscn 30-frame startup regression tests
         run: |
-          godot --headless --path . --quit-after 30 2>&1 | tee build_boot.log
-          if grep -E "(SCRIPT ERROR|Parse Error|Invalid call|Invalid access|Assertion failed|CrashHandlerException)" build_boot.log; then
+          godot --headless --path . --quit-after 30 2>&1 | tee build_boot_menu.log
+          if grep -E "(SCRIPT ERROR|Parse Error|Invalid call|Invalid access|Assertion failed|CrashHandlerException)" build_boot_menu.log; then
+            echo "Live MainMenu.tscn startup test detected runtime errors!"
+            exit 1
+          fi
+          godot --headless --path . res://scenes/Main.tscn --quit-after 30 2>&1 | tee build_boot_world.log
+          if grep -E "(SCRIPT ERROR|Parse Error|Invalid call|Invalid access|Assertion failed|CrashHandlerException)" build_boot_world.log; then
             echo "Live Main.tscn startup test detected runtime errors!"
             exit 1
           fi
-          rm -f build_boot.log
+          rm -f build_boot_menu.log build_boot_world.log
 
       - name: Export Android Debug APK
         run: |
@@ -166,7 +171,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="survival-v1.5.0-${SHORT_SHA}"
+          TAG="survival-v1.6.0-${SHORT_SHA}"
           gh release create "$TAG" build/BonefallGrove.apk build/BonefallGrove-Windows.zip \
-            --title "Bonefall Grove Survival ${TAG} (Mobile & PC Control System Redesign)" \
-            --notes "v1.5.0 Update: Complete Mobile & PC Control System Redesign — Modern translucent circular multi-touch buttons with procedural vector icons & ripple/scale animations, upgraded dynamic virtual analog joystick + dedicated Sprint button, isolated right-side Camera Swipe Pad with smooth rotation & sensitivity/inversion, TPP SphereShape3D anti-clipping, unified Godot 4 InputMap PC controls (WASD, Mouse, Left Shift, Space, LMB, E, 1-9, Tab Inventory, V Camera, Esc Menu) with strict PC/touch input isolation, Android safe-area auto-scaling, persistent Control Settings modal, and live drag-and-drop Custom Control Layout Editor."
+            --title "Bonefall Grove Survival ${TAG} (Professional Main Menu & Multi-World System)" \
+            --notes "v1.6.0 Update: Professional Main Menu System (MainMenu.tscn as entry scene) with animated Android-optimized 3D world vista (forest, mountains, river, sunlit motes & live 3D Adventurer preview), full Multi-World Management (World Select, Create World with custom name/seed/hero/perspective, Continue Selected World without accidental new world creation, confirmed Delete World, legacy save auto-migration & Save & Return to Main Menu), comprehensive Settings screen (Graphics Quality, Resolution, Render Distance, SFX/Music Volume, Camera Sensitivity, Controls & First/Third Person), Character Customization for all 6 heroes, Credits, and smooth fade transitions with non-blocking threaded LoadingScreen."

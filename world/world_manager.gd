@@ -75,6 +75,10 @@ func _build_subsystems() -> void:
 	_apply_performance_to_all()
 
 
+var active_world_id: String = ""
+var active_world_name: String = "Survival World"
+
+
 func start_new_world(world_seed: int) -> void:
 	save_system.reset_new_world(world_seed)
 	_initialize_from_save_system(true)
@@ -90,12 +94,50 @@ func load_or_start_world(default_seed: int = 20261203) -> bool:
 	return false
 
 
+func load_registered_world(world_entry: Dictionary, game_settings: GameSettings = null) -> bool:
+	if world_entry.is_empty():
+		return false
+	active_world_id = String(world_entry.get("id", ""))
+	active_world_name = String(world_entry.get("name", "Survival World"))
+	var target_path := String(world_entry.get("save_path", SaveSystem.DEFAULT_SAVE_PATH))
+	save_system.save_path = target_path
+
+	if game_settings != null and performance_manager != null:
+		performance_manager.apply_game_settings(game_settings)
+
+	var loaded := save_system.load_world(target_path)
+	if not loaded:
+		var fallback_seed := int(world_entry.get("seed", 20261203))
+		save_system.reset_new_world(fallback_seed)
+		save_system.player_data["hero_id"] = String(world_entry.get("hero_id", "Knight"))
+		save_system.player_data["camera_mode"] = String(world_entry.get("camera_mode", "FPP"))
+		_initialize_from_save_system(true)
+		save_current_world()
+		toast_message.emit("Created World: %s" % active_world_name)
+		return true
+
+	var needs_surface := bool(save_system.player_data.get("needs_surface_spawn", false))
+	if needs_surface:
+		save_system.player_data.erase("needs_surface_spawn")
+	_initialize_from_save_system(needs_surface)
+	if needs_surface:
+		save_current_world()
+	toast_message.emit("Loaded: %s (Seed %d)" % [active_world_name, save_system.world_seed])
+	return true
+
+
 func save_current_world() -> bool:
 	if player != null:
 		save_system.player_data = player.serialize_state()
 	if environment_manager != null:
 		save_system.environment_data = environment_manager.serialize_state()
+		save_system.progress_data["days_survived"] = environment_manager.day_count
 	var ok := save_system.save_world()
+	if ok and active_world_id != "":
+		var sess := get_node_or_null("/root/GameSession")
+		if sess != null and sess.world_registry != null:
+			var dc := environment_manager.day_count if environment_manager != null else 1
+			(sess.world_registry as WorldRegistry).update_world_metadata(active_world_id, save_system, dc)
 	world_saved.emit(ok)
 	toast_message.emit("World Saved!" if ok else "Save Failed!")
 	return ok

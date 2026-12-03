@@ -168,6 +168,7 @@ const PC_PRESETS := {
 var is_mobile_platform: bool = false
 var current_preset: Preset = Preset.MEDIUM
 var current_settings: Dictionary = {}
+var render_distance_override: int = -1
 
 
 func _ready() -> void:
@@ -180,6 +181,9 @@ func apply_preset(preset: Preset) -> void:
 	current_preset = preset
 	var table: Dictionary = ANDROID_PRESETS if is_mobile_platform else PC_PRESETS
 	current_settings = (table.get(preset, table[Preset.MEDIUM]) as Dictionary).duplicate(true)
+	if render_distance_override >= 2:
+		current_settings["render_distance"] = clampi(render_distance_override, 2, 6)
+		current_settings["camera_far"] = maxf(float(current_settings.get("camera_far", 150.0)), float(render_distance_override) * 38.0 + 35.0)
 	preset_changed.emit(get_preset_name(), current_settings)
 
 
@@ -196,6 +200,18 @@ func apply_preset_by_name(p_name: String) -> void:
 			apply_preset(Preset.ULTRA)
 		_:
 			apply_preset(Preset.MEDIUM)
+
+
+func set_render_distance_override(chunks: int) -> void:
+	render_distance_override = clampi(chunks, 2, 6) if chunks >= 2 else -1
+	apply_preset(current_preset)
+
+
+func apply_game_settings(gs: GameSettings) -> void:
+	if gs == null:
+		return
+	render_distance_override = clampi(gs.render_distance, 2, 6)
+	apply_preset_by_name(gs.graphics_quality)
 
 
 func cycle_preset() -> String:

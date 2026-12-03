@@ -425,6 +425,103 @@ func _initialize() -> void:
 	else:
 		print("[OK] Mobile & PC Control Redesign (InputMap, ControlSettings, 3-finger Multi-Touch, Smoothed Camera, Inversion, TPP Anti-Clip, Sprint Modes, Multi-Res Safe Area & Layout Editor) verified.")
 
+	# 13. Professional Main Menu System, WorldRegistry, GameSettings & 3D Background Test
+	var main_sc_cfg: String = String(ProjectSettings.get_setting("application/run/main_scene", ""))
+	var main_scene_ok := (main_sc_cfg == "res://scenes/MainMenu.tscn")
+
+	# GameSettings persistence + PerformanceManager render distance override
+	var gs := GameSettings.new()
+	gs.set_graphics_quality("High")
+	gs.set_resolution_index(2)
+	gs.set_render_distance(5)
+	gs.set_sound_volume(0.70)
+	gs.set_music_volume(0.45)
+	gs.set_default_camera_mode("TPP")
+	gs.set_selected_hero_id("Ranger")
+	var test_gs_path := "user://smoke_test_game_settings.json"
+	var gs_saved := gs.save_settings(test_gs_path)
+	var gs2 := GameSettings.new()
+	var gs_loaded := gs2.load_settings(test_gs_path)
+	perf.apply_game_settings(gs2)
+	var gs_ok := (
+		gs_saved and gs_loaded
+		and gs2.graphics_quality == "High"
+		and gs2.render_distance == 5
+		and perf.get_int("render_distance", 0) == 5
+		and absf(gs2.sound_volume - 0.70) < 0.01
+		and absf(gs2.music_volume - 0.45) < 0.01
+		and gs2.default_camera_mode == "TPP"
+		and gs2.selected_hero_id == "Ranger"
+	)
+
+	# WorldRegistry multi-world Create / Select / Continue (no accidental new world!) / Save metadata / Delete
+	var reg := WorldRegistry.new("user://smoke_test_worlds", "user://smoke_test_worlds/index.json")
+	reg.load_registry(false)
+	for existing_w in reg.list_worlds():
+		reg.delete_world(String(existing_w.get("id", "")))
+	var w1 := reg.create_world("Oak Valley", 10101, "Knight", "FPP")
+	var w2 := reg.create_world("Frost Peaks", 20202, "Ranger", "TPP")
+	var w1_id := String(w1.get("id", ""))
+	var w2_id := String(w2.get("id", ""))
+	reg.select_world(w1_id)
+	var sel_before := reg.get_selected_world()
+	# Reload registry from disk to verify persistence and that Continue picks w1 without creating a 3rd world
+	var reg2 := WorldRegistry.new("user://smoke_test_worlds", "user://smoke_test_worlds/index.json")
+	reg2.load_registry(false)
+	var sel_after := reg2.get_selected_world()
+	var del1 := reg2.delete_world(w1_id)
+	var count_after_del1 := reg2.get_world_count()
+	var remaining_id := String(reg2.get_selected_world().get("id", ""))
+	var del2 := reg2.delete_world(w2_id)
+	var reg_ok := (
+		w1_id != "" and w2_id != ""
+		and String(sel_before.get("id", "")) == w1_id
+		and reg2.get_world_count() == 0
+		and String(sel_after.get("id", "")) == w1_id
+		and int(sel_after.get("seed", 0)) == 10101
+		and del1 and del2 and count_after_del1 == 1 and remaining_id == w2_id
+	)
+
+	# Instantiate & validate all 5 Menu Scenes + live 3D background hero swap & camera animation
+	var scenes_ok := true
+	var menu_scenes: Array[String] = [
+		"res://scenes/MainMenu.tscn",
+		"res://scenes/WorldSelect.tscn",
+		"res://scenes/CreateWorld.tscn",
+		"res://scenes/Settings.tscn",
+		"res://scenes/LoadingScreen.tscn",
+	]
+	for sp in menu_scenes:
+		var packed := load(sp) as PackedScene
+		if packed == null:
+			push_error("Failed to load menu scene: " + sp)
+			scenes_ok = false
+			continue
+		var inst := packed.instantiate()
+		if inst == null:
+			scenes_ok = false
+			continue
+		if inst.has_method("ensure_built"):
+			inst.call("ensure_built")
+		if sp == "res://scenes/MainMenu.tscn":
+			var mm := inst as MainMenu
+			if mm == null or mm.background_3d == null:
+				scenes_ok = false
+			else:
+				mm.background_3d.set_preview_hero("Barbarian")
+				mm.background_3d._process(0.05)
+				if mm.background_3d.get_preview_hero_id() != "Barbarian":
+					scenes_ok = false
+		inst.free()
+
+	if not (main_scene_ok and gs_ok and reg_ok and scenes_ok):
+		push_error("Main Menu System test FAILED! main_scene=%s gs=%s reg=%s scenes=%s" % [
+			str(main_scene_ok), str(gs_ok), str(reg_ok), str(scenes_ok)
+		])
+		ok = false
+	else:
+		print("[OK] Professional Main Menu System (MainMenu.tscn entry, 3D Background + Hero Preview, Multi-World Registry, GameSettings & 5 Menu Scenes) verified.")
+
 	cm.unload_all_chunks()
 	print("=== Smoke Test Complete (ok=%s) ===" % str(ok))
 	quit(0 if ok else 1)

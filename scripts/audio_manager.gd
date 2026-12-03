@@ -29,6 +29,9 @@ var _water_player: AudioStreamPlayer = null
 var _streams: Dictionary = {}
 var _next_idx: int = 0
 var muted: bool = false
+var sfx_volume_linear: float = 0.85
+var music_volume_linear: float = 0.65
+var _base_bgm_db: float = -14.0
 
 var _wind_db: float = -42.0
 var _forest_db: float = -42.0
@@ -50,7 +53,7 @@ func _ready() -> void:
 
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.bus = "Master"
-	_bgm_player.volume_db = -14.0
+	_apply_bgm_volume()
 	add_child(_bgm_player)
 
 	for key in SFX_PATHS.keys():
@@ -96,8 +99,26 @@ func _on_bgm_finished() -> void:
 
 
 func set_bgm_volume(vol_db: float) -> void:
-	if _bgm_player != null:
-		_bgm_player.volume_db = vol_db
+	_base_bgm_db = vol_db
+	_apply_bgm_volume()
+
+
+func set_music_volume_linear(linear_val: float) -> void:
+	music_volume_linear = clampf(linear_val, 0.0, 1.0)
+	_apply_bgm_volume()
+
+
+func set_sfx_volume_linear(linear_val: float) -> void:
+	sfx_volume_linear = clampf(linear_val, 0.0, 1.0)
+
+
+func _apply_bgm_volume() -> void:
+	if _bgm_player == null:
+		return
+	if music_volume_linear <= 0.005:
+		_bgm_player.volume_db = -80.0
+	else:
+		_bgm_player.volume_db = _base_bgm_db + linear_to_db(music_volume_linear)
 
 
 func set_muted(is_muted: bool) -> void:
@@ -113,7 +134,7 @@ func set_muted(is_muted: bool) -> void:
 
 
 func play_sfx(key: String, volume_db: float = -4.0, pitch_jitter: float = 0.08) -> void:
-	if muted:
+	if muted or sfx_volume_linear <= 0.005:
 		return
 	var stream := _streams.get(key) as AudioStream
 	if stream == null:
@@ -122,7 +143,7 @@ func play_sfx(key: String, volume_db: float = -4.0, pitch_jitter: float = 0.08) 
 	var player: AudioStreamPlayer = _players[_next_idx]
 	_next_idx = (_next_idx + 1) % POOL_SIZE
 	player.stream = stream
-	player.volume_db = volume_db
+	player.volume_db = volume_db + linear_to_db(sfx_volume_linear)
 	player.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter) if pitch_jitter > 0.0 else 1.0
 	player.play()
 

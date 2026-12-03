@@ -3,14 +3,26 @@ extends Node
 var _world: WorldManager = null
 var _hud: SurvivalHUD = null
 var _control_settings: ControlSettings = null
+var _game_settings: GameSettings = null
 var _respawn_layer: CanvasLayer = null
+var _fade_layer: CanvasLayer = null
+var _fade_curtain: ColorRect = null
 
 
 func _ready() -> void:
 	ControlSettings.ensure_input_map()
 
-	_control_settings = ControlSettings.new()
-	_control_settings.load_settings()
+	var sess := get_node_or_null("/root/GameSession")
+	if sess != null and sess.has_method("ensure_initialized"):
+		sess.call("ensure_initialized")
+		_control_settings = sess.control_settings as ControlSettings
+		_game_settings = sess.game_settings as GameSettings
+	if _control_settings == null:
+		_control_settings = ControlSettings.new()
+		_control_settings.load_settings()
+	if _game_settings == null:
+		_game_settings = GameSettings.new()
+		_game_settings.load_settings()
 
 	var world_sc := load("res://scenes/world/OpenWorld.tscn") as PackedScene
 	_world = world_sc.instantiate() as WorldManager if world_sc != null else WorldManager.new()
@@ -22,10 +34,25 @@ func _ready() -> void:
 	_hud.layer = 2
 	add_child(_hud)
 
+	_fade_layer = CanvasLayer.new()
+	_fade_layer.layer = 20
+	add_child(_fade_layer)
+	_fade_curtain = MenuTheme.create_fade_curtain(_fade_layer)
+
 	_build_respawn_ui()
 	_connect_signals()
 
-	_world.load_or_start_world(20261203)
+	# Load the exact selected world from GameSession (never silently create a new world if one is selected!)
+	var loaded_registered := false
+	if sess != null and sess.has_method("get_selected_world"):
+		var selected_world: Dictionary = sess.call("get_selected_world") as Dictionary
+		if not selected_world.is_empty():
+			loaded_registered = _world.load_registered_world(selected_world, _game_settings)
+	if not loaded_registered:
+		if _world.performance_manager != null and _game_settings != null:
+			_world.performance_manager.apply_game_settings(_game_settings)
+		_world.load_or_start_world(20261203)
+
 	_hud.bind_world(_world)
 	_hud.bind_control_settings(_control_settings)
 	if _world.player != null:
@@ -33,6 +60,12 @@ func _ready() -> void:
 		if _world.player.camera_manager != null:
 			_world.player.camera_manager.external_touch_pad_active = true
 	AudioManager.set_bgm_volume(-14.0)
+	if sess != null and sess.has_method("apply_global_settings"):
+		sess.call("apply_global_settings")
+	elif _game_settings != null:
+		_game_settings.apply_to_engine(get_viewport(), AudioManager)
+
+	MenuTheme.fade_in(self, _fade_curtain, 0.35)
 
 	# Capture mouse automatically on desktop PC platforms
 	if not (OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("mobile")) and DisplayServer.get_name() != "headless":
@@ -61,10 +94,18 @@ func _connect_signals() -> void:
 	_hud.control_settings_changed.connect(func(settings: ControlSettings):
 		p.apply_control_settings(settings)
 	)
+	_hud.return_to_menu_requested.connect(_on_return_to_main_menu)
 
 	_hud.save_requested.connect(func(): _world.save_current_world())
 	_hud.load_requested.connect(func():
-		_world.load_or_start_world(20261203)
+		var sess := get_node_or_null("/root/GameSession")
+		var reloaded := false
+		if sess != null and sess.has_method("get_selected_world"):
+			var sw: Dictionary = sess.call("get_selected_world") as Dictionary
+			if not sw.is_empty():
+				reloaded = _world.load_registered_world(sw, _game_settings)
+		if not reloaded:
+			_world.load_or_start_world(20261203)
 		_hud.bind_world(_world)
 		if _world.player != null and _control_settings != null:
 			_world.player.apply_control_settings(_control_settings)
@@ -78,6 +119,9 @@ func _connect_signals() -> void:
 	)
 	_hud.preset_selected.connect(func(pname: String):
 		_world.performance_manager.apply_preset_by_name(pname)
+		if _game_settings != null:
+			_game_settings.set_graphics_quality(pname)
+			_game_settings.save_settings()
 		_hud.show_toast("Graphics Preset: " + pname)
 	)
 	_hud.weather_cycle_requested.connect(func():
@@ -241,3 +285,19 @@ func _build_respawn_ui() -> void:
 			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	)
 	vbox.add_child(btn)
+
+
+func _on_return_to_main_menu() -> void:
+	if _world != null:
+		_world.save_current_world()
+	get_tree().paused = false
+	if not (OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("mobile")) and DisplayServer.get_name() != "headless":
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	var sess := get_node_or_null("/root/GameSession")
+	MenuTheme.fade_out_and_call(self, _fade_curtain, func():
+		if sess != null and sess.has_method("return_to_main_menu"):
+			sess.call("return_to_main_menu")
+		elif is_inside_tree() and get_tree() != null:
+			get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+	, 0.25)
+

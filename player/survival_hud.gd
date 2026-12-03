@@ -19,6 +19,7 @@ signal new_seed_requested(new_seed: int)
 signal preset_selected(preset_name: String)
 signal weather_cycle_requested
 signal control_settings_changed(settings: ControlSettings)
+signal return_to_menu_requested
 
 var joystick: TouchJoystick = null
 var touch_look_pad: TouchLookPad = null
@@ -1094,13 +1095,31 @@ func _build_pause_menu() -> void:
 	_attach_button_anim(_mute_btn)
 	misc_row.add_child(_mute_btn)
 
+	var foot_row := HBoxContainer.new()
+	foot_row.add_theme_constant_override("separation", 10)
+	v.add_child(foot_row)
+
+	var main_menu_btn := Button.new()
+	main_menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main_menu_btn.custom_minimum_size = Vector2(0, 48)
+	main_menu_btn.text = "SAVE & MAIN MENU"
+	main_menu_btn.add_theme_font_size_override("font_size", 16)
+	main_menu_btn.add_theme_stylebox_override("normal", _panel_style(Color(0.28, 0.14, 0.14, 0.95), Color(0.84, 0.42, 0.36, 0.90)))
+	main_menu_btn.pressed.connect(func():
+		close_menu()
+		return_to_menu_requested.emit()
+	)
+	_attach_button_anim(main_menu_btn)
+	foot_row.add_child(main_menu_btn)
+
 	var resume_btn := Button.new()
+	resume_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	resume_btn.custom_minimum_size = Vector2(0, 48)
 	resume_btn.text = "RESUME SURVIVAL"
-	resume_btn.add_theme_font_size_override("font_size", 19)
+	resume_btn.add_theme_font_size_override("font_size", 18)
 	resume_btn.pressed.connect(close_menu)
 	_attach_button_anim(resume_btn)
-	v.add_child(resume_btn)
+	foot_row.add_child(resume_btn)
 
 
 func _build_control_settings_modal() -> void:
