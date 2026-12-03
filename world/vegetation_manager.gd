@@ -2,6 +2,8 @@ class_name VegetationManager
 extends Node
 
 var _mesh_cache: Dictionary = {}
+var _wind_shader: Shader = null
+var _wind_materials: Array[ShaderMaterial] = []
 var _stone_mat: StandardMaterial3D = null
 var _wood_mat: StandardMaterial3D = null
 var _ember_mat: StandardMaterial3D = null
@@ -13,6 +15,8 @@ func _ready() -> void:
 
 
 func _init_shared_materials() -> void:
+	_wind_shader = load("res://shaders/foliage_wind.gdshader") as Shader
+
 	_stone_mat = StandardMaterial3D.new()
 	_stone_mat.albedo_color = Color(0.42, 0.41, 0.39)
 	_stone_mat.roughness = 0.90
@@ -32,19 +36,62 @@ func _init_shared_materials() -> void:
 	_cave_mat.roughness = 0.94
 
 
+func update_wind_uniforms(wind_dir: Vector2, wind_strength: float) -> void:
+	for sm in _wind_materials:
+		sm.set_shader_parameter("wind_dir", wind_dir)
+		sm.set_shader_parameter("wind_strength", wind_strength)
+
+
 func get_mesh_for_asset(gltf_path: String) -> Mesh:
 	if _mesh_cache.has(gltf_path):
 		return _mesh_cache[gltf_path] as Mesh
+	if _wind_shader == null:
+		_wind_shader = load("res://shaders/foliage_wind.gdshader") as Shader
 	var packed := load(gltf_path) as PackedScene
 	if packed == null:
 		_mesh_cache[gltf_path] = null
 		return null
 	var temp := packed.instantiate()
 	var mi := _find_first_mesh_instance(temp)
-	var mesh: Mesh = mi.mesh if mi != null else null
+	var mesh: Mesh = null
+	if mi != null and mi.mesh != null:
+		mesh = mi.mesh.duplicate(false) as Mesh
+		_apply_wind_shader_to_foliage(mesh, gltf_path)
 	temp.free()
 	_mesh_cache[gltf_path] = mesh
 	return mesh
+
+
+func _apply_wind_shader_to_foliage(mesh: Mesh, gltf_path: String) -> void:
+	if _wind_shader == null or mesh == null:
+		return
+	var is_rock_or_pebble := gltf_path.contains("Rock") or gltf_path.contains("Pebble") or gltf_path.contains("Mushroom") or gltf_path.contains("DeadTree")
+	if is_rock_or_pebble:
+		return
+	var is_tree := gltf_path.contains("Tree") or gltf_path.contains("Pine")
+	var sway_amt := 0.085 if is_tree else 0.165
+	var anchor_y := 1.6 if is_tree else 0.05
+
+	var surf_count := mesh.get_surface_count()
+	for s in range(surf_count):
+		var mat := mesh.surface_get_material(s)
+		if not (mat is BaseMaterial3D):
+			continue
+		var bm := mat as BaseMaterial3D
+		if bm.albedo_texture == null:
+			continue
+		# Skip tree bark surfaces so trunks remain sturdy while leaves & grass sway
+		var tex_path := bm.albedo_texture.resource_path
+		if is_tree and tex_path.contains("Bark"):
+			continue
+		var sm := ShaderMaterial.new()
+		sm.shader = _wind_shader
+		sm.set_shader_parameter("albedo_tex", bm.albedo_texture)
+		sm.set_shader_parameter("albedo_tint", bm.albedo_color)
+		sm.set_shader_parameter("sway_amount", sway_amt)
+		sm.set_shader_parameter("height_anchor", anchor_y)
+		mesh.surface_set_material(s, sm)
+		_wind_materials.append(sm)
 
 
 func build_multimesh_instance(

@@ -8,10 +8,12 @@ const DAY_LENGTH_SECONDS := 240.0
 var day_time: float = 0.32
 var day_count: int = 1
 var night_factor: float = 0.0
+var sunset_factor: float = 0.0
 
 var weather_manager: WeatherManager = null
 
 var _world_env: Environment = null
+var _sky_mat: ProceduralSkyMaterial = null
 var _sun_light: DirectionalLight3D = null
 var _cloud_mmi: MultiMeshInstance3D = null
 var _cloud_mat: StandardMaterial3D = null
@@ -24,7 +26,7 @@ var _rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	_rng.seed = 9001
 	_build_sky_and_lights()
-	_build_clouds(12)
+	_build_clouds(14)
 
 	weather_manager = WeatherManager.new()
 	weather_manager.name = "WeatherManager"
@@ -34,24 +36,49 @@ func _ready() -> void:
 func _build_sky_and_lights() -> void:
 	var we := WorldEnvironment.new()
 	we.name = "WorldEnvironment"
+
+	_sky_mat = ProceduralSkyMaterial.new()
+	_sky_mat.sky_top_color = Color(0.24, 0.50, 0.84)
+	_sky_mat.sky_horizon_color = Color(0.66, 0.80, 0.88)
+	_sky_mat.sky_curve = 0.18
+	_sky_mat.ground_bottom_color = Color(0.14, 0.18, 0.14)
+	_sky_mat.ground_horizon_color = Color(0.46, 0.58, 0.54)
+	_sky_mat.sun_angle_max = 28.0
+	_sky_mat.sun_curve = 0.12
+
+	var sky := Sky.new()
+	sky.sky_material = _sky_mat
+
 	_world_env = Environment.new()
-	_world_env.background_mode = Environment.BG_COLOR
-	_world_env.background_color = Color(0.45, 0.64, 0.78)
-	_world_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_world_env.ambient_light_color = Color(0.60, 0.68, 0.64)
-	_world_env.ambient_light_energy = 0.88
+	_world_env.background_mode = Environment.BG_SKY
+	_world_env.sky = sky
+	_world_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	_world_env.ambient_light_sky_contribution = 0.80
+	_world_env.ambient_light_color = Color(0.62, 0.70, 0.66)
+	_world_env.ambient_light_energy = 0.92
+	_world_env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	_world_env.tonemap_exposure = 1.06
+	_world_env.glow_enabled = true
+	_world_env.glow_intensity = 0.35
+	_world_env.glow_strength = 0.72
+	_world_env.glow_bloom = 0.14
+	_world_env.glow_hdr_threshold = 1.08
 	_world_env.fog_enabled = true
-	_world_env.fog_light_color = Color(0.48, 0.62, 0.64)
-	_world_env.fog_density = 0.0052
+	_world_env.fog_light_color = Color(0.54, 0.68, 0.72)
+	_world_env.fog_density = 0.0046
+	_world_env.fog_aerial_perspective = 0.48
+	_world_env.fog_sky_affect = 0.55
 	we.environment = _world_env
 	add_child(we)
 
 	_sun_light = DirectionalLight3D.new()
 	_sun_light.name = "SunLight"
 	_sun_light.rotation_degrees = Vector3(-48.0, 32.0, 0.0)
-	_sun_light.light_color = Color(1.0, 0.96, 0.86)
-	_sun_light.light_energy = 1.32
+	_sun_light.light_color = Color(1.0, 0.95, 0.84)
+	_sun_light.light_energy = 1.45
 	_sun_light.shadow_enabled = false
+	_sun_light.shadow_bias = 0.06
+	_sun_light.directional_shadow_max_distance = 75.0
 	add_child(_sun_light)
 
 
@@ -62,12 +89,15 @@ func _build_clouds(count: int) -> void:
 	_cloud_offsets.clear()
 	_cloud_scales.clear()
 
-	var cmesh := BoxMesh.new()
-	cmesh.size = Vector3(1.0, 1.0, 1.0)
+	var cmesh := SphereMesh.new()
+	cmesh.radius = 0.5
+	cmesh.height = 0.42
+	cmesh.radial_segments = 10
+	cmesh.rings = 5
 	_cloud_mat = StandardMaterial3D.new()
 	_cloud_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_cloud_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_cloud_mat.albedo_color = Color(0.95, 0.97, 1.0, 0.42)
+	_cloud_mat.albedo_color = Color(0.96, 0.98, 1.0, 0.45)
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -76,11 +106,11 @@ func _build_clouds(count: int) -> void:
 
 	for i in count:
 		var off := Vector3(
-			_rng.randf_range(-130.0, 130.0),
-			_rng.randf_range(44.0, 56.0),
-			_rng.randf_range(-130.0, 130.0)
+			_rng.randf_range(-135.0, 135.0),
+			_rng.randf_range(46.0, 62.0),
+			_rng.randf_range(-135.0, 135.0)
 		)
-		var sc := Vector3(_rng.randf_range(16.0, 36.0), _rng.randf_range(2.2, 4.4), _rng.randf_range(12.0, 26.0))
+		var sc := Vector3(_rng.randf_range(22.0, 44.0), _rng.randf_range(4.0, 7.5), _rng.randf_range(16.0, 32.0))
 		_cloud_offsets.append(off)
 		_cloud_scales.append(sc)
 		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(sc), off))
@@ -96,7 +126,9 @@ func apply_performance_settings(perf: PerformanceManager) -> void:
 		return
 	if _sun_light != null:
 		_sun_light.shadow_enabled = perf.get_bool("shadows_enabled", false)
-	var cc := perf.get_int("cloud_count", 12)
+	if _world_env != null:
+		_world_env.glow_enabled = perf.current_preset != PerformanceManager.Preset.LOW
+	var cc := perf.get_int("cloud_count", 14)
 	if _cloud_offsets.size() != cc:
 		_build_clouds(cc)
 	if weather_manager != null:
@@ -114,7 +146,7 @@ func update_environment(delta: float, focus_pos: Vector3, current_biome: BiomeDa
 
 	var sun_height := sin(day_time * TAU - PI * 0.2)
 	night_factor = clampf((0.14 - sun_height) / 0.72, 0.0, 1.0)
-	var sunset_factor := clampf(1.0 - absf(sun_height - 0.05) / 0.34, 0.0, 1.0)
+	sunset_factor = clampf(1.0 - absf(sun_height - 0.05) / 0.34, 0.0, 1.0)
 
 	var phase := get_time_phase()
 	if phase != _last_phase:
@@ -124,28 +156,35 @@ func update_environment(delta: float, focus_pos: Vector3, current_biome: BiomeDa
 	var rain_f := weather_manager.rain_intensity if weather_manager != null else 0.0
 	var fog_boost := weather_manager.fog_boost if weather_manager != null else 0.0
 
-	var day_sky := Color(0.46, 0.68, 0.84)
-	var sunset_sky := Color(0.84, 0.48, 0.36)
-	var night_sky := Color(0.06, 0.09, 0.16)
-	var storm_sky := Color(0.22, 0.26, 0.32)
+	var day_top := Color(0.22, 0.50, 0.86)
+	var day_hor := Color(0.68, 0.82, 0.90)
+	var sunset_top := Color(0.32, 0.26, 0.48)
+	var sunset_hor := Color(0.98, 0.54, 0.32)
+	var night_top := Color(0.02, 0.04, 0.10)
+	var night_hor := Color(0.08, 0.13, 0.24)
+	var storm_top := Color(0.18, 0.22, 0.28)
+	var storm_hor := Color(0.32, 0.37, 0.42)
 
-	var sky_col := day_sky.lerp(sunset_sky, sunset_factor * 0.70).lerp(night_sky, night_factor * 0.88)
-	sky_col = sky_col.lerp(storm_sky, rain_f * 0.55)
+	var sky_top := day_top.lerp(sunset_top, sunset_factor * 0.78).lerp(night_top, night_factor * 0.92).lerp(storm_top, rain_f * 0.62)
+	var sky_hor := day_hor.lerp(sunset_hor, sunset_factor * 0.82).lerp(night_hor, night_factor * 0.90).lerp(storm_hor, rain_f * 0.62)
 
 	var biome_fog := current_biome.fog_color if current_biome != null else Color(0.45, 0.58, 0.56)
-	var target_fog := biome_fog.lerp(sky_col, 0.52)
-	var target_fog_d := (current_biome.fog_density if current_biome != null else 0.0055) + fog_boost
-	target_fog_d *= lerpf(1.0, 1.35, night_factor)
+	var target_fog := biome_fog.lerp(sky_hor, 0.58)
+	var target_fog_d := (current_biome.fog_density if current_biome != null else 0.0048) + fog_boost
+	target_fog_d *= lerpf(1.0, 1.32, night_factor)
 
-	var biome_amb := current_biome.ambient_tint if current_biome != null else Color(0.60, 0.68, 0.64)
-	var target_amb := biome_amb.lerp(Color(0.95, 0.62, 0.42), sunset_factor * 0.32).lerp(Color(0.22, 0.30, 0.48), night_factor * 0.72)
-	var target_amb_e := lerpf(0.92, 0.46, night_factor) * lerpf(1.0, 0.72, rain_f)
+	var biome_amb := current_biome.ambient_tint if current_biome != null else Color(0.62, 0.70, 0.66)
+	var target_amb := biome_amb.lerp(Color(0.95, 0.62, 0.42), sunset_factor * 0.35).lerp(Color(0.24, 0.34, 0.54), night_factor * 0.70)
+	var target_amb_e := lerpf(0.96, 0.50, night_factor) * lerpf(1.0, 0.74, rain_f)
 
-	var target_sun := Color(1.0, 0.96, 0.86).lerp(Color(1.0, 0.58, 0.34), sunset_factor * 0.65).lerp(Color(0.54, 0.72, 1.0), night_factor * 0.82)
-	var target_sun_e := lerpf(1.38, 0.42, night_factor) * lerpf(1.0, 0.55, rain_f)
+	var target_sun := Color(1.0, 0.95, 0.84).lerp(Color(1.0, 0.54, 0.28), sunset_factor * 0.70).lerp(Color(0.56, 0.74, 1.0), night_factor * 0.84)
+	var target_sun_e := lerpf(1.48, 0.44, night_factor) * lerpf(1.0, 0.52, rain_f)
 
 	var lt := minf(1.0, delta * 2.0)
-	_world_env.background_color = _world_env.background_color.lerp(sky_col, lt)
+	if _sky_mat != null:
+		_sky_mat.sky_top_color = _sky_mat.sky_top_color.lerp(sky_top, lt)
+		_sky_mat.sky_horizon_color = _sky_mat.sky_horizon_color.lerp(sky_hor, lt)
+		_sky_mat.ground_horizon_color = _sky_mat.ground_horizon_color.lerp(target_fog, lt)
 	_world_env.fog_light_color = _world_env.fog_light_color.lerp(target_fog, lt)
 	_world_env.fog_density = lerpf(_world_env.fog_density, target_fog_d, lt)
 	_world_env.ambient_light_color = _world_env.ambient_light_color.lerp(target_amb, lt)
@@ -153,21 +192,21 @@ func update_environment(delta: float, focus_pos: Vector3, current_biome: BiomeDa
 	_sun_light.light_color = _sun_light.light_color.lerp(target_sun, lt)
 	_sun_light.light_energy = lerpf(_sun_light.light_energy, target_sun_e, lt)
 
-	var pitch_deg := lerpf(-58.0, -24.0, sunset_factor * 0.55 + night_factor * 0.35)
+	var pitch_deg := lerpf(-60.0, -18.0, sunset_factor * 0.65 + night_factor * 0.30)
 	var yaw_deg := fmod(day_time * 360.0 + 30.0, 360.0)
 	_sun_light.rotation_degrees = Vector3(pitch_deg, yaw_deg, 0.0)
 
-	_update_clouds(delta, focus_pos, sunset_factor, rain_f)
+	_update_clouds(delta, focus_pos, rain_f)
 
 
-func _update_clouds(delta: float, focus_pos: Vector3, sunset_f: float, rain_f: float) -> void:
+func _update_clouds(delta: float, focus_pos: Vector3, rain_f: float) -> void:
 	if _cloud_mmi == null or _cloud_mmi.multimesh == null:
 		return
 	var wind_dir := weather_manager.wind_direction if weather_manager != null else Vector2(1.0, 0.0)
-	var wind_spd := (weather_manager.wind_strength if weather_manager != null else 1.5) * 2.2
+	var wind_spd := (weather_manager.wind_strength if weather_manager != null else 1.5) * 2.4
 	var cloud_a := weather_manager.cloud_opacity if weather_manager != null else 0.45
 
-	var base_c := Color(0.96, 0.98, 1.0).lerp(Color(1.0, 0.72, 0.54), sunset_f * 0.55).lerp(Color(0.24, 0.28, 0.38), night_factor * 0.75)
+	var base_c := Color(0.98, 0.99, 1.0).lerp(Color(1.0, 0.68, 0.48), sunset_factor * 0.62).lerp(Color(0.22, 0.28, 0.42), night_factor * 0.78)
 	base_c = base_c.lerp(Color(0.36, 0.40, 0.46), rain_f * 0.65)
 	_cloud_mat.albedo_color = Color(base_c.r, base_c.g, base_c.b, cloud_a)
 
@@ -176,14 +215,14 @@ func _update_clouds(delta: float, focus_pos: Vector3, sunset_f: float, rain_f: f
 		var off: Vector3 = _cloud_offsets[i]
 		off.x += wind_dir.x * wind_spd * delta
 		off.z += wind_dir.y * wind_spd * delta
-		if off.x > 130.0:
-			off.x = -130.0
-		elif off.x < -130.0:
-			off.x = 130.0
-		if off.z > 130.0:
-			off.z = -130.0
-		elif off.z < -130.0:
-			off.z = 130.0
+		if off.x > 135.0:
+			off.x = -135.0
+		elif off.x < -135.0:
+			off.x = 135.0
+		if off.z > 135.0:
+			off.z = -135.0
+		elif off.z < -135.0:
+			off.z = 135.0
 		_cloud_offsets[i] = off
 		var pos := Vector3(focus_pos.x + off.x, off.y, focus_pos.z + off.z)
 		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(_cloud_scales[i]), pos))

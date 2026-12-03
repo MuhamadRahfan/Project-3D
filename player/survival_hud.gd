@@ -30,6 +30,10 @@ var _res_label: Label = null
 var _cam_btn: Button = null
 var _toast_label: Label = null
 var _toast_timer: float = 0.0
+var _crosshair: ColorRect = null
+var _hit_flash_timer: float = 0.0
+var _damage_vignette: ColorRect = null
+var _damage_flash_timer: float = 0.0
 
 var _menu_overlay: Control = null
 var _seed_input: LineEdit = null
@@ -59,19 +63,26 @@ func _build_hud() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
-	# Center FPP/TPP Crosshair dot
-	var cross := ColorRect.new()
-	cross.anchor_left = 0.5
-	cross.anchor_right = 0.5
-	cross.anchor_top = 0.5
-	cross.anchor_bottom = 0.5
-	cross.offset_left = -3
-	cross.offset_right = 3
-	cross.offset_top = -3
-	cross.offset_bottom = 3
-	cross.color = Color(1.0, 1.0, 1.0, 0.82)
-	cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(cross)
+	# Fullscreen damage flash overlay (subtle red tint on hit)
+	_damage_vignette = ColorRect.new()
+	_damage_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_damage_vignette.color = Color(0.88, 0.12, 0.10, 0.0)
+	_damage_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_damage_vignette)
+
+	# Center FPP/TPP Crosshair dot (flashes gold on manual hit!)
+	_crosshair = ColorRect.new()
+	_crosshair.anchor_left = 0.5
+	_crosshair.anchor_right = 0.5
+	_crosshair.anchor_top = 0.5
+	_crosshair.anchor_bottom = 0.5
+	_crosshair.offset_left = -3
+	_crosshair.offset_right = 3
+	_crosshair.offset_top = -3
+	_crosshair.offset_bottom = 3
+	_crosshair.color = Color(1.0, 1.0, 1.0, 0.85)
+	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_crosshair)
 
 	# Top-left: Survival Vitals (NO XP / NO Level!) + Active Tool/Weapon + Swap
 	var tl_panel := PanelContainer.new()
@@ -451,11 +462,42 @@ func show_toast(msg: String) -> void:
 	_toast_timer = 2.6
 
 
+func flash_hitmarker(heavy: bool = false) -> void:
+	_hit_flash_timer = 0.22 if heavy else 0.14
+	if _crosshair != null:
+		var r := 6 if heavy else 5
+		_crosshair.offset_left = -r
+		_crosshair.offset_right = r
+		_crosshair.offset_top = -r
+		_crosshair.offset_bottom = r
+		_crosshair.color = Color(1.0, 0.78, 0.20, 1.0) if heavy else Color(1.0, 0.94, 0.45, 0.96)
+
+
+func flash_damage() -> void:
+	_damage_flash_timer = 0.36
+	if _damage_vignette != null:
+		_damage_vignette.color.a = 0.34
+
+
 func _process(delta: float) -> void:
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
 			_toast_label.visible = false
+
+	if _hit_flash_timer > 0.0:
+		_hit_flash_timer -= delta
+		if _hit_flash_timer <= 0.0 and _crosshair != null:
+			_crosshair.offset_left = -3
+			_crosshair.offset_right = 3
+			_crosshair.offset_top = -3
+			_crosshair.offset_bottom = 3
+			_crosshair.color = Color(1.0, 1.0, 1.0, 0.85)
+
+	if _damage_flash_timer > 0.0:
+		_damage_flash_timer = maxf(0.0, _damage_flash_timer - delta)
+		if _damage_vignette != null:
+			_damage_vignette.color.a = (_damage_flash_timer / 0.36) * 0.34
 
 	if _world_ref != null and _world_ref.player != null:
 		var p := _world_ref.player.global_position

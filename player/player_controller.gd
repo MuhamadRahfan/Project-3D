@@ -5,6 +5,8 @@ signal stats_changed(hp: float, max_hp: float, stamina: float, max_stamina: floa
 signal inventory_changed(wood: int, stone: int, ore: int, berries: int)
 signal loadout_changed(active_name: String, backup_name: String)
 signal action_message(msg: String)
+signal hit_confirmed(heavy: bool)
+signal damaged_flash
 signal player_died
 
 const GRAVITY := 22.0
@@ -43,9 +45,16 @@ var _ground_ray: RayCast3D = null
 var _col_shape: CollisionShape3D = null
 
 var _attack_cd: float = 0.0
+var _action_anim_lock: float = 0.0
+var _combo_step: int = 0
+var _combo_reset_timer: float = 0.0
 var _hurt_iframe: float = 0.0
 var _campfire_heal_accum: float = 0.0
 var _hunger_tick: float = 0.0
+var _step_timer: float = 0.0
+var _idle_variant_timer: float = 6.0
+var _was_grounded: bool = true
+var _air_fall_speed: float = 0.0
 var _current_anim: String = ""
 var _is_dead: bool = false
 
@@ -79,6 +88,10 @@ func setup_player(world_node: Node, saved_data: Dictionary) -> void:
 	_world_ref = world_node
 	_is_dead = false
 	_col_shape.disabled = false
+	_combo_step = 0
+	_combo_reset_timer = 0.0
+	_action_anim_lock = 0.0
+	_was_grounded = true
 
 	hero_id = String(saved_data.get("hero_id", "Knight"))
 	hp = clampf(float(saved_data.get("hp", 100.0)), 10.0, max_hp)
@@ -127,11 +140,16 @@ func _mount_character_model() -> void:
 	var lib := load(String(cfg["anim_path"])) as AnimationLibrary
 	if lib != null:
 		_anim_player.add_animation_library("", lib.duplicate(true))
+		var looping := [
+			"Idle_A", "Idle_B", "Walking_A", "Walking_Backwards",
+			"Running_A", "Running_B", "Running_Strafe_Left", "Running_Strafe_Right",
+			"Jump_Idle"
+		]
 		for anim_name: StringName in _anim_player.get_animation_list():
 			var s := String(anim_name)
 			var anim := _anim_player.get_animation(anim_name)
 			if anim != null:
-				anim.loop_mode = Animation.LOOP_LINEAR if s in ["Idle_A", "Running_A", "Running_B"] else Animation.LOOP_NONE
+				anim.loop_mode = Animation.LOOP_LINEAR if s in looping else Animation.LOOP_NONE
 
 	var skel := _find_skeleton(_character_root)
 	if skel != null:
@@ -177,12 +195,16 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_attack_cd = maxf(0.0, _attack_cd - delta)
+	_action_anim_lock = maxf(0.0, _action_anim_lock - delta)
 	_hurt_iframe = maxf(0.0, _hurt_iframe - delta)
+	if _combo_reset_timer > 0.0:
+		_combo_reset_timer -= delta
+		if _combo_reset_timer <= 0.0:
+			_combo_step = 0
 
 	is_grounded = is_on_floor() or (_ground_ray != null and _ground_ray.is_colliding())
 	is_in_water = global_position.y < (_world_ref.get_sea_level() - 0.18)
 
-	# Keyboard WASD fallback combined with TouchJoystick input
 	var input_vec := move_input
 	if input_vec.length_squared() < 0.01:
 		var ix := 0.0
@@ -222,10 +244,10 @@ func _physics_process(delta: float) -> void:
 
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
+		_air_fall_speed = maxf(_air_fall_speed, -velocity.y)
 	elif velocity.y < 0.0:
 		velocity.y = -0.2
 
-	# Keep above deep lake floor safety fallback
 	if global_position.y < -16.0:
 		var safe_h: float = _world_ref.sample_ground_height(global_position.x, global_position.z)
 		global_position.y = safe_h + 1.5
@@ -233,24 +255,42 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	# Character facing in TPP smoothly follows movement or camera look
+	# Touchdown detection -> Jump_Land animation + spring camera dip + dust/splash VFX
+	var now_grounded := is_on_floor() or (_ground_ray != null and _ground_ray.is_colliding())
+	if now_grounded and not _was_grounded and _air_fall_speed > 3.5:
+		camera_manager.trigger_land_dip(clampf(_air_fall_speed * 0.018, 0.08, 0.24))
+		if _world_ref.has_method("spawn_step_vfx"):
+			_world_ref.spawn_step_vfx(global_position, is_in_water)
+		if _action_anim_lock <= 0.0:
+			_action_anim_lock = 0.16
+			_play_anim("Jump_Land", true, 0.08)
+		_air_fall_speed = 0.0
+	_was_grounded = now_grounded
+
+	# Footstep dust / water splash rhythm while moving on ground
+	if is_moving and now_grounded:
+		_step_timer -= delta
+		if _step_timer <= 0.0:
+			_step_timer = 0.30 if is_sprinting else 0.48
+			if is_sprinting or is_in_water:
+				if _world_ref.has_method("spawn_step_vfx"):
+					_world_ref.spawn_step_vfx(global_position, is_in_water)
+	else:
+		_step_timer = 0.12
+
+	# Character facing
 	if _character_root != null:
 		if camera_manager.mode == CameraManager.CameraMode.THIRD_PERSON:
-			if is_moving:
+			if is_moving and _action_anim_lock <= 0.0:
 				var target_y := atan2(move_dir.x, move_dir.z)
 				_character_root.rotation.y = lerp_angle(_character_root.rotation.y, target_y, minf(1.0, delta * 12.0))
-			elif _attack_cd > 0.15:
-				_character_root.rotation.y = atan2(fwd.x, fwd.z)
+			elif _action_anim_lock > 0.0:
+				_character_root.rotation.y = lerp_angle(_character_root.rotation.y, atan2(fwd.x, fwd.z), minf(1.0, delta * 18.0))
 		else:
 			_character_root.rotation.y = atan2(fwd.x, fwd.z)
 
-	camera_manager.update_rig(delta, is_moving and is_grounded, is_sprinting)
-
-	if _attack_cd <= 0.14:
-		if is_moving:
-			_play_anim("Running_A")
-		else:
-			_play_anim("Idle_A")
+	camera_manager.update_rig(delta, is_moving and now_grounded, is_sprinting, input_vec.x)
+	_update_locomotion_animation(delta, now_grounded, is_moving, is_sprinting, input_vec)
 
 	# Survival hunger & campfire warmth regen
 	_hunger_tick += delta
@@ -267,16 +307,45 @@ func _physics_process(delta: float) -> void:
 		stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
 
 
+func _update_locomotion_animation(delta: float, grounded: bool, is_moving: bool, is_sprinting: bool, input_vec: Vector2) -> void:
+	if _action_anim_lock > 0.0:
+		return
+	if not grounded:
+		_play_anim("Jump_Idle", false, 0.14)
+		return
+	if is_moving:
+		_idle_variant_timer = 6.0
+		if is_sprinting:
+			_play_anim("Running_A", false, 0.12)
+		elif input_vec.y > 0.45 and absf(input_vec.x) < 0.4:
+			_play_anim("Walking_Backwards", false, 0.12)
+		elif absf(input_vec.x) > 0.65 and absf(input_vec.y) < 0.35:
+			_play_anim("Running_Strafe_Right" if input_vec.x > 0.0 else "Running_Strafe_Left", false, 0.12)
+		else:
+			_play_anim("Walking_A", false, 0.14)
+	else:
+		_idle_variant_timer -= delta
+		if _idle_variant_timer <= 0.0:
+			_idle_variant_timer = randf_range(7.0, 12.0)
+			_play_anim("Idle_B", true, 0.25)
+		elif _current_anim != "Idle_B":
+			_play_anim("Idle_A", false, 0.20)
+
+
 func trigger_jump() -> void:
 	if _is_dead or get_tree().paused:
 		return
 	if is_grounded and stamina >= 8.0:
 		velocity.y = JUMP_VELOCITY
 		stamina = maxf(0.0, stamina - 8.0)
+		_action_anim_lock = 0.18
+		_play_anim("Jump_Start", true, 0.06)
 		AudioManager.play_sfx("dodge", -6.0, 0.10)
+		if _world_ref != null and _world_ref.has_method("spawn_step_vfx"):
+			_world_ref.spawn_step_vfx(global_position, is_in_water)
 
 
-# STRICTLY MANUAL ATTACK / HARVEST (NO AUTO-ATTACK!)
+# STRICTLY MANUAL ATTACK / HARVEST (3-Hit Manual Combo + Context Tool Animations!)
 func trigger_manual_attack() -> void:
 	if _is_dead or get_tree().paused or _attack_cd > 0.0 or _world_ref == null:
 		return
@@ -284,35 +353,50 @@ func trigger_manual_attack() -> void:
 		action_message.emit("Low Stamina!")
 		return
 
-	_attack_cd = 0.42
-	stamina = maxf(0.0, stamina - 7.0)
-	camera_manager.trigger_fp_swing()
-	_play_anim("Melee_1H_Attack_Slice_Horizontal", true)
-	AudioManager.play_sfx("swing", -4.0, 0.12)
+	_combo_step = (_combo_step % 3) + 1
+	_combo_reset_timer = 1.65
+	var is_heavy := (_combo_step == 3)
+
+	_attack_cd = 0.44 if is_heavy else 0.36
+	_action_anim_lock = 0.34 if is_heavy else 0.26
+	stamina = maxf(0.0, stamina - (9.0 if is_heavy else 6.5))
+	camera_manager.trigger_fp_swing(_combo_step)
+	AudioManager.play_sfx("swing", -3.0 if is_heavy else -4.5, 0.12)
 
 	var aim_origin := camera_manager.get_aim_origin()
 	var aim_dir := camera_manager.get_aim_direction()
 
-	# 1. Check manual combat hit against survival enemies in front
-	var hit_enemy: bool = _world_ref.try_manual_attack_enemies(global_position, aim_dir, 3.6, 26.0)
+	# 1. Manual Combat Hit Check
+	var dmg := 38.0 if is_heavy else 24.0
+	var hit_enemy: bool = _world_ref.try_manual_attack_enemies(global_position, aim_dir, 3.8, dmg, is_heavy)
 	if hit_enemy:
+		var combat_anim := "Melee_1H_Attack_Jump_Chop" if is_heavy else ("Melee_1H_Attack_Slice_Diagonal" if _combo_step == 2 else "Melee_1H_Attack_Slice_Horizontal")
+		_play_anim(combat_anim, true, 0.06)
+		camera_manager.add_shake(0.42 if is_heavy else 0.22)
+		hit_confirmed.emit(is_heavy)
 		stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
 		return
 
-	# 2. Check manual harvesting against solid trees/rocks in front of crosshair
+	# 2. Manual Resource Harvesting Check
 	var harvest_pos := global_position + camera_manager.get_forward_flat() * 2.4
 	if aim_dir.y < -0.25:
 		harvest_pos = aim_origin + aim_dir * 3.0
-	var harvest_res: Dictionary = _world_ref.try_harvest_world(harvest_pos, 2.6, 1)
+	var harvest_res: Dictionary = _world_ref.try_harvest_world(harvest_pos, 2.7, 2 if is_heavy else 1)
 	if not harvest_res.is_empty():
-		AudioManager.play_sfx("hit", -4.0, 0.14)
 		var res_kind: String = String(harvest_res.get("resource_kind", "wood"))
+		_play_anim("Chop" if res_kind == "wood" else "Pickaxe", true, 0.06)
+		camera_manager.add_shake(0.32 if bool(harvest_res.get("destroyed", false)) else 0.18)
+		hit_confirmed.emit(bool(harvest_res.get("destroyed", false)))
+		AudioManager.play_sfx("hit", -4.0, 0.14)
 		if bool(harvest_res.get("destroyed", false)):
 			var amt: int = int(harvest_res.get("amount", 2))
 			add_resource(res_kind, amt)
 			action_message.emit("Harvested +%d %s" % [amt, res_kind.capitalize()])
 		else:
-			action_message.emit("Chopping %s..." % res_kind.capitalize())
+			action_message.emit("Harvesting %s..." % res_kind.capitalize())
+	else:
+		var swing_anim := "Melee_1H_Attack_Chop" if is_heavy else ("Melee_1H_Attack_Slice_Diagonal" if _combo_step == 2 else "Melee_1H_Attack_Slice_Horizontal")
+		_play_anim(swing_anim, true, 0.08)
 
 	stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
 
@@ -322,6 +406,8 @@ func trigger_interact() -> void:
 		return
 	var msg: String = _world_ref.try_player_interact(self)
 	if msg != "":
+		_action_anim_lock = 0.35
+		_play_anim("PickUp", true, 0.08)
 		action_message.emit(msg)
 
 
@@ -329,13 +415,17 @@ func eat_berry() -> void:
 	if _is_dead or get_tree().paused:
 		return
 	if berries <= 0:
-		action_message.emit("No Berries! Press INTERACT in forest/grassland to forage.")
+		action_message.emit("No Berries! Press USE in forest/grassland to forage.")
 		return
 	berries -= 1
 	hunger = minf(100.0, hunger + 28.0)
 	hp = minf(max_hp, hp + 18.0)
+	_action_anim_lock = 0.38
+	_play_anim("Use_Item", true, 0.08)
+	if _world_ref != null and _world_ref.has_method("spawn_heal_vfx"):
+		_world_ref.spawn_heal_vfx(global_position)
 	AudioManager.play_sfx("pickup", -4.0, 0.08)
-	action_message.emit("Ate Wild Berries (+28 Hunger, +18 HP)")
+	action_message.emit("Ate Wild Berries (+28 Food, +18 HP)")
 	_emit_all_state()
 
 
@@ -357,6 +447,9 @@ func try_build_structure(kind: String) -> void:
 
 	wood -= need_wood
 	stone -= need_stone
+	_action_anim_lock = 0.40
+	_play_anim("Hammer", true, 0.08)
+	camera_manager.trigger_fp_swing(3)
 	_world_ref.place_built_structure(kind, place_pos, atan2(fwd.x, fwd.z))
 	AudioManager.play_sfx("upgrade", -4.0, 0.06)
 	action_message.emit("Built %s!" % kind.capitalize())
@@ -381,10 +474,15 @@ func take_damage(amount: float) -> void:
 		return
 	_hurt_iframe = 0.55
 	hp = maxf(0.0, hp - amount)
+	camera_manager.add_shake(0.55)
+	damaged_flash.emit()
+	_action_anim_lock = 0.22
+	_play_anim("Hit_A", true, 0.06)
 	AudioManager.play_sfx("hurt", -3.0, 0.08)
 	stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
 	if hp <= 0.0:
 		_is_dead = true
+		_play_anim("Death_A", true, 0.08)
 		AudioManager.play_sfx("game_over", -2.0, 0.0)
 		player_died.emit()
 
@@ -413,13 +511,13 @@ func _emit_all_state() -> void:
 	inventory_changed.emit(wood, stone, ore, berries)
 
 
-func _play_anim(anim_name: String, force: bool = false) -> void:
+func _play_anim(anim_name: String, force: bool = false, blend: float = 0.14) -> void:
 	if _anim_player == null or not _anim_player.has_animation(anim_name):
 		return
 	if not force and _current_anim == anim_name and _anim_player.is_playing():
 		return
 	_current_anim = anim_name
-	_anim_player.play(anim_name, 0.12)
+	_anim_player.play(anim_name, blend)
 
 
 func _find_skeleton(node: Node) -> Skeleton3D:

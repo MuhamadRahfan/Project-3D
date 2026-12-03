@@ -7,6 +7,7 @@ const SCRIPTS_TO_CHECK: Array[String] = [
 	"res://systems/performance_manager.gd",
 	"res://systems/object_pool.gd",
 	"res://systems/save_system.gd",
+	"res://systems/vfx_manager.gd",
 	"res://world/biome_manager.gd",
 	"res://world/terrain_generator.gd",
 	"res://world/chunk_generator.gd",
@@ -27,6 +28,12 @@ const SCRIPTS_TO_CHECK: Array[String] = [
 	"res://scripts/main.gd",
 ]
 
+const SHADERS_TO_CHECK: Array[String] = [
+	"res://shaders/stylized_terrain.gdshader",
+	"res://shaders/stylized_water.gdshader",
+	"res://shaders/foliage_wind.gdshader",
+]
+
 const SCENES_TO_CHECK: Array[String] = [
 	"res://scenes/Main.tscn",
 	"res://scenes/world/OpenWorld.tscn",
@@ -37,7 +44,7 @@ const SCENES_TO_CHECK: Array[String] = [
 
 
 func _initialize() -> void:
-	print("=== Open World Survival: Project, Script & Scene Validation ===")
+	print("=== Open World Survival: Project, Script, Shader & Scene Validation ===")
 	var ok := true
 	for sp: String in SCRIPTS_TO_CHECK:
 		var scr := ResourceLoader.load(sp) as GDScript
@@ -46,6 +53,14 @@ func _initialize() -> void:
 			ok = false
 		else:
 			print("[OK] ", sp)
+
+	for sh_path: String in SHADERS_TO_CHECK:
+		var sh := ResourceLoader.load(sh_path) as Shader
+		if sh == null:
+			push_error("Shader failed to load: " + sh_path)
+			ok = false
+		else:
+			print("[OK] ", sh_path)
 
 	for sc_path: String in SCENES_TO_CHECK:
 		var packed := ResourceLoader.load(sc_path) as PackedScene

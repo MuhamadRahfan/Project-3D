@@ -67,6 +67,8 @@ func _connect_signals() -> void:
 	p.inventory_changed.connect(_hud.set_inventory)
 	p.loadout_changed.connect(_hud.set_loadout)
 	p.action_message.connect(_hud.show_toast)
+	p.hit_confirmed.connect(_hud.flash_hitmarker)
+	p.damaged_flash.connect(_hud.flash_damage)
 	p.player_died.connect(_on_player_died)
 	cam.camera_mode_changed.connect(_hud.set_camera_mode)
 

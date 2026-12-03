@@ -144,7 +144,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="survival-v1.0.0-${SHORT_SHA}"
+          TAG="survival-v1.1.0-${SHORT_SHA}"
           gh release create "$TAG" build/BonefallGrove.apk build/BonefallGrove-Windows.zip \
-            --title "Bonefall Grove Open World Survival ${TAG}" \
-            --notes "Open World 3D Survival (8 procedural biomes, chunk streaming, FPP/TPP camera, manual attack/harvest, dynamic weather, delta save/load) for Android & Windows PC from commit ${GITHUB_SHA}."
+            --title "Bonefall Grove Survival ${TAG} (Graphics & Animation Overhaul)" \
+            --notes "Advanced Graphics & Animation Overhaul (ProceduralSky + ACES/Bloom, Stylized Terrain/Water/Wind Foliage Shaders, Pooled 3D VFX, Full KayKit Locomotion/Tool/Combo Animations, FPP Sway/Recoil) for Android & Windows PC."

@@ -14,6 +14,7 @@ var biome_manager: BiomeManager = null
 var vegetation_manager: VegetationManager = null
 var chunk_manager: ChunkManager = null
 var environment_manager: EnvironmentManager = null
+var vfx_manager: VFXManager = null
 var player: PlayerController = null
 
 var _current_biome_id: int = -1
@@ -54,6 +55,10 @@ func _build_subsystems() -> void:
 	environment_manager = env_sc.instantiate() as EnvironmentManager if env_sc != null else EnvironmentManager.new()
 	environment_manager.name = "EnvironmentManager"
 	add_child(environment_manager)
+
+	vfx_manager = VFXManager.new()
+	vfx_manager.name = "VFXManager"
+	add_child(vfx_manager)
 
 	var player_sc := load("res://scenes/player/SurvivalPlayer.tscn") as PackedScene
 	player = player_sc.instantiate() as PlayerController if player_sc != null else PlayerController.new()
@@ -111,7 +116,6 @@ func _initialize_from_save_system(place_on_surface: bool) -> void:
 		spawn_pos.y = maxf(gh, terrain_config.sea_level + 0.5) + 1.4
 		pdata["pos"] = [spawn_pos.x, spawn_pos.y, spawn_pos.z]
 
-	# Generate immediate 3x3 chunks synchronously so player always stands on solid terrain
 	chunk_manager.ensure_immediate_area(spawn_pos, 1)
 	player.setup_player(self, pdata)
 	_current_biome_id = -1
@@ -134,6 +138,17 @@ func _process(delta: float) -> void:
 			toast_message.emit("Discovered Biome: " + cur_biome.display_name)
 
 	environment_manager.update_environment(delta, ppos, cur_biome)
+
+	# Drive live Terrain, Water, Foliage Wind shaders & 3D VFX from Weather + Day/Night
+	var wm := environment_manager.weather_manager
+	var wind_dir := wm.wind_direction if wm != null else Vector2(0.8, 0.5)
+	var wind_str := wm.wind_strength if wm != null else 1.5
+	var rain_f := wm.rain_intensity if wm != null else 0.0
+	chunk_manager.update_shader_uniforms(rain_f, rain_f, environment_manager.night_factor, wind_dir)
+	vegetation_manager.update_wind_uniforms(wind_dir, wind_str)
+	if vfx_manager != null:
+		vfx_manager.update_vfx(delta, ppos, cur_biome.biome_id, environment_manager.night_factor, wind_dir, wind_str)
+
 	_update_survival_threats(delta, ppos, cur_biome)
 
 
@@ -171,27 +186,37 @@ func _update_survival_threats(delta: float, ppos: Vector3, cur_biome: BiomeData)
 	slot.spawn_at(self, Vector3(sx, sy + 0.5, sz))
 
 
-func try_manual_attack_enemies(origin: Vector3, aim_dir: Vector3, reach: float, dmg: float) -> bool:
+func try_manual_attack_enemies(origin: Vector3, aim_dir: Vector3, reach: float, dmg: float, is_heavy: bool = false) -> bool:
 	var hit_any := false
 	var flat_aim := Vector3(aim_dir.x, 0.0, aim_dir.z).normalized()
 	for e in _enemy_pool:
-		if not e.active:
+		if not e.active or e.state == SurvivalEnemy.State.DYING:
 			continue
 		var diff := e.global_position - origin
 		var d := diff.length()
 		if d <= reach + 0.65:
 			var dir_to_e := Vector3(diff.x, 0.0, diff.z).normalized() if d > 0.05 else flat_aim
 			if flat_aim.dot(dir_to_e) > 0.25 or d < 1.8:
-				e.take_damage(dmg, dir_to_e * 8.0)
+				e.take_damage(dmg, dir_to_e * (11.0 if is_heavy else 7.5))
+				if vfx_manager != null:
+					vfx_manager.spawn_combat_hit(e.global_position, is_heavy)
 				hit_any = true
 	return hit_any
 
 
 func try_harvest_world(world_pos: Vector3, reach: float, dmg: int = 1) -> Dictionary:
 	var res := chunk_manager.try_harvest_at(world_pos, reach, dmg)
-	if not res.is_empty() and bool(res.get("destroyed", false)):
-		var coord: Vector2i = res["coord"] as Vector2i
-		save_system.mark_object_destroyed(coord.x, coord.y, String(res["obj_id"]))
+	if not res.is_empty():
+		var wpos: Vector3 = res.get("world_pos", world_pos) as Vector3
+		var rk: String = String(res.get("resource_kind", "wood"))
+		if vfx_manager != null:
+			if rk == "wood":
+				vfx_manager.spawn_wood_chips(wpos)
+			else:
+				vfx_manager.spawn_stone_sparks(wpos, rk == "ore")
+		if bool(res.get("destroyed", false)):
+			var coord: Vector2i = res["coord"] as Vector2i
+			save_system.mark_object_destroyed(coord.x, coord.y, String(res["obj_id"]))
 	return res
 
 
@@ -200,6 +225,7 @@ func try_player_interact(p: PlayerController) -> String:
 		p.hp = minf(p.max_hp, p.hp + 25.0)
 		p.stamina = p.max_stamina
 		p.stats_changed.emit(p.hp, p.max_hp, p.stamina, p.max_stamina, p.hunger)
+		spawn_heal_vfx(p.global_position)
 		AudioManager.play_sfx("pickup", -4.0, 0.06)
 		return "Warmed by Campfire (+25 HP, Full Stamina)"
 
@@ -208,6 +234,7 @@ func try_player_interact(p: PlayerController) -> String:
 
 	var biome := biome_manager.sample_biome_data(p.global_position.x, p.global_position.z)
 	_forage_cd = 4.0
+	spawn_heal_vfx(p.global_position)
 	match biome.biome_id:
 		BiomeData.BiomeId.DENSE_FOREST, BiomeData.BiomeId.GRASSLAND:
 			p.add_resource("berries", 2)
@@ -236,7 +263,19 @@ func place_built_structure(kind: String, world_pos: Vector3, rot_y: float) -> Di
 	var coord := chunk_manager.world_to_chunk_coord(world_pos)
 	var entry := save_system.add_built_object(coord.x, coord.y, kind, world_pos, rot_y)
 	chunk_manager.add_built_structure_to_chunk(world_pos, entry)
+	if vfx_manager != null:
+		vfx_manager.spawn_build_burst(world_pos)
 	return entry
+
+
+func spawn_step_vfx(pos: Vector3, in_water: bool) -> void:
+	if vfx_manager != null:
+		vfx_manager.spawn_step_puff(pos, in_water)
+
+
+func spawn_heal_vfx(pos: Vector3) -> void:
+	if vfx_manager != null:
+		vfx_manager.spawn_heal_sparkle(pos)
 
 
 func is_near_campfire(world_pos: Vector3) -> bool:
@@ -251,8 +290,10 @@ func get_sea_level() -> float:
 	return terrain_config.sea_level
 
 
-func _on_enemy_defeated(_enemy: SurvivalEnemy, _drop_pos: Vector3) -> void:
+func _on_enemy_defeated(_enemy: SurvivalEnemy, drop_pos: Vector3) -> void:
 	save_system.progress_data["threats_defeated"] = int(save_system.progress_data.get("threats_defeated", 0)) + 1
+	if vfx_manager != null:
+		vfx_manager.spawn_combat_hit(drop_pos, true)
 	if player != null:
 		player.add_resource("stone", 1)
 		player.add_resource("berries", 1)

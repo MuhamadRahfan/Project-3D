@@ -21,9 +21,8 @@ var _completed_data: Array[Dictionary] = []
 var _mutex := Mutex.new()
 var _chunk_pool: ObjectPool = null
 var _chunk_scene: PackedScene = null
-var _terrain_mat: StandardMaterial3D = null
-var _water_mat: StandardMaterial3D = null
-var _water_anim_t: float = 0.0
+var _terrain_mat: Material = null
+var _water_mat: Material = null
 var _last_center_coord: Vector2i = Vector2i(999999, 999999)
 var _active_tasks: int = 0
 const MAX_CONCURRENT_TASKS := 2
@@ -46,23 +45,43 @@ func setup(
 	chunk_generator = ChunkGenerator.new(biome_manager, terrain_generator, VegetationConfig.new())
 	_chunk_scene = load("res://scenes/chunks/WorldChunk.tscn") as PackedScene
 
-	_terrain_mat = StandardMaterial3D.new()
-	_terrain_mat.vertex_color_use_as_albedo = true
-	_terrain_mat.roughness = 0.92
-	_terrain_mat.metallic = 0.0
+	var t_shader := load("res://shaders/stylized_terrain.gdshader") as Shader
+	if t_shader != null:
+		var tsm := ShaderMaterial.new()
+		tsm.shader = t_shader
+		tsm.set_shader_parameter("sea_level", terrain_config.sea_level)
+		tsm.set_shader_parameter("rain_wetness", 0.0)
+		_terrain_mat = tsm
+	else:
+		var fallback_t := StandardMaterial3D.new()
+		fallback_t.vertex_color_use_as_albedo = true
+		fallback_t.roughness = 0.92
+		_terrain_mat = fallback_t
 
-	_water_mat = StandardMaterial3D.new()
-	_water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_water_mat.albedo_color = Color(0.14, 0.50, 0.62, 0.80)
-	_water_mat.roughness = 0.16
-	_water_mat.metallic = 0.12
-	_water_mat.emission_enabled = true
-	_water_mat.emission = Color(0.08, 0.30, 0.38)
-	_water_mat.emission_energy_multiplier = 0.25
+	var w_shader := load("res://shaders/stylized_water.gdshader") as Shader
+	if w_shader != null:
+		var wsm := ShaderMaterial.new()
+		wsm.shader = w_shader
+		_water_mat = wsm
+	else:
+		var fallback_w := StandardMaterial3D.new()
+		fallback_w.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fallback_w.albedo_color = Color(0.14, 0.50, 0.62, 0.80)
+		_water_mat = fallback_w
 
 	_chunk_pool = ObjectPool.new(_create_chunk_instance, 80)
 	if performance_manager != null and not performance_manager.preset_changed.is_connected(_on_preset_changed):
 		performance_manager.preset_changed.connect(_on_preset_changed)
+
+
+func update_shader_uniforms(rain_wetness: float, storm_factor: float, night_factor: float, wind_dir: Vector2) -> void:
+	if _terrain_mat is ShaderMaterial:
+		(_terrain_mat as ShaderMaterial).set_shader_parameter("rain_wetness", rain_wetness)
+	if _water_mat is ShaderMaterial:
+		var wsm := _water_mat as ShaderMaterial
+		wsm.set_shader_parameter("storm_factor", storm_factor)
+		wsm.set_shader_parameter("night_factor", night_factor)
+		wsm.set_shader_parameter("wind_dir", wind_dir)
 
 
 func _create_chunk_instance() -> WorldChunk:
@@ -77,13 +96,9 @@ func world_to_chunk_coord(world_pos: Vector3) -> Vector2i:
 	return Vector2i(int(floor(world_pos.x / cs)), int(floor(world_pos.z / cs)))
 
 
-func update_around_position(world_pos: Vector3, delta: float) -> void:
+func update_around_position(world_pos: Vector3, _delta: float) -> void:
 	if terrain_config == null:
 		return
-
-	_water_anim_t += delta
-	if _water_mat != null:
-		_water_mat.emission_energy_multiplier = 0.22 + sin(_water_anim_t * 1.8) * 0.07
 
 	var center := world_to_chunk_coord(world_pos)
 	if center != _last_center_coord:

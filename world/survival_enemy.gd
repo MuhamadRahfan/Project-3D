@@ -5,10 +5,13 @@ signal defeated(enemy: SurvivalEnemy, drop_pos: Vector3)
 
 const GRAVITY := 22.0
 
+enum State { INACTIVE, AWAKENING, ACTIVE, DYING }
+
 var active: bool = false
+var state: State = State.INACTIVE
 var hp: float = 55.0
 var max_hp: float = 55.0
-var move_speed: float = 3.6
+var move_speed: float = 3.7
 var attack_damage: float = 12.0
 
 var _world_ref: Node = null
@@ -16,6 +19,8 @@ var _model_root: Node3D = null
 var _anim_player: AnimationPlayer = null
 var _col_shape: CollisionShape3D = null
 var _attack_cd: float = 0.0
+var _state_timer: float = 0.0
+var _flinch_timer: float = 0.0
 var _flash_timer: float = 0.0
 var _meshes: Array[MeshInstance3D] = []
 var _flash_mat: StandardMaterial3D = null
@@ -71,39 +76,48 @@ func spawn_at(world_node: Node, pos: Vector3) -> void:
 	max_hp = 55.0
 	hp = max_hp
 	_attack_cd = 0.8
+	_flinch_timer = 0.0
 	_flash_timer = 0.0
 	global_position = pos
 	velocity = Vector3.ZERO
 	active = true
+	state = State.AWAKENING
+	_state_timer = 0.85
 	visible = true
 	_col_shape.disabled = false
 	set_physics_process(true)
 	_clear_flash()
-	_play_anim("Skeletons_Idle", true)
+	_play_anim("Skeletons_Awaken_Floor", true)
 
 
 func deactivate() -> void:
 	active = false
+	state = State.INACTIVE
 	visible = false
 	_col_shape.set_deferred("disabled", true)
 	set_physics_process(false)
 
 
 func take_damage(amount: float, push_vel: Vector3) -> void:
-	if not active:
+	if not active or state == State.DYING:
 		return
 	hp -= amount
 	velocity.x += push_vel.x
 	velocity.z += push_vel.z
 	_flash_timer = 0.12
+	_flinch_timer = 0.24
 	for m in _meshes:
 		m.material_override = _flash_mat
 	AudioManager.play_sfx("hit", -5.0, 0.12)
 	if hp <= 0.0:
 		AudioManager.play_sfx("enemy_die", -5.0, 0.10)
-		var drop_p := global_position
-		deactivate()
-		defeated.emit(self, drop_p)
+		state = State.DYING
+		_state_timer = 0.85
+		_col_shape.set_deferred("disabled", true)
+		_play_anim("Skeletons_Death", true)
+		defeated.emit(self, global_position)
+	else:
+		_play_anim("Hit_A", true)
 
 
 func _physics_process(delta: float) -> void:
@@ -115,6 +129,18 @@ func _physics_process(delta: float) -> void:
 		if _flash_timer <= 0.0:
 			_clear_flash()
 
+	if state == State.AWAKENING:
+		_state_timer -= delta
+		if _state_timer <= 0.0:
+			state = State.ACTIVE
+		return
+
+	if state == State.DYING:
+		_state_timer -= delta
+		if _state_timer <= 0.0:
+			deactivate()
+		return
+
 	var player: Node3D = _world_ref.player
 	if player == null:
 		return
@@ -122,32 +148,34 @@ func _physics_process(delta: float) -> void:
 	var to_p := player.global_position - global_position
 	var flat_dist := Vector2(to_p.x, to_p.z).length()
 
-	# Despawn if too far from player
 	if flat_dist > 56.0:
 		deactivate()
 		return
 
 	_attack_cd = maxf(0.0, _attack_cd - delta)
+	_flinch_timer = maxf(0.0, _flinch_timer - delta)
 
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	else:
 		velocity.y = -0.2
 
-	if flat_dist < 22.0 and flat_dist > 1.8:
+	if _flinch_timer <= 0.0 and flat_dist < 22.0 and flat_dist > 1.8:
 		var dir := Vector3(to_p.x, 0.0, to_p.z).normalized()
 		rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), minf(1.0, delta * 8.0))
-		velocity.x = lerpf(velocity.x, dir.x * move_speed, minf(1.0, delta * 6.0))
-		velocity.z = lerpf(velocity.z, dir.z * move_speed, minf(1.0, delta * 6.0))
-		_play_anim("Skeletons_Walking")
+		var spd := move_speed * (1.28 if flat_dist > 7.5 else 1.0)
+		velocity.x = lerpf(velocity.x, dir.x * spd, minf(1.0, delta * 6.0))
+		velocity.z = lerpf(velocity.z, dir.z * spd, minf(1.0, delta * 6.0))
+		_play_anim("Running_A" if flat_dist > 7.5 else "Skeletons_Walking")
 	else:
 		velocity.x = lerpf(velocity.x, 0.0, minf(1.0, delta * 8.0))
 		velocity.z = lerpf(velocity.z, 0.0, minf(1.0, delta * 8.0))
-		_play_anim("Skeletons_Idle")
+		if _flinch_timer <= 0.0:
+			_play_anim("Skeletons_Idle")
 
 	move_and_slide()
 
-	if flat_dist <= 2.15 and absf(to_p.y) < 2.2 and _attack_cd <= 0.0:
+	if _flinch_timer <= 0.0 and flat_dist <= 2.15 and absf(to_p.y) < 2.2 and _attack_cd <= 0.0:
 		_attack_cd = 1.45
 		_play_anim("Melee_1H_Attack_Chop", true)
 		if player.has_method("take_damage"):
