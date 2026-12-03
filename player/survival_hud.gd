@@ -53,7 +53,7 @@ var _seed_input: LineEdit = null
 var _preset_label: Label = null
 var _weather_btn: Button = null
 var _mute_btn: Button = null
-var _world_ref: WorldManager = null
+var _world_ref: Node = null
 
 
 func _ready() -> void:
@@ -62,7 +62,7 @@ func _ready() -> void:
 	_build_pause_menu()
 
 
-func bind_world(world: WorldManager) -> void:
+func bind_world(world: Node) -> void:
 	_world_ref = world
 	if _seed_input != null and world != null and world.save_system != null:
 		_seed_input.text = str(world.save_system.world_seed)
@@ -437,8 +437,10 @@ func _build_pause_menu() -> void:
 	_mute_btn.custom_minimum_size = Vector2(0, 42)
 	_mute_btn.text = "AUDIO: ON"
 	_mute_btn.pressed.connect(func():
-		AudioManager.set_muted(not AudioManager.muted)
-		_mute_btn.text = "AUDIO: OFF" if AudioManager.muted else "AUDIO: ON"
+		var am := get_node_or_null("/root/AudioManager")
+		if am != null:
+			am.set_muted(not bool(am.muted))
+			_mute_btn.text = "AUDIO: OFF" if bool(am.muted) else "AUDIO: ON"
 	)
 	_attach_button_anim(_mute_btn)
 	misc_row.add_child(_mute_btn)

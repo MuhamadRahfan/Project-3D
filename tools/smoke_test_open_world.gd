@@ -119,9 +119,11 @@ func _initialize() -> void:
 	hud.close_menu()
 	print("[OK] SurvivalHUD smooth bars, resource counter, pickup banner & menu fade verified.")
 
-	# 7. Audio & Animation Sync test (procedural surface footsteps & ambient updates)
-	var audio_mgr := root.get_node_or_null("AudioManager")
-	if audio_mgr != null:
+	# 7. Audio & Animation Sync test (procedural surface footsteps, foley & ambient loops)
+	var am_script := load("res://scripts/audio_manager.gd") as GDScript
+	if am_script != null:
+		var audio_mgr: Node = am_script.new()
+		root.add_child(audio_mgr)
 		audio_mgr.play_footstep("grass", false)
 		audio_mgr.play_footstep("stone", true)
 		audio_mgr.play_footstep("water", false)
@@ -130,9 +132,11 @@ func _initialize() -> void:
 		audio_mgr.play_sfx("tree_fall")
 		audio_mgr.play_sfx("pickup_chime")
 		audio_mgr.update_ambient(0.1, int(BiomeData.BiomeId.DENSE_FOREST), 2.5, 0.1, false)
+		audio_mgr.set_muted(true)
 		print("[OK] AudioManager procedural surface footsteps, foley & ambient loops verified.")
 	else:
-		print("[INFO] AudioManager autoload not active in bare --script mode (skipped safely).")
+		push_error("Failed to load res://scripts/audio_manager.gd!")
+		ok = false
 
 	# 8. Delta SaveSystem roundtrip test
 	var test_save_path := "user://smoke_test_world_save.json"
