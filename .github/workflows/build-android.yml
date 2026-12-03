@@ -166,7 +166,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="survival-v1.3.2-${SHORT_SHA}"
+          TAG="survival-v1.4.0-${SHORT_SHA}"
           gh release create "$TAG" build/BonefallGrove.apk build/BonefallGrove-Windows.zip \
-            --title "Bonefall Grove Survival ${TAG} (Android Startup Stability Fix)" \
-            --notes "Fixes Android startup crash on Mali/MediaTek devices: thread-safe time-sliced ChunkManager streaming (eliminating ARM64 WorkerThreadPool races), Mali-G52 GLES3 incremental Sky & deferred HDR Glow, non-blocking incremental AudioManager WAV warmup, single-chunk fast boot, and 30-frame live Main.tscn CI verification."
+            --title "Bonefall Grove Survival ${TAG} (Hotbar System & Water Graphics Overhaul)" \
+            --notes "v1.4.0 Update: 9-Slot Quick Access Toolbar (Hotbar) with procedural icons, live inventory sync, empty slot support, handheld Torch lighting, Axe/Sword/Pickaxe animations, Android touch & PC 1-9/scroll/Inventory (I) controls, plus full Water Graphics Overhaul (subdivided depth-baked water meshes, smooth shoreline transitions & foam, distinct river flow vs calm lake animation, sky-synced Fresnel, player ripples/splashes/swimming, and Android/PC water quality scaling)."

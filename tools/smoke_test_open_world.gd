@@ -179,6 +179,66 @@ func _initialize() -> void:
 		else:
 			print("[OK] Delta SaveSystem roundtrip verified.")
 
+	# 10. Quick Access Toolbar (9 Slots, Empty Slot, Inventory Sync, Tool Switching & Modal) test
+	var pc := PlayerController.new()
+	root.add_child(pc)
+	pc.hotbar_changed.connect(hud.set_hotbar_state)
+	pc.select_hotbar_slot(1, false) # Sword
+	pc.select_hotbar_slot(2, false) # Pickaxe
+	pc.select_hotbar_slot(3, false) # Torch
+	pc.select_hotbar_slot(8, false) # Empty Slot 9
+	var empty_entry: Dictionary = pc.get_active_hotbar_entry()
+	pc.assign_item_to_hotbar(8, "campfire")
+	var assigned_entry: Dictionary = pc.get_active_hotbar_entry()
+	pc.cycle_hotbar(1) # Wraps back to slot 0 (Axe)
+	pc.add_resource("wood", 4)
+	var hb_state: Array = pc.get_hotbar_state()
+	hud.open_inventory()
+	var inv_opened := hud.is_inventory_open()
+	hud.close_inventory()
+	if hb_state.size() != 9 or String(empty_entry["kind"]) != "empty" or String(assigned_entry["id"]) != "campfire" or pc.active_hotbar_slot != 0 or not inv_opened:
+		push_error("Hotbar & Inventory Sync verification FAILED! slots=%d empty=%s assigned=%s active=%d inv=%s" % [hb_state.size(), String(empty_entry["kind"]), String(assigned_entry["id"]), pc.active_hotbar_slot, str(inv_opened)])
+		ok = false
+	else:
+		print("[OK] 9-Slot Quick Access Toolbar, empty slots, inventory sync, tool switching & modal verified.")
+
+	# 11. Water Graphics Overhaul test (Subdivided sparse water mesh, depth/river attributes, flow vectors & Android/PC quality presets)
+	var tg := TerrainGenerator.new(bm_a)
+	var found_water_mesh := false
+	var water_verts_ok := false
+	var river_flow_ok := false
+	for wz_c in range(-6, 7):
+		for wx_c in range(-6, 7):
+			var td := tg.build_terrain_data(wx_c, wz_c, 16)
+			if bool(td["has_water"]):
+				var wmesh := TerrainGenerator.create_water_mesh(td)
+				if wmesh != null:
+					found_water_mesh = true
+					var wdata: Dictionary = td["water"] as Dictionary
+					var wverts: PackedVector3Array = wdata["vertices"] as PackedVector3Array
+					var wuv2: PackedVector2Array = wdata["uv2s"] as PackedVector2Array
+					if wverts.size() > 4:
+						water_verts_ok = true
+					if wuv2.size() == wverts.size() and wuv2.size() > 0:
+						river_flow_ok = true
+					break
+		if found_water_mesh:
+			break
+
+	perf.is_mobile_platform = true
+	perf.apply_preset(PerformanceManager.Preset.LOW)
+	var android_low_wq := perf.get_int("water_quality", -1)
+	perf.is_mobile_platform = false
+	perf.apply_preset(PerformanceManager.Preset.ULTRA)
+	var pc_ultra_wq := perf.get_int("water_quality", -1)
+	cm.update_shader_uniforms(0.2, 0.2, 0.1, Vector2(0.8, 0.5), Vector3(-0.4, -0.8, -0.4), Color.WHITE, Color(0.6, 0.8, 0.9), Color(0.2, 0.5, 0.85), Vector3.ZERO, 0.75)
+
+	if not found_water_mesh or not water_verts_ok or not river_flow_ok or android_low_wq != 0 or pc_ultra_wq != 3:
+		push_error("Water Graphics Overhaul test FAILED! mesh=%s verts=%s flow=%s and_wq=%d pc_wq=%d" % [str(found_water_mesh), str(water_verts_ok), str(river_flow_ok), android_low_wq, pc_ultra_wq])
+		ok = false
+	else:
+		print("[OK] Subdivided depth-baked water mesh, river flow vectors, shader uniforms & Android/PC water quality presets verified.")
+
 	cm.unload_all_chunks()
 	print("=== Smoke Test Complete (ok=%s) ===" % str(ok))
 	quit(0 if ok else 1)

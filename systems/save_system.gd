@@ -29,6 +29,9 @@ func reset_new_world(new_seed: int) -> void:
 		"ore": 0,
 		"weapon_id": "axe_B",
 		"secondary_weapon_id": "sword_B",
+		"tertiary_weapon_id": "pickaxe",
+		"hotbar_slot": 0,
+		"hotbar_items": ["axe_B", "sword_B", "pickaxe", "torch", "berries", "wood", "stone", "ore", ""],
 		"hero_id": "Knight",
 	}
 	environment_data = {

@@ -94,14 +94,20 @@ func populate_from_data(
 	_terrain_col.disabled = false
 
 	var has_water: bool = bool(tdata["has_water"])
-	_water_mi.visible = has_water
 	if has_water:
-		if _water_mi.mesh == null:
-			var plane := PlaneMesh.new()
-			plane.size = Vector2(chunk_size, chunk_size)
-			_water_mi.mesh = plane
-		_water_mi.position = Vector3(chunk_size * 0.5, sea_level, chunk_size * 0.5)
-		_water_mi.material_override = water_mat
+		var wmesh := TerrainGenerator.create_water_mesh(tdata)
+		if wmesh != null:
+			_water_mi.mesh = wmesh
+			_water_mi.position = Vector3.ZERO
+			_water_mi.material_override = water_mat
+			_water_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_water_mi.visible = true
+		else:
+			_water_mi.mesh = null
+			_water_mi.visible = false
+	else:
+		_water_mi.mesh = null
+		_water_mi.visible = false
 
 	# Build MultiMeshInstance3D vegetation batches
 	var batches: Dictionary = chunk_data["multimesh_batches"]
@@ -245,6 +251,7 @@ func clear_chunk_contents() -> void:
 	_terrain_mi.mesh = null
 	_terrain_col.shape = null
 	_terrain_col.disabled = true
+	_water_mi.mesh = null
 	_water_mi.visible = false
 	for ch in _veg_root.get_children():
 		ch.queue_free()

@@ -6,6 +6,8 @@ signal interact_pressed
 signal jump_pressed
 signal camera_toggle_pressed
 signal swap_weapon_pressed
+signal hotbar_slot_selected(index: int)
+signal hotbar_item_assigned(slot_index: int, item_id: String)
 signal eat_pressed
 signal build_campfire_pressed
 signal build_shelter_pressed
@@ -28,6 +30,22 @@ var _weapon_row: HBoxContainer = null
 var _weapon_label: Label = null
 var _swap_btn: Button = null
 
+var _hotbar_panel: PanelContainer = null
+var _hotbar_slots: Array[Dictionary] = []
+var _hotbar_tooltip: Label = null
+var _hotbar_tooltip_timer: float = 0.0
+var _hotbar_active_idx: int = -1
+var _last_hotbar_state: Array = []
+var _attack_btn: Button = null
+
+var _inv_overlay: ColorRect = null
+var _inv_panel: PanelContainer = null
+var _inv_tween: Tween = null
+var _inv_target_slot: int = 0
+var _inv_target_label: Label = null
+var _inv_slot_btns: Array[Button] = []
+var _inv_grid: GridContainer = null
+
 var _biome_label: Label = null
 var _env_label: Label = null
 var _coords_label: Label = null
@@ -45,6 +63,9 @@ var _crosshair: ColorRect = null
 var _hit_flash_timer: float = 0.0
 var _damage_vignette: ColorRect = null
 var _damage_flash_timer: float = 0.0
+var _underwater_overlay: ColorRect = null
+var _target_underwater_alpha: float = 0.0
+var _underwater_phase: float = 0.0
 
 var _menu_overlay: ColorRect = null
 var _menu_panel: PanelContainer = null
@@ -67,6 +88,7 @@ func ensure_built() -> void:
 		return
 	_ui_built = true
 	_build_hud()
+	_build_inventory_modal()
 	_build_pause_menu()
 
 
@@ -83,6 +105,13 @@ func _build_hud() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+
+	# Fullscreen underwater immersion tint overlay (fades in smoothly when camera dips below sea level)
+	_underwater_overlay = ColorRect.new()
+	_underwater_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_underwater_overlay.color = Color(0.05, 0.34, 0.44, 0.0)
+	_underwater_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_underwater_overlay)
 
 	# Fullscreen damage flash overlay (subtle red tint on hit)
 	_damage_vignette = ColorRect.new()
@@ -105,10 +134,10 @@ func _build_hud() -> void:
 	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_crosshair)
 
-	# Top-left: Survival Vitals (NO XP / NO Level!) + Active Tool/Weapon + Swap
+	# Top-left: Survival Vitals + Active Tool/Weapon + Swap (Original HUD Preserved!)
 	var tl_panel := PanelContainer.new()
 	tl_panel.position = Vector2(16, 14)
-	tl_panel.custom_minimum_size = Vector2(280, 126)
+	tl_panel.custom_minimum_size = Vector2(280, 124)
 	tl_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.09, 0.08, 0.78), Color(0.32, 0.50, 0.38, 0.82)))
 	root.add_child(tl_panel)
 
@@ -137,7 +166,7 @@ func _build_hud() -> void:
 	_weapon_row.add_child(_weapon_label)
 
 	_swap_btn = Button.new()
-	_swap_btn.custom_minimum_size = Vector2(74, 26)
+	_swap_btn.custom_minimum_size = Vector2(72, 26)
 	_swap_btn.text = "SWAP"
 	_swap_btn.add_theme_font_size_override("font_size", 13)
 	_swap_btn.pressed.connect(func(): swap_weapon_pressed.emit())
@@ -148,8 +177,8 @@ func _build_hud() -> void:
 	var tc_panel := PanelContainer.new()
 	tc_panel.anchor_left = 0.5
 	tc_panel.anchor_right = 0.5
-	tc_panel.offset_left = -210
-	tc_panel.offset_right = 210
+	tc_panel.offset_left = -205
+	tc_panel.offset_right = 205
 	tc_panel.offset_top = 14
 	tc_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.09, 0.08, 0.76), Color(0.45, 0.58, 0.46, 0.80)))
 	root.add_child(tc_panel)
@@ -179,11 +208,11 @@ func _build_hud() -> void:
 	_coords_label.text = "X: 0  Z: 0  •  Chunks: 0"
 	tc_v.add_child(_coords_label)
 
-	# Top-right: Resources + Camera Toggle + Pause/Settings Menu
+	# Top-right: Resources + Camera Toggle + Inventory + Pause/Settings Menu
 	var tr_v := VBoxContainer.new()
 	tr_v.anchor_left = 1.0
 	tr_v.anchor_right = 1.0
-	tr_v.offset_left = -236
+	tr_v.offset_left = -252
 	tr_v.offset_right = -16
 	tr_v.offset_top = 14
 	tr_v.add_theme_constant_override("separation", 6)
@@ -201,23 +230,30 @@ func _build_hud() -> void:
 	_res_panel.add_child(_res_label)
 
 	var top_btns := HBoxContainer.new()
-	top_btns.add_theme_constant_override("separation", 8)
+	top_btns.add_theme_constant_override("separation", 6)
 	tr_v.add_child(top_btns)
 
 	_cam_btn = Button.new()
 	_cam_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_cam_btn.custom_minimum_size = Vector2(0, 40)
+	_cam_btn.custom_minimum_size = Vector2(0, 38)
 	_cam_btn.text = "CAM: FPP"
-	_cam_btn.add_theme_font_size_override("font_size", 15)
+	_cam_btn.add_theme_font_size_override("font_size", 13)
 	_cam_btn.pressed.connect(func(): camera_toggle_pressed.emit())
 	_attach_button_anim(_cam_btn)
 	top_btns.add_child(_cam_btn)
 
+	var inv_btn := Button.new()
+	inv_btn.custom_minimum_size = Vector2(58, 38)
+	inv_btn.text = "INV"
+	inv_btn.add_theme_font_size_override("font_size", 13)
+	inv_btn.pressed.connect(toggle_inventory)
+	_attach_button_anim(inv_btn)
+	top_btns.add_child(inv_btn)
+
 	var menu_btn := Button.new()
-	menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	menu_btn.custom_minimum_size = Vector2(0, 40)
+	menu_btn.custom_minimum_size = Vector2(68, 38)
 	menu_btn.text = "MENU"
-	menu_btn.add_theme_font_size_override("font_size", 15)
+	menu_btn.add_theme_font_size_override("font_size", 13)
 	menu_btn.pressed.connect(open_menu)
 	_attach_button_anim(menu_btn)
 	top_btns.add_child(menu_btn)
@@ -226,7 +262,7 @@ func _build_hud() -> void:
 	_pickup_panel = PanelContainer.new()
 	_pickup_panel.anchor_left = 1.0
 	_pickup_panel.anchor_right = 1.0
-	_pickup_panel.offset_left = -236
+	_pickup_panel.offset_left = -252
 	_pickup_panel.offset_right = -16
 	_pickup_panel.offset_top = _pickup_base_y
 	_pickup_panel.offset_bottom = _pickup_base_y + 34.0
@@ -265,24 +301,119 @@ func _build_hud() -> void:
 	joystick.offset_bottom = -20
 	root.add_child(joystick)
 
-	# Bottom-right: Manual Action Buttons (ATTACK, JUMP, INTERACT, EAT, BUILD)
+	# Bottom-center: 9-Slot Quick Access Toolbar (Hotbar) — non-overlapping with Joystick & Action Buttons
+	_hotbar_tooltip = Label.new()
+	_hotbar_tooltip.anchor_left = 0.5
+	_hotbar_tooltip.anchor_right = 0.5
+	_hotbar_tooltip.anchor_top = 1.0
+	_hotbar_tooltip.anchor_bottom = 1.0
+	_hotbar_tooltip.offset_left = -260
+	_hotbar_tooltip.offset_right = 240
+	_hotbar_tooltip.offset_top = -114
+	_hotbar_tooltip.offset_bottom = -88
+	_hotbar_tooltip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hotbar_tooltip.add_theme_font_size_override("font_size", 14)
+	_hotbar_tooltip.add_theme_color_override("font_color", Color(0.98, 0.94, 0.72))
+	_hotbar_tooltip.add_theme_color_override("font_outline_color", Color(0.04, 0.06, 0.06, 0.92))
+	_hotbar_tooltip.add_theme_constant_override("outline_size", 4)
+	_hotbar_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hotbar_tooltip.visible = false
+	root.add_child(_hotbar_tooltip)
+
+	_hotbar_panel = PanelContainer.new()
+	_hotbar_panel.anchor_left = 0.5
+	_hotbar_panel.anchor_right = 0.5
+	_hotbar_panel.anchor_top = 1.0
+	_hotbar_panel.anchor_bottom = 1.0
+	_hotbar_panel.offset_left = -278
+	_hotbar_panel.offset_right = 254
+	_hotbar_panel.offset_top = -84
+	_hotbar_panel.offset_bottom = -14
+	var hb_panel_sb := _panel_style(Color(0.05, 0.08, 0.08, 0.82), Color(0.38, 0.52, 0.42, 0.85))
+	hb_panel_sb.content_margin_left = 7
+	hb_panel_sb.content_margin_right = 7
+	hb_panel_sb.content_margin_top = 5
+	hb_panel_sb.content_margin_bottom = 5
+	_hotbar_panel.add_theme_stylebox_override("panel", hb_panel_sb)
+	root.add_child(_hotbar_panel)
+
+	var hb_row := HBoxContainer.new()
+	hb_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb_row.add_theme_constant_override("separation", 4)
+	_hotbar_panel.add_child(hb_row)
+
+	_hotbar_slots.clear()
+	for i in range(9):
+		var slot_idx := i
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(54, 56)
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.add_theme_stylebox_override("normal", _hotbar_slot_style(false, Color(0.45, 0.55, 0.48), false))
+		btn.add_theme_stylebox_override("hover", _hotbar_slot_style(false, Color(0.65, 0.76, 0.68), false))
+		btn.add_theme_stylebox_override("pressed", _hotbar_slot_style(true, Color(0.96, 0.82, 0.34), false))
+		btn.pressed.connect(func(): hotbar_slot_selected.emit(slot_idx))
+		_attach_button_anim(btn)
+		hb_row.add_child(btn)
+
+		var icon := HotbarSlotIcon.new()
+		icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+		icon.offset_left = 5
+		icon.offset_top = 6
+		icon.offset_right = -5
+		icon.offset_bottom = -7
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(icon)
+
+		var key_lbl := Label.new()
+		key_lbl.position = Vector2(4, 1)
+		key_lbl.text = str(i + 1)
+		key_lbl.add_theme_font_size_override("font_size", 10)
+		key_lbl.add_theme_color_override("font_color", Color(0.76, 0.86, 0.80, 0.86))
+		key_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(key_lbl)
+
+		var count_lbl := Label.new()
+		count_lbl.anchor_left = 0.0
+		count_lbl.anchor_right = 1.0
+		count_lbl.anchor_top = 1.0
+		count_lbl.anchor_bottom = 1.0
+		count_lbl.offset_left = 2
+		count_lbl.offset_right = -4
+		count_lbl.offset_top = -17
+		count_lbl.offset_bottom = -1
+		count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		count_lbl.add_theme_font_size_override("font_size", 11)
+		count_lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.72))
+		count_lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.05, 0.95))
+		count_lbl.add_theme_constant_override("outline_size", 3)
+		count_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(count_lbl)
+
+		_hotbar_slots.append({
+			"btn": btn,
+			"icon": icon,
+			"key_lbl": key_lbl,
+			"count_lbl": count_lbl,
+		})
+
+	# Bottom-right: Original Manual Action Buttons (EAT/FIRE/WALL + USE/JUMP/ATTACK Preserved!)
 	var br_v := VBoxContainer.new()
 	br_v.anchor_left = 1.0
 	br_v.anchor_right = 1.0
 	br_v.anchor_top = 1.0
 	br_v.anchor_bottom = 1.0
-	br_v.offset_left = -390
-	br_v.offset_right = -20
-	br_v.offset_top = -245
-	br_v.offset_bottom = -20
+	br_v.offset_left = -362
+	br_v.offset_right = -16
+	br_v.offset_top = -222
+	br_v.offset_bottom = -16
 	br_v.alignment = BoxContainer.ALIGNMENT_END
-	br_v.add_theme_constant_override("separation", 10)
+	br_v.add_theme_constant_override("separation", 8)
 	br_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(br_v)
 
 	var util_row := HBoxContainer.new()
 	util_row.alignment = BoxContainer.ALIGNMENT_END
-	util_row.add_theme_constant_override("separation", 8)
+	util_row.add_theme_constant_override("separation", 6)
 	br_v.add_child(util_row)
 
 	var eat_btn := _make_small_btn("EAT", Color(0.24, 0.52, 0.30, 0.90))
@@ -299,20 +430,235 @@ func _build_hud() -> void:
 
 	var main_row := HBoxContainer.new()
 	main_row.alignment = BoxContainer.ALIGNMENT_END
-	main_row.add_theme_constant_override("separation", 14)
+	main_row.add_theme_constant_override("separation", 10)
 	br_v.add_child(main_row)
 
-	var interact_btn := _make_circle_btn("USE", 94, Color(0.24, 0.44, 0.54, 0.88))
+	var interact_btn := _make_circle_btn("USE", 86, Color(0.24, 0.44, 0.54, 0.88))
 	interact_btn.pressed.connect(func(): interact_pressed.emit())
 	main_row.add_child(interact_btn)
 
-	var jump_btn := _make_circle_btn("JUMP", 98, Color(0.24, 0.52, 0.38, 0.88))
+	var jump_btn := _make_circle_btn("JUMP", 90, Color(0.24, 0.52, 0.38, 0.88))
 	jump_btn.pressed.connect(func(): jump_pressed.emit())
 	main_row.add_child(jump_btn)
 
-	var attack_btn := _make_circle_btn("ATTACK", 122, Color(0.76, 0.24, 0.20, 0.94))
-	attack_btn.pressed.connect(func(): attack_pressed.emit())
-	main_row.add_child(attack_btn)
+	_attack_btn = _make_circle_btn("ATTACK", 112, Color(0.76, 0.24, 0.20, 0.94))
+	_attack_btn.pressed.connect(func(): attack_pressed.emit())
+	main_row.add_child(_attack_btn)
+
+
+func _build_inventory_modal() -> void:
+	_inv_overlay = ColorRect.new()
+	_inv_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_inv_overlay.color = Color(0.03, 0.05, 0.06, 0.84)
+	_inv_overlay.visible = false
+	_inv_overlay.modulate.a = 0.0
+	add_child(_inv_overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_inv_overlay.add_child(center)
+
+	_inv_panel = PanelContainer.new()
+	_inv_panel.custom_minimum_size = Vector2(680, 440)
+	_inv_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.07, 0.11, 0.10, 0.98), Color(0.46, 0.66, 0.48, 0.90)))
+	center.add_child(_inv_panel)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	_inv_panel.add_child(v)
+
+	var title := Label.new()
+	title.text = "SURVIVAL INVENTORY & HOTBAR ASSIGN"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(0.98, 0.90, 0.48))
+	v.add_child(title)
+
+	_inv_target_label = Label.new()
+	_inv_target_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_inv_target_label.add_theme_font_size_override("font_size", 14)
+	_inv_target_label.add_theme_color_override("font_color", Color(0.78, 0.92, 0.86))
+	_inv_target_label.text = "Select a Hotbar Slot (1-9) below, then tap an Item to assign:"
+	v.add_child(_inv_target_label)
+
+	var slot_row := HBoxContainer.new()
+	slot_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	slot_row.add_theme_constant_override("separation", 6)
+	v.add_child(slot_row)
+
+	_inv_slot_btns.clear()
+	for i in range(9):
+		var idx := i
+		var sb := Button.new()
+		sb.custom_minimum_size = Vector2(56, 36)
+		sb.text = "Slot %d" % (i + 1)
+		sb.add_theme_font_size_override("font_size", 12)
+		sb.pressed.connect(func():
+			_inv_target_slot = idx
+			_refresh_inventory_modal()
+		)
+		_attach_button_anim(sb)
+		slot_row.add_child(sb)
+		_inv_slot_btns.append(sb)
+
+	_inv_grid = GridContainer.new()
+	_inv_grid.columns = 4
+	_inv_grid.add_theme_constant_override("h_separation", 8)
+	_inv_grid.add_theme_constant_override("v_separation", 8)
+	_inv_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(_inv_grid)
+
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 12)
+	v.add_child(foot)
+
+	var clear_btn := Button.new()
+	clear_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	clear_btn.custom_minimum_size = Vector2(0, 42)
+	clear_btn.text = "CLEAR SELECTED SLOT (EMPTY)"
+	clear_btn.add_theme_font_size_override("font_size", 15)
+	clear_btn.pressed.connect(func():
+		hotbar_item_assigned.emit(_inv_target_slot, "")
+		_refresh_inventory_modal()
+	)
+	_attach_button_anim(clear_btn)
+	foot.add_child(clear_btn)
+
+	var close_btn := Button.new()
+	close_btn.custom_minimum_size = Vector2(180, 42)
+	close_btn.text = "CLOSE [I]"
+	close_btn.add_theme_font_size_override("font_size", 16)
+	close_btn.pressed.connect(close_inventory)
+	_attach_button_anim(close_btn)
+	foot.add_child(close_btn)
+
+
+func _refresh_inventory_modal() -> void:
+	if _inv_grid == null:
+		return
+	for i in _inv_slot_btns.size():
+		var sb: Button = _inv_slot_btns[i]
+		var is_sel := (i == _inv_target_slot)
+		sb.add_theme_stylebox_override("normal", _hotbar_slot_style(is_sel, Color(0.96, 0.82, 0.34) if is_sel else Color(0.45, 0.56, 0.50), false))
+	if _inv_target_label != null:
+		_inv_target_label.text = "Assigning to Hotbar Slot [%d] — Tap any item below:" % (_inv_target_slot + 1)
+
+	for ch in _inv_grid.get_children():
+		ch.queue_free()
+
+	var catalog: Array = []
+	if _world_ref != null and _world_ref.player != null and _world_ref.player.has_method("get_inventory_catalog_state"):
+		catalog = _world_ref.player.get_inventory_catalog_state()
+	elif not _last_hotbar_state.is_empty():
+		catalog = _last_hotbar_state
+
+	for entry_v in catalog:
+		var entry: Dictionary = entry_v as Dictionary
+		var item_id: String = String(entry.get("id", ""))
+		if item_id == "":
+			continue
+		var card := Button.new()
+		card.custom_minimum_size = Vector2(154, 62)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var cnt: int = int(entry.get("count", -1))
+		var avail: bool = bool(entry.get("available", true))
+		var accent: Color = entry.get("accent", Color(0.75, 0.82, 0.85)) as Color
+		card.add_theme_stylebox_override("normal", _hotbar_slot_style(false, accent, not avail))
+		card.pressed.connect(func():
+			hotbar_item_assigned.emit(_inv_target_slot, item_id)
+			show_toast("Assigned %s -> Slot %d" % [String(entry.get("name", item_id)), _inv_target_slot + 1])
+			_refresh_inventory_modal()
+		)
+		_attach_button_anim(card)
+		_inv_grid.add_child(card)
+
+		var hb := HBoxContainer.new()
+		hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		hb.offset_left = 6
+		hb.offset_right = -6
+		hb.offset_top = 4
+		hb.offset_bottom = -4
+		hb.add_theme_constant_override("separation", 6)
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(hb)
+
+		var ic := HotbarSlotIcon.new()
+		ic.custom_minimum_size = Vector2(40, 40)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic.set_icon(String(entry.get("icon", "")), accent, not avail)
+		hb.add_child(ic)
+
+		var txt_v := VBoxContainer.new()
+		txt_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		txt_v.alignment = BoxContainer.ALIGNMENT_CENTER
+		txt_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(txt_v)
+
+		var n_lbl := Label.new()
+		n_lbl.text = String(entry.get("short_name", item_id))
+		n_lbl.add_theme_font_size_override("font_size", 14)
+		n_lbl.add_theme_color_override("font_color", Color(0.96, 0.96, 0.88) if avail else Color(0.62, 0.65, 0.65))
+		n_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		txt_v.add_child(n_lbl)
+
+		var c_lbl := Label.new()
+		c_lbl.text = ("Qty: %d" % cnt) if cnt >= 0 else "Equipped Tool"
+		c_lbl.add_theme_font_size_override("font_size", 11)
+		c_lbl.add_theme_color_override("font_color", Color(0.74, 0.88, 0.78))
+		c_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		txt_v.add_child(c_lbl)
+
+
+func open_inventory() -> void:
+	if _inv_overlay == null:
+		return
+	if is_menu_open():
+		close_menu()
+	if _inv_tween != null and _inv_tween.is_valid():
+		_inv_tween.kill()
+	_inv_target_slot = clampi(_hotbar_active_idx if _hotbar_active_idx >= 0 else 0, 0, 8)
+	_refresh_inventory_modal()
+	_inv_overlay.visible = true
+	_inv_overlay.modulate.a = 0.0
+	if _inv_panel != null:
+		_inv_panel.pivot_offset = _inv_panel.size * 0.5
+		_inv_panel.scale = Vector2(0.93, 0.93)
+	get_tree().paused = true
+	if not (OS.has_feature("android") or OS.has_feature("ios")) and DisplayServer.get_name() != "headless":
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	_inv_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
+	_inv_tween.tween_property(_inv_overlay, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if _inv_panel != null:
+		_inv_tween.tween_property(_inv_panel, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func close_inventory() -> void:
+	if _inv_overlay == null or not _inv_overlay.visible:
+		return
+	if _inv_tween != null and _inv_tween.is_valid():
+		_inv_tween.kill()
+	get_tree().paused = false
+	if not (OS.has_feature("android") or OS.has_feature("ios")) and DisplayServer.get_name() != "headless":
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	_inv_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
+	_inv_tween.tween_property(_inv_overlay, "modulate:a", 0.0, 0.13).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	if _inv_panel != null:
+		_inv_tween.tween_property(_inv_panel, "scale", Vector2(0.95, 0.95), 0.13)
+	_inv_tween.chain().tween_callback(func():
+		if _inv_overlay != null:
+			_inv_overlay.visible = false
+	)
+
+
+func toggle_inventory() -> void:
+	if is_inventory_open():
+		close_inventory()
+	else:
+		open_inventory()
+
+
+func is_inventory_open() -> bool:
+	return _inv_overlay != null and _inv_overlay.visible
 
 
 func _build_pause_menu() -> void:
@@ -344,7 +690,7 @@ func _build_pause_menu() -> void:
 	v.add_child(title)
 
 	var hint := Label.new()
-	hint.text = "PC: WASD Move • Mouse Look • LMB Attack • E Interact • V Camera • B Campfire • Esc Menu\nAndroid: Left Joystick • Right Drag Look • Buttons Attack/Jump/Use/Cam"
+	hint.text = "PC: WASD Move • Mouse Look • 1-9 / Scroll Hotbar • I Inventory • LMB Use • E Forage • V Cam\nAndroid: Left Joystick • Right Drag Look • Tap Hotbar 1-9 • INV & Action Buttons"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override("font_color", Color(0.74, 0.84, 0.78))
@@ -465,6 +811,8 @@ func _build_pause_menu() -> void:
 func open_menu() -> void:
 	if _menu_overlay == null:
 		return
+	if is_inventory_open():
+		close_inventory()
 	if _menu_tween != null and _menu_tween.is_valid():
 		_menu_tween.kill()
 	_menu_overlay.visible = true
@@ -531,12 +879,72 @@ func set_inventory(w: int, s: int, o: int, b: int) -> void:
 
 
 func set_loadout(active_name: String, backup_name: String) -> void:
-	_weapon_label.text = "Tool: " + active_name
-	_swap_btn.text = "SWAP" if backup_name == "" else backup_name.left(6).to_upper()
+	if _weapon_label != null:
+		_weapon_label.text = "Item: " + active_name
+	if _swap_btn != null:
+		_swap_btn.text = "SWAP" if backup_name == "" else backup_name.left(6).to_upper()
 	if _weapon_row != null and is_inside_tree():
 		_weapon_row.modulate = Color(1.0, 1.0, 1.0, 0.45)
 		var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		tw.tween_property(_weapon_row, "modulate", Color.WHITE, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+func set_hotbar_state(active_index: int, slots_state: Array) -> void:
+	_last_hotbar_state = slots_state
+	var slot_changed := (active_index != _hotbar_active_idx)
+	_hotbar_active_idx = active_index
+
+	for i in mini(_hotbar_slots.size(), slots_state.size()):
+		var ui: Dictionary = _hotbar_slots[i]
+		var entry: Dictionary = slots_state[i] as Dictionary
+		var btn: Button = ui["btn"]
+		var icon: HotbarSlotIcon = ui["icon"]
+		var count_lbl: Label = ui["count_lbl"]
+		var key_lbl: Label = ui["key_lbl"]
+
+		var is_active := (i == active_index)
+		var is_empty := (String(entry.get("kind", "empty")) == "empty")
+		var avail: bool = bool(entry.get("available", true))
+		var accent: Color = entry.get("accent", Color(0.60, 0.72, 0.64)) as Color
+		var cnt: int = int(entry.get("count", -1))
+
+		icon.set_icon(String(entry.get("icon", "")), accent, (not avail) or is_empty)
+		if cnt >= 0:
+			count_lbl.text = str(cnt)
+			count_lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.72) if cnt > 0 else Color(0.65, 0.44, 0.44))
+		else:
+			count_lbl.text = ""
+
+		key_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.42) if is_active else Color(0.72, 0.82, 0.76, 0.80))
+		btn.add_theme_stylebox_override("normal", _hotbar_slot_style(is_active, accent, (not avail) or is_empty))
+		btn.add_theme_stylebox_override("hover", _hotbar_slot_style(is_active, accent.lightened(0.15), (not avail) or is_empty))
+
+		if slot_changed and is_active and is_inside_tree():
+			btn.pivot_offset = btn.size * 0.5
+			var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+			tw.tween_property(btn, "scale", Vector2(1.13, 1.13), 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(btn, "scale", Vector2(1.05, 1.05), 0.12).set_trans(Tween.TRANS_SINE)
+		elif not is_active:
+			btn.scale = Vector2.ONE
+
+	if active_index >= 0 and active_index < slots_state.size():
+		var active_entry: Dictionary = slots_state[active_index] as Dictionary
+		if _attack_btn != null:
+			_attack_btn.text = String(active_entry.get("action_label", "ATTACK"))
+		if slot_changed and _hotbar_tooltip != null:
+			var nm: String = String(active_entry.get("name", "Empty Slot"))
+			var desc: String = String(active_entry.get("desc", ""))
+			_hotbar_tooltip.text = "%s  •  %s" % [nm, desc] if desc != "" else nm
+			_hotbar_tooltip.visible = true
+			_hotbar_tooltip.modulate.a = 1.0
+			_hotbar_tooltip_timer = 2.2
+
+
+func set_underwater_depth(depth: float) -> void:
+	if depth > 0.0:
+		_target_underwater_alpha = clampf(0.24 + depth * 0.14, 0.24, 0.48)
+	else:
+		_target_underwater_alpha = 0.0
 
 
 func set_camera_mode(m_name: String) -> void:
@@ -606,6 +1014,13 @@ func _process(delta: float) -> void:
 		if _toast_timer <= 0.0:
 			_toast_label.visible = false
 
+	if _hotbar_tooltip_timer > 0.0:
+		_hotbar_tooltip_timer -= delta
+		if _hotbar_tooltip_timer < 0.45 and _hotbar_tooltip != null:
+			_hotbar_tooltip.modulate.a = clampf(_hotbar_tooltip_timer / 0.45, 0.0, 1.0)
+		if _hotbar_tooltip_timer <= 0.0 and _hotbar_tooltip != null:
+			_hotbar_tooltip.visible = false
+
 	if _pickup_timer > 0.0:
 		_pickup_timer -= delta
 		if _pickup_timer < 0.40 and _pickup_panel != null:
@@ -626,6 +1041,12 @@ func _process(delta: float) -> void:
 		_damage_flash_timer = maxf(0.0, _damage_flash_timer - delta)
 		if _damage_vignette != null:
 			_damage_vignette.color.a = (_damage_flash_timer / 0.36) * 0.34
+
+	if _underwater_overlay != null:
+		_underwater_phase += delta * 2.2
+		var pulse := sin(_underwater_phase) * 0.025 if _target_underwater_alpha > 0.01 else 0.0
+		var next_a := lerpf(_underwater_overlay.color.a, maxf(0.0, _target_underwater_alpha + pulse), minf(1.0, delta * 7.5))
+		_underwater_overlay.color.a = next_a
 
 	if _world_ref != null and _world_ref.player != null:
 		var p: Vector3 = _world_ref.player.global_position
@@ -652,6 +1073,20 @@ func _attach_button_anim(btn: Button) -> void:
 		var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		tw.tween_property(btn, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	)
+
+
+func _hotbar_slot_style(is_active: bool, accent: Color, dimmed: bool) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	if is_active:
+		sb.bg_color = Color(0.14, 0.22, 0.18, 0.94)
+		sb.border_color = Color(0.98, 0.84, 0.34, 0.98)
+		sb.set_border_width_all(3)
+	else:
+		sb.bg_color = Color(0.08, 0.12, 0.11, 0.66 if dimmed else 0.86)
+		sb.border_color = Color(accent.r * 0.65, accent.g * 0.65, accent.b * 0.65, 0.42 if dimmed else 0.72)
+		sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	return sb
 
 
 func _make_bar(col: Color, h: int) -> ProgressBar:
@@ -686,7 +1121,7 @@ func _make_circle_btn(label_txt: String, sz: int, col: Color) -> Button:
 	var btn := Button.new()
 	btn.custom_minimum_size = Vector2(sz, sz)
 	btn.text = label_txt
-	btn.add_theme_font_size_override("font_size", 18 if sz >= 110 else 16)
+	btn.add_theme_font_size_override("font_size", 17 if sz >= 105 else 15)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = col
 	sb.border_color = Color(0.92, 0.96, 0.92, 0.65)
@@ -702,14 +1137,14 @@ func _make_circle_btn(label_txt: String, sz: int, col: Color) -> Button:
 
 func _make_small_btn(label_txt: String, col: Color) -> Button:
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(78, 40)
+	btn.custom_minimum_size = Vector2(72, 36)
 	btn.text = label_txt
-	btn.add_theme_font_size_override("font_size", 14)
+	btn.add_theme_font_size_override("font_size", 13)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = col
 	sb.border_color = Color(0.92, 0.96, 0.90, 0.60)
 	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(12)
+	sb.set_corner_radius_all(10)
 	btn.add_theme_stylebox_override("normal", sb)
 	_attach_button_anim(btn)
 	return btn

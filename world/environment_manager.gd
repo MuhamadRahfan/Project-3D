@@ -176,6 +176,9 @@ func update_environment(delta: float, focus_pos: Vector3, current_biome: BiomeDa
 	var target_fog := biome_fog.lerp(sky_hor, 0.58)
 	var target_fog_d := (current_biome.fog_density if current_biome != null else 0.0048) + fog_boost
 	target_fog_d *= lerpf(1.0, 1.32, night_factor)
+	if _is_underwater:
+		target_fog = Color(0.06, 0.34, 0.44).lerp(Color(0.02, 0.12, 0.20), night_factor)
+		target_fog_d = 0.048
 
 	var biome_amb := current_biome.ambient_tint if current_biome != null else Color(0.62, 0.70, 0.66)
 	var target_amb := biome_amb.lerp(Color(0.95, 0.62, 0.42), sunset_factor * 0.35).lerp(Color(0.24, 0.34, 0.54), night_factor * 0.70)
@@ -233,6 +236,31 @@ func _update_clouds(delta: float, focus_pos: Vector3, rain_f: float) -> void:
 		_cloud_offsets[i] = off
 		var pos := Vector3(focus_pos.x + off.x, off.y, focus_pos.z + off.z)
 		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(_cloud_scales[i]), pos))
+
+
+var _is_underwater: bool = false
+
+
+func set_underwater_state(submerged: bool) -> void:
+	_is_underwater = submerged
+
+
+func get_sun_direction() -> Vector3:
+	if _sun_light != null:
+		return (-_sun_light.global_transform.basis.z).normalized()
+	return Vector3(-0.45, -0.75, -0.48).normalized()
+
+
+func get_sun_color() -> Color:
+	return _sun_light.light_color if _sun_light != null else Color(1.0, 0.95, 0.84)
+
+
+func get_sky_horizon_color() -> Color:
+	return _sky_mat.sky_horizon_color if _sky_mat != null else Color(0.66, 0.80, 0.88)
+
+
+func get_sky_top_color() -> Color:
+	return _sky_mat.sky_top_color if _sky_mat != null else Color(0.24, 0.50, 0.84)
 
 
 func get_time_phase() -> String:

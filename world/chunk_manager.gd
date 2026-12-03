@@ -64,6 +64,7 @@ func setup(
 	if w_shader != null:
 		var wsm := ShaderMaterial.new()
 		wsm.shader = w_shader
+		wsm.set_shader_parameter("quality_level", performance_manager.get_int("water_quality", 1) if performance_manager != null else 1)
 		_water_mat = wsm
 	else:
 		var fallback_w := StandardMaterial3D.new()
@@ -76,14 +77,33 @@ func setup(
 		performance_manager.preset_changed.connect(_on_preset_changed)
 
 
-func update_shader_uniforms(rain_wetness: float, storm_factor: float, night_factor: float, wind_dir: Vector2) -> void:
+func update_shader_uniforms(
+	rain_wetness: float,
+	storm_factor: float,
+	night_factor: float,
+	wind_dir: Vector2,
+	sun_dir: Vector3 = Vector3(-0.45, -0.75, -0.48),
+	sun_color: Color = Color(1.0, 0.95, 0.84),
+	sky_horizon: Color = Color(0.66, 0.80, 0.88),
+	sky_top: Color = Color(0.24, 0.50, 0.84),
+	player_pos: Vector3 = Vector3(0.0, -999.0, 0.0),
+	player_ripple: float = 0.0
+) -> void:
 	if _terrain_mat is ShaderMaterial:
-		(_terrain_mat as ShaderMaterial).set_shader_parameter("rain_wetness", rain_wetness)
+		var tsm := _terrain_mat as ShaderMaterial
+		tsm.set_shader_parameter("rain_wetness", rain_wetness)
+		tsm.set_shader_parameter("night_factor", night_factor)
 	if _water_mat is ShaderMaterial:
 		var wsm := _water_mat as ShaderMaterial
 		wsm.set_shader_parameter("storm_factor", storm_factor)
 		wsm.set_shader_parameter("night_factor", night_factor)
 		wsm.set_shader_parameter("wind_dir", wind_dir)
+		wsm.set_shader_parameter("sun_dir", sun_dir)
+		wsm.set_shader_parameter("sun_color", Vector3(sun_color.r, sun_color.g, sun_color.b))
+		wsm.set_shader_parameter("sky_horizon_color", Vector3(sky_horizon.r, sky_horizon.g, sky_horizon.b))
+		wsm.set_shader_parameter("sky_top_color", Vector3(sky_top.r, sky_top.g, sky_top.b))
+		wsm.set_shader_parameter("player_pos", player_pos)
+		wsm.set_shader_parameter("player_ripple", player_ripple)
 
 
 func _create_chunk_instance() -> WorldChunk:
@@ -325,6 +345,8 @@ func _get_subdiv_for_coord(coord: Vector2i, center: Vector2i) -> int:
 
 
 func _on_preset_changed(_preset_name: String, _settings: Dictionary) -> void:
+	if _water_mat is ShaderMaterial and performance_manager != null:
+		(_water_mat as ShaderMaterial).set_shader_parameter("quality_level", performance_manager.get_int("water_quality", 1))
 	for ch_v in _active_chunks.values():
 		var ch: WorldChunk = ch_v
 		ch.update_visibility_ranges(vegetation_manager, performance_manager)

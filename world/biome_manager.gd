@@ -252,3 +252,23 @@ func sample_surface_color(wx: float, wz: float, h: float, normal: Vector3) -> Co
 		col = col.lerp(Color(0.10, 0.16, 0.18), depth_t * 0.65)
 
 	return col
+
+
+func sample_river_mask(wx: float, wz: float) -> float:
+	var r_abs := absf(_river_noise.get_noise_2d(wx, wz))
+	var thresh := config.river_threshold * 1.18
+	if r_abs >= thresh:
+		return 0.0
+	var t := 1.0 - (r_abs / thresh)
+	return t * t * (3.0 - 2.0 * t)
+
+
+func sample_river_flow(wx: float, wz: float) -> Vector2:
+	var eps := 1.5
+	var rx := _river_noise.get_noise_2d(wx + eps, wz) - _river_noise.get_noise_2d(wx - eps, wz)
+	var rz := _river_noise.get_noise_2d(wx, wz + eps) - _river_noise.get_noise_2d(wx, wz - eps)
+	var tangent := Vector2(-rz, rx)
+	var len_sq := tangent.length_squared()
+	if len_sq < 0.000001:
+		return Vector2(0.8, 0.6)
+	return tangent / sqrt(len_sq)

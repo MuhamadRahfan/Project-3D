@@ -257,10 +257,12 @@ func spawn_pickup_burst(pos: Vector3) -> void:
 
 func spawn_step_puff(pos: Vector3, in_water: bool = false) -> void:
 	if in_water:
-		_spawn_ring(Vector3(pos.x, pos.y + 0.12, pos.z), 1.45, Color(0.68, 0.94, 1.0, 0.68), 2.8)
-		for i in 4:
-			var v := Vector3(_rng.randf_range(-1.6, 1.6), _rng.randf_range(1.8, 3.2), _rng.randf_range(-1.6, 1.6))
-			_spawn_particle(pos + Vector3(0.0, 0.18, 0.0), v, Color(0.66, 0.92, 1.0), 0.4, 0.36, 11.0, Vector3.ONE * 0.55)
+		_spawn_ring(Vector3(pos.x, pos.y + 0.06, pos.z), 1.65, Color(0.76, 0.94, 0.98, 0.62), 2.3)
+		_spawn_ring(Vector3(pos.x, pos.y + 0.05, pos.z), 1.05, Color(0.88, 0.98, 1.0, 0.52), 3.4)
+		var drop_cnt := 4 if _active_mote_limit >= 14 else 2
+		for i in drop_cnt:
+			var v := Vector3(_rng.randf_range(-1.8, 1.8), _rng.randf_range(2.0, 3.6), _rng.randf_range(-1.8, 1.8))
+			_spawn_particle(pos + Vector3(0.0, 0.14, 0.0), v, Color(0.76, 0.94, 0.98), 0.25, 0.34, 12.0, Vector3.ONE * 0.45)
 	else:
 		for i in 3:
 			var v := Vector3(_rng.randf_range(-1.1, 1.1), _rng.randf_range(0.7, 1.6), _rng.randf_range(-1.1, 1.1))

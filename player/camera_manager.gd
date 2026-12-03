@@ -128,6 +128,230 @@ func set_fp_weapon_model(model_path: String) -> void:
 	_swap_timer = 0.24
 
 
+static func build_torch_visual(with_light: bool = true) -> Node3D:
+	var root := Node3D.new()
+	var shaft_mat := StandardMaterial3D.new()
+	shaft_mat.albedo_color = Color(0.46, 0.28, 0.14)
+	shaft_mat.roughness = 0.88
+
+	var wrap_mat := StandardMaterial3D.new()
+	wrap_mat.albedo_color = Color(0.28, 0.30, 0.34)
+	wrap_mat.roughness = 0.65
+	wrap_mat.metallic = 0.4
+
+	var flame_mat := StandardMaterial3D.new()
+	flame_mat.albedo_color = Color(1.0, 0.72, 0.22)
+	flame_mat.emission_enabled = true
+	flame_mat.emission = Color(1.0, 0.52, 0.12)
+	flame_mat.emission_energy_multiplier = 2.8
+
+	var shaft := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.028
+	sm.bottom_radius = 0.022
+	sm.height = 0.44
+	sm.radial_segments = 6
+	shaft.mesh = sm
+	shaft.position = Vector3(0.0, 0.14, -0.02)
+	shaft.material_override = shaft_mat
+	root.add_child(shaft)
+
+	var wrap := MeshInstance3D.new()
+	var wm := CylinderMesh.new()
+	wm.top_radius = 0.040
+	wm.bottom_radius = 0.032
+	wm.height = 0.09
+	wm.radial_segments = 6
+	wrap.mesh = wm
+	wrap.position = Vector3(0.0, 0.34, -0.02)
+	wrap.material_override = wrap_mat
+	root.add_child(wrap)
+
+	var flame := MeshInstance3D.new()
+	var fm := SphereMesh.new()
+	fm.radius = 0.055
+	fm.height = 0.14
+	fm.radial_segments = 8
+	fm.rings = 5
+	flame.mesh = fm
+	flame.position = Vector3(0.0, 0.44, -0.02)
+	flame.material_override = flame_mat
+	root.add_child(flame)
+
+	if with_light:
+		var light := OmniLight3D.new()
+		light.light_color = Color(1.0, 0.72, 0.34)
+		light.light_energy = 1.85
+		light.omni_range = 11.5
+		light.shadow_enabled = false
+		light.position = Vector3(0.0, 0.48, -0.04)
+		root.add_child(light)
+	return root
+
+
+func set_fp_held_prop(prop_kind: String) -> void:
+	if _fp_weapon_holder == null:
+		return
+	for ch in _fp_weapon_holder.get_children():
+		ch.queue_free()
+	if prop_kind == "":
+		_swap_timer = 0.18
+		return
+
+	var root := Node3D.new()
+	match prop_kind:
+		"torch":
+			root = CameraManager.build_torch_visual(true)
+			root.rotation_degrees = Vector3(-16.0, 10.0, 8.0)
+		"berries":
+			var bmat := StandardMaterial3D.new()
+			bmat.albedo_color = Color(0.92, 0.20, 0.34)
+			bmat.roughness = 0.28
+			var lmat := StandardMaterial3D.new()
+			lmat.albedo_color = Color(0.24, 0.68, 0.28)
+			lmat.roughness = 0.72
+			var sph := SphereMesh.new()
+			sph.radius = 0.055
+			sph.height = 0.11
+			sph.radial_segments = 8
+			sph.rings = 5
+			var offsets: Array[Vector3] = [
+				Vector3(-0.04, 0.06, -0.02),
+				Vector3(0.04, 0.06, -0.02),
+				Vector3(0.0, 0.11, -0.04),
+			]
+			for off in offsets:
+				var m := MeshInstance3D.new()
+				m.mesh = sph
+				m.position = off
+				m.material_override = bmat
+				root.add_child(m)
+			var leaf := MeshInstance3D.new()
+			var lm := BoxMesh.new()
+			lm.size = Vector3(0.11, 0.018, 0.06)
+			leaf.mesh = lm
+			leaf.position = Vector3(0.0, 0.15, -0.02)
+			leaf.rotation_degrees = Vector3(12.0, 20.0, -14.0)
+			leaf.material_override = lmat
+			root.add_child(leaf)
+		"wood":
+			var wmat := StandardMaterial3D.new()
+			wmat.albedo_color = Color(0.54, 0.34, 0.18)
+			wmat.roughness = 0.88
+			var lg_m := CylinderMesh.new()
+			lg_m.top_radius = 0.045
+			lg_m.bottom_radius = 0.048
+			lg_m.height = 0.28
+			lg_m.radial_segments = 7
+			var lg1 := MeshInstance3D.new()
+			lg1.mesh = lg_m
+			lg1.position = Vector3(0.0, 0.07, -0.04)
+			lg1.rotation_degrees = Vector3(14.0, 28.0, 76.0)
+			lg1.material_override = wmat
+			root.add_child(lg1)
+			var lg2 := MeshInstance3D.new()
+			lg2.mesh = lg_m
+			lg2.position = Vector3(0.02, 0.13, -0.05)
+			lg2.rotation_degrees = Vector3(8.0, -18.0, 82.0)
+			lg2.material_override = wmat
+			root.add_child(lg2)
+		"stone":
+			var smat := StandardMaterial3D.new()
+			smat.albedo_color = Color(0.56, 0.59, 0.63)
+			smat.roughness = 0.90
+			var rock := MeshInstance3D.new()
+			var rm := SphereMesh.new()
+			rm.radius = 0.095
+			rm.height = 0.15
+			rm.radial_segments = 7
+			rm.rings = 4
+			rock.mesh = rm
+			rock.position = Vector3(0.0, 0.09, -0.04)
+			rock.scale = Vector3(1.15, 0.85, 0.95)
+			rock.material_override = smat
+			root.add_child(rock)
+		"ore":
+			var omat := StandardMaterial3D.new()
+			omat.albedo_color = Color(0.26, 0.29, 0.35)
+			omat.roughness = 0.82
+			var cmat := StandardMaterial3D.new()
+			cmat.albedo_color = Color(0.28, 0.90, 1.0)
+			cmat.emission_enabled = true
+			cmat.emission = Color(0.22, 0.86, 1.0)
+			cmat.emission_energy_multiplier = 2.0
+			var base := MeshInstance3D.new()
+			var bm := SphereMesh.new()
+			bm.radius = 0.09
+			bm.height = 0.14
+			bm.radial_segments = 6
+			bm.rings = 4
+			base.mesh = bm
+			base.position = Vector3(0.0, 0.09, -0.04)
+			base.material_override = omat
+			root.add_child(base)
+			var cry := MeshInstance3D.new()
+			var cm := PrismMesh.new()
+			cm.size = Vector3(0.07, 0.14, 0.07)
+			cry.mesh = cm
+			cry.position = Vector3(0.02, 0.14, -0.05)
+			cry.rotation_degrees = Vector3(12.0, 20.0, -18.0)
+			cry.material_override = cmat
+			root.add_child(cry)
+		"campfire":
+			var wmat := StandardMaterial3D.new()
+			wmat.albedo_color = Color(0.50, 0.30, 0.16)
+			wmat.roughness = 0.88
+			var fmat := StandardMaterial3D.new()
+			fmat.albedo_color = Color(1.0, 0.56, 0.14)
+			fmat.emission_enabled = true
+			fmat.emission = Color(1.0, 0.48, 0.10)
+			fmat.emission_energy_multiplier = 2.0
+			var log_m := CylinderMesh.new()
+			log_m.top_radius = 0.026
+			log_m.bottom_radius = 0.028
+			log_m.height = 0.26
+			log_m.radial_segments = 6
+			for i in range(2):
+				var lg := MeshInstance3D.new()
+				lg.mesh = log_m
+				lg.position = Vector3(0.0, 0.05, -0.03)
+				lg.rotation_degrees = Vector3(0.0, 45.0 if i == 0 else -45.0, 90.0)
+				lg.material_override = wmat
+				root.add_child(lg)
+			var flame := MeshInstance3D.new()
+			var fm := SphereMesh.new()
+			fm.radius = 0.065
+			fm.height = 0.15
+			fm.radial_segments = 8
+			fm.rings = 5
+			flame.mesh = fm
+			flame.position = Vector3(0.0, 0.12, -0.03)
+			flame.material_override = fmat
+			root.add_child(flame)
+		"shelter":
+			var pmat := StandardMaterial3D.new()
+			pmat.albedo_color = Color(0.58, 0.39, 0.21)
+			pmat.roughness = 0.86
+			var plank := BoxMesh.new()
+			plank.size = Vector3(0.048, 0.22, 0.042)
+			for i in range(3):
+				var p := MeshInstance3D.new()
+				p.mesh = plank
+				p.position = Vector3((float(i) - 1.0) * 0.055, 0.10, -0.04)
+				p.material_override = pmat
+				root.add_child(p)
+			var bar := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.20, 0.035, 0.055)
+			bar.mesh = bm
+			bar.position = Vector3(0.0, 0.09, -0.04)
+			bar.material_override = pmat
+			root.add_child(bar)
+
+	_fp_weapon_holder.add_child(root)
+	_swap_timer = 0.22
+
+
 func trigger_fp_swing(style: int = 1) -> void:
 	_swing_style = style
 	_swing_duration = 0.34 if style == 3 else 0.27
@@ -201,13 +425,8 @@ func _input(event: InputEvent) -> void:
 			_sway_offset.y = clampf(_sway_offset.y + mm.relative.y * 0.0012, -0.07, 0.07)
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
-		var vp_size := get_viewport().get_visible_rect().size
-		if st.pressed:
-			if _look_touch_index == -1 and st.position.x > vp_size.x * 0.44 and st.position.y > vp_size.y * 0.16:
-				_look_touch_index = st.index
-		else:
-			if st.index == _look_touch_index:
-				_look_touch_index = -1
+		if not st.pressed and st.index == _look_touch_index:
+			_look_touch_index = -1
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
 		if sd.index == _look_touch_index:
@@ -215,6 +434,17 @@ func _input(event: InputEvent) -> void:
 			pitch = clampf(pitch - sd.relative.y * touch_sensitivity, min_pitch, max_pitch)
 			_sway_offset.x = clampf(_sway_offset.x - sd.relative.x * 0.0018, -0.09, 0.09)
 			_sway_offset.y = clampf(_sway_offset.y + sd.relative.y * 0.0015, -0.07, 0.07)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not look_enabled or get_tree().paused:
+		return
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed and _look_touch_index == -1:
+			var vp_size := get_viewport().get_visible_rect().size
+			if st.position.x > vp_size.x * 0.36 and st.position.y > vp_size.y * 0.14:
+				_look_touch_index = st.index
 
 
 func update_rig(delta: float, is_moving: bool, is_sprinting: bool, strafe_input: float = 0.0) -> void:
@@ -326,3 +556,7 @@ func get_aim_direction() -> Vector3:
 	if camera != null:
 		return (-camera.global_transform.basis.z).normalized()
 	return get_forward_flat()
+
+
+func get_camera_world_position() -> Vector3:
+	return camera.global_position if camera != null else global_position + Vector3(0.0, _base_head_y, 0.0)

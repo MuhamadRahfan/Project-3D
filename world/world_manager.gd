@@ -140,12 +140,23 @@ func _process(delta: float) -> void:
 
 	environment_manager.update_environment(delta, ppos, cur_biome)
 
-	# Drive live Terrain, Water, Foliage Wind shaders & 3D VFX from Weather + Day/Night
+	# Drive live Terrain, Water, Foliage Wind shaders & 3D VFX from Weather + Day/Night + Player Ripples
 	var wm := environment_manager.weather_manager
 	var wind_dir := wm.wind_direction if wm != null else Vector2(0.8, 0.5)
 	var wind_str := wm.wind_strength if wm != null else 1.5
 	var rain_f := wm.rain_intensity if wm != null else 0.0
-	chunk_manager.update_shader_uniforms(rain_f, rain_f, environment_manager.night_factor, wind_dir)
+	chunk_manager.update_shader_uniforms(
+		rain_f,
+		rain_f,
+		environment_manager.night_factor,
+		wind_dir,
+		environment_manager.get_sun_direction(),
+		environment_manager.get_sun_color(),
+		environment_manager.get_sky_horizon_color(),
+		environment_manager.get_sky_top_color(),
+		ppos,
+		player.water_ripple_strength
+	)
 	vegetation_manager.update_wind_uniforms(wind_dir, wind_str, ppos)
 	if vfx_manager != null:
 		vfx_manager.update_vfx(delta, ppos, cur_biome.biome_id, environment_manager.night_factor, wind_dir, wind_str)

@@ -19,6 +19,7 @@ const SCRIPTS_TO_CHECK: Array[String] = [
 	"res://world/survival_enemy.gd",
 	"res://world/world_manager.gd",
 	"res://player/camera_manager.gd",
+	"res://player/hotbar_icon.gd",
 	"res://player/player_controller.gd",
 	"res://player/survival_hud.gd",
 	"res://scripts/game_config.gd",

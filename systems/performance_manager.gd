@@ -25,6 +25,7 @@ const ANDROID_PRESETS := {
 		"shadows_enabled": false,
 		"camera_far": 115.0,
 		"vfx_scale": 0.40,
+		"water_quality": 0,
 	},
 	Preset.MEDIUM: {
 		"name": "Medium",
@@ -43,6 +44,7 @@ const ANDROID_PRESETS := {
 		"shadows_enabled": false,
 		"camera_far": 150.0,
 		"vfx_scale": 0.68,
+		"water_quality": 1,
 	},
 	Preset.HIGH: {
 		"name": "High",
@@ -61,6 +63,7 @@ const ANDROID_PRESETS := {
 		"shadows_enabled": false,
 		"camera_far": 185.0,
 		"vfx_scale": 0.95,
+		"water_quality": 1,
 	},
 	Preset.ULTRA: {
 		"name": "Ultra",
@@ -79,6 +82,7 @@ const ANDROID_PRESETS := {
 		"shadows_enabled": true,
 		"camera_far": 225.0,
 		"vfx_scale": 1.0,
+		"water_quality": 2,
 	},
 }
 
@@ -100,6 +104,7 @@ const PC_PRESETS := {
 		"shadows_enabled": false,
 		"camera_far": 145.0,
 		"vfx_scale": 0.60,
+		"water_quality": 1,
 	},
 	Preset.MEDIUM: {
 		"name": "Medium",
@@ -118,6 +123,7 @@ const PC_PRESETS := {
 		"shadows_enabled": false,
 		"camera_far": 185.0,
 		"vfx_scale": 0.85,
+		"water_quality": 2,
 	},
 	Preset.HIGH: {
 		"name": "High",
@@ -136,6 +142,7 @@ const PC_PRESETS := {
 		"shadows_enabled": true,
 		"camera_far": 230.0,
 		"vfx_scale": 1.0,
+		"water_quality": 2,
 	},
 	Preset.ULTRA: {
 		"name": "Ultra",
@@ -154,6 +161,7 @@ const PC_PRESETS := {
 		"shadows_enabled": true,
 		"camera_far": 280.0,
 		"vfx_scale": 1.0,
+		"water_quality": 3,
 	},
 }
 

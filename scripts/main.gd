@@ -40,6 +40,8 @@ func _connect_signals() -> void:
 		_hud.show_toast("Camera: " + m)
 	)
 	_hud.swap_weapon_pressed.connect(p.swap_weapon)
+	_hud.hotbar_slot_selected.connect(func(idx: int): p.select_hotbar_slot(idx, true))
+	_hud.hotbar_item_assigned.connect(p.assign_item_to_hotbar)
 	_hud.eat_pressed.connect(p.eat_berry)
 	_hud.build_campfire_pressed.connect(func(): p.try_build_structure("campfire"))
 	_hud.build_shelter_pressed.connect(func(): p.try_build_structure("shelter"))
@@ -67,6 +69,7 @@ func _connect_signals() -> void:
 	p.inventory_changed.connect(_hud.set_inventory)
 	p.resource_gained.connect(_hud.show_pickup_notice)
 	p.loadout_changed.connect(_hud.set_loadout)
+	p.hotbar_changed.connect(_hud.set_hotbar_state)
 	p.action_message.connect(_hud.show_toast)
 	p.hit_confirmed.connect(_hud.flash_hitmarker)
 	p.damaged_flash.connect(_hud.flash_damage)
@@ -80,6 +83,12 @@ func _connect_signals() -> void:
 func _process(_delta: float) -> void:
 	if _world != null and _world.player != null and not get_tree().paused:
 		_world.player.move_input = _hud.joystick.output
+		if _world.player.camera_manager != null:
+			var cam_y := _world.player.camera_manager.get_camera_world_position().y
+			var sub_depth := _world.get_sea_level() - cam_y
+			_hud.set_underwater_depth(sub_depth)
+			if _world.environment_manager != null:
+				_world.environment_manager.set_underwater_state(sub_depth > 0.04)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -90,14 +99,38 @@ func _unhandled_input(event: InputEvent) -> void:
 		var kev := event as InputEventKey
 		if kev.pressed and not kev.echo:
 			if kev.keycode == KEY_ESCAPE:
-				if _hud.is_menu_open():
+				if _hud.is_inventory_open():
+					_hud.close_inventory()
+				elif _hud.is_menu_open():
 					_hud.close_menu()
 				else:
 					_hud.open_menu()
 				return
+			if kev.keycode == KEY_I:
+				if not _hud.is_menu_open():
+					_hud.toggle_inventory()
+				return
 			if get_tree().paused:
 				return
 			match kev.keycode:
+				KEY_1:
+					_world.player.select_hotbar_slot(0, false)
+				KEY_2:
+					_world.player.select_hotbar_slot(1, false)
+				KEY_3:
+					_world.player.select_hotbar_slot(2, false)
+				KEY_4:
+					_world.player.select_hotbar_slot(3, false)
+				KEY_5:
+					_world.player.select_hotbar_slot(4, false)
+				KEY_6:
+					_world.player.select_hotbar_slot(5, false)
+				KEY_7:
+					_world.player.select_hotbar_slot(6, false)
+				KEY_8:
+					_world.player.select_hotbar_slot(7, false)
+				KEY_9:
+					_world.player.select_hotbar_slot(8, false)
 				KEY_SPACE:
 					_world.player.trigger_jump()
 				KEY_E:
@@ -105,7 +138,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_V:
 					var m := _world.player.camera_manager.toggle_camera_mode()
 					_hud.show_toast("Camera: " + m)
-				KEY_R, KEY_TAB:
+				KEY_Q, KEY_R, KEY_TAB:
 					_world.player.swap_weapon()
 				KEY_F:
 					_world.player.eat_berry()
@@ -119,11 +152,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		if get_tree().paused:
 			return
 		var mb := event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-			if not (OS.has_feature("android") or OS.has_feature("ios")):
-				if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
-					Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
-				_world.player.trigger_manual_attack()
+		if mb.pressed:
+			if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_world.player.cycle_hotbar(-1)
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_world.player.cycle_hotbar(1)
+			elif mb.button_index == MOUSE_BUTTON_LEFT:
+				if not (OS.has_feature("android") or OS.has_feature("ios")):
+					if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+						Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+					_world.player.trigger_manual_attack()
 
 
 func _on_player_died() -> void:
