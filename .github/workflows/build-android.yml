@@ -143,7 +143,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="mvp-v0.1.0-${SHORT_SHA}"
+          TAG="rpg-v0.5.0-${SHORT_SHA}"
           gh release create "$TAG" build/BonefallGrove.apk \
             --title "Bonefall Grove ${TAG}" \
-            --notes "Automated debug APK build from commit ${GITHUB_SHA}."
+            --notes "Stylized Nature Open-World Action RPG (v0.5.0) debug APK from commit ${GITHUB_SHA}."

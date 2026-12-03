@@ -2,30 +2,42 @@ class_name Player
 extends CharacterBody3D
 
 signal hp_changed(current_hp: float, max_hp: float)
-signal weapon_changed(weapon_name: String)
+signal xp_changed(current_xp: int, needed_xp: int, current_level: int)
+signal leveled_up(new_level: int)
+signal loadout_changed(active_name: String, active_color: Color, backup_name: String, has_backup: bool)
+signal ult_changed(charge: float, max_charge: float)
 signal died
 
 var hero_id: String = "Knight"
-var max_hp: float = 150.0
-var hp: float = 150.0
-var move_speed: float = 5.8
-var base_damage: float = 26.0
-var base_attack_cd: float = 0.62
-var base_attack_range: float = 2.9
+var level: int = 1
+var xp: int = 0
+var xp_to_next: int = GameConfig.XP_BASE
+var shrines_blessed: int = 0
+var max_hp: float = 165.0
+var hp: float = 165.0
+var move_speed: float = 6.4
+var base_damage: float = 28.0
+var base_attack_cd: float = 0.60
+var base_attack_range: float = 3.0
 var attack_speed_mult: float = 1.0
-var armor: float = 3.0
-var crit_chance: float = 0.10
+var armor: float = 3.5
+var crit_chance: float = 0.12
 var lifesteal_ratio: float = 0.0
-var pickup_radius: float = 3.2
+var pickup_radius: float = 3.6
 var projectile_count: int = 1
-var dodge_cd: float = 2.0
-var skill_cd: float = 5.5
+var dodge_cd: float = 1.8
+var skill_cd: float = 5.2
 
 var weapon_id: String = "sword_A"
 var weapon_type: String = "melee"
 var weapon_dmg_mult: float = 1.0
 var weapon_spd_mult: float = 1.0
 var weapon_range_bonus: float = 0.0
+var weapon_slots: Array[String] = ["sword_A", ""]
+var active_weapon_slot: int = 0
+
+var ult_charge: float = 0.0
+const ULT_MAX := 100.0
 
 var move_input: Vector2 = Vector2.ZERO
 
@@ -37,6 +49,7 @@ var _hand_l_attach: BoneAttachment3D = null
 var _meshes: Array[MeshInstance3D] = []
 var _flash_mat: StandardMaterial3D = null
 var _col_shape: CollisionShape3D = null
+var _compass_pivot: Node3D = null
 
 var _attack_timer: float = 0.0
 var _dodge_timer: float = 0.0
@@ -44,6 +57,11 @@ var _skill_timer: float = 0.0
 var _iframe_timer: float = 0.0
 var _flash_timer: float = 0.0
 var _action_lock_timer: float = 0.0
+var _combo_step: int = 0
+var _combo_reset_timer: float = 0.0
+var _aegis_timer: float = 0.0
+var _fury_timer: float = 0.0
+var _surge_timer: float = 0.0
 var _dash_vel: Vector3 = Vector3.ZERO
 var _dash_is_charge: bool = false
 var _charge_hit_ids: Dictionary = {}
@@ -53,7 +71,7 @@ var _current_anim: String = ""
 
 func _ready() -> void:
 	collision_layer = 1
-	collision_mask = 2
+	collision_mask = 2 | 4
 	_flash_mat = Combat.get_flash_material()
 
 	_col_shape = CollisionShape3D.new()
@@ -64,11 +82,58 @@ func _ready() -> void:
 	_col_shape.position = Vector3(0.0, 0.82, 0.0)
 	add_child(_col_shape)
 
+	_build_quest_compass()
+
+
+func _build_quest_compass() -> void:
+	_compass_pivot = Node3D.new()
+	_compass_pivot.top_level = true
+	_compass_pivot.visible = false
+	add_child(_compass_pivot)
+
+	var arrow_mi := MeshInstance3D.new()
+	var prism := PrismMesh.new()
+	prism.size = Vector3(0.55, 0.72, 0.14)
+	arrow_mi.mesh = prism
+	arrow_mi.position = Vector3(0.0, 0.16, 1.65)
+	arrow_mi.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	var amat := StandardMaterial3D.new()
+	amat.albedo_color = Color(1.0, 0.88, 0.28, 0.90)
+	amat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	amat.emission_enabled = true
+	amat.emission = Color(1.0, 0.84, 0.22)
+	amat.emission_energy_multiplier = 2.0
+	amat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	arrow_mi.material_override = amat
+	_compass_pivot.add_child(arrow_mi)
+
+
+func update_quest_compass(target_pos: Vector3, has_target: bool) -> void:
+	if _compass_pivot == null:
+		return
+	if not has_target or _is_dead:
+		_compass_pivot.visible = false
+		return
+	var diff := target_pos - global_position
+	diff.y = 0.0
+	if diff.length() < 4.5:
+		_compass_pivot.visible = false
+		return
+	_compass_pivot.visible = true
+	_compass_pivot.global_position = Vector3(global_position.x, 0.0, global_position.z)
+	_compass_pivot.rotation.y = atan2(diff.x, diff.z)
+
 
 func setup_hero(arena: Node, p_hero_id: String) -> void:
 	_arena_ref = arena
 	hero_id = p_hero_id
 	var cfg: Dictionary = GameConfig.HEROES.get(hero_id, GameConfig.HEROES["Knight"])
+
+	level = 1
+	xp = 0
+	xp_to_next = GameConfig.XP_BASE
+	shrines_blessed = 0
+	ult_charge = 35.0
 
 	max_hp = float(cfg["max_hp"])
 	hp = max_hp
@@ -80,7 +145,7 @@ func setup_hero(arena: Node, p_hero_id: String) -> void:
 	armor = float(cfg["armor"])
 	crit_chance = float(cfg["crit_chance"])
 	lifesteal_ratio = 0.0
-	pickup_radius = 3.2
+	pickup_radius = 3.6
 	projectile_count = 1
 	dodge_cd = float(cfg["dodge_cd"])
 	skill_cd = float(cfg["skill_cd"])
@@ -91,15 +156,26 @@ func setup_hero(arena: Node, p_hero_id: String) -> void:
 	_iframe_timer = 0.0
 	_flash_timer = 0.0
 	_action_lock_timer = 0.0
+	_combo_step = 0
+	_combo_reset_timer = 0.0
+	_aegis_timer = 0.0
+	_fury_timer = 0.0
+	_surge_timer = 0.0
 	_dash_vel = Vector3.ZERO
 	_dash_is_charge = false
 	_is_dead = false
 	_current_anim = ""
 	_col_shape.disabled = false
 
+	var start_w: String = String(cfg["weapon_id"])
+	weapon_slots.assign([start_w, ""])
+	active_weapon_slot = 0
+
 	_mount_hero_model(cfg)
-	equip_weapon(String(cfg["weapon_id"]))
+	equip_weapon(start_w)
 	hp_changed.emit(hp, max_hp)
+	xp_changed.emit(xp, xp_to_next, level)
+	ult_changed.emit(ult_charge, ULT_MAX)
 
 
 func _mount_hero_model(cfg: Dictionary) -> void:
@@ -155,17 +231,46 @@ func _configure_loops(ap: AnimationPlayer) -> void:
 			anim.loop_mode = Animation.LOOP_NONE
 
 
+func pickup_weapon(new_weapon_id: String) -> String:
+	if not GameConfig.WEAPONS.has(new_weapon_id):
+		return "invalid"
+	if weapon_slots[0] == new_weapon_id or weapon_slots[1] == new_weapon_id:
+		return "duplicate"
+	if weapon_slots[1] == "":
+		weapon_slots[1] = new_weapon_id
+		active_weapon_slot = 1
+		equip_weapon(new_weapon_id)
+		return "added"
+	weapon_slots[active_weapon_slot] = new_weapon_id
+	equip_weapon(new_weapon_id)
+	return "replaced"
+
+
+func swap_weapon() -> void:
+	if _is_dead or get_tree().paused:
+		return
+	var other_slot: int = 1 - active_weapon_slot
+	if weapon_slots[other_slot] == "":
+		return
+	active_weapon_slot = other_slot
+	equip_weapon(weapon_slots[active_weapon_slot])
+	_attack_timer = minf(_attack_timer, 0.10)
+	AudioManager.play_sfx("click", -2.0, 0.08)
+	if _arena_ref != null:
+		_arena_ref.spawn_burst_ring(global_position, 1.9, Color(0.75, 0.94, 1.0, 0.55))
+
+
 func equip_weapon(new_weapon_id: String) -> void:
 	if not GameConfig.WEAPONS.has(new_weapon_id):
 		return
 	weapon_id = new_weapon_id
+	weapon_slots[active_weapon_slot] = new_weapon_id
 	var w: Dictionary = GameConfig.WEAPONS[new_weapon_id]
 	weapon_type = String(w["weapon_type"])
 	weapon_dmg_mult = float(w["damage_mult"])
 	weapon_spd_mult = float(w["speed_mult"])
 	weapon_range_bonus = float(w["range_bonus"])
 
-	# Keep shield in left hand unless equipping a 2H bow in handslot.l
 	var hand: String = String(w.get("hand", "r"))
 	if hand == "l":
 		_clear_children(_hand_l_attach)
@@ -185,7 +290,19 @@ func equip_weapon(new_weapon_id: String) -> void:
 		if target_attach != null:
 			target_attach.add_child(w_scene.instantiate())
 
-	weapon_changed.emit(String(w["name"]))
+	_emit_loadout_state()
+
+
+func _emit_loadout_state() -> void:
+	var active_w: Dictionary = GameConfig.WEAPONS.get(weapon_id, {})
+	var rarity: String = String(active_w.get("rarity", "Common"))
+	var rcol: Color = GameConfig.RARITY_COLORS.get(rarity, Color(0.85, 0.92, 0.74))
+	var active_label := "[%s] %s" % [rarity, String(active_w.get("name", weapon_id))] if rarity != "Common" else String(active_w.get("name", weapon_id))
+
+	var backup_id: String = weapon_slots[1 - active_weapon_slot]
+	var has_backup := backup_id != "" and GameConfig.WEAPONS.has(backup_id)
+	var backup_label := String((GameConfig.WEAPONS[backup_id] as Dictionary)["name"]) if has_backup else ""
+	loadout_changed.emit(active_label, rcol, backup_label, has_backup)
 
 
 func is_alive() -> bool:
@@ -200,6 +317,23 @@ func get_skill_cooldown_ratio() -> float:
 	return clampf(_skill_timer / maxf(skill_cd, 0.01), 0.0, 1.0)
 
 
+func get_ult_ratio() -> float:
+	return clampf(ult_charge / ULT_MAX, 0.0, 1.0)
+
+
+func add_ult_charge(amount: float) -> void:
+	if _is_dead or amount <= 0.0:
+		return
+	var prev := ult_charge
+	ult_charge = minf(ULT_MAX, ult_charge + amount)
+	if ult_charge != prev:
+		ult_changed.emit(ult_charge, ULT_MAX)
+		if prev < ULT_MAX and ult_charge >= ULT_MAX:
+			AudioManager.play_sfx("upgrade", -4.0, 0.12)
+			if _arena_ref != null:
+				_arena_ref.spawn_burst_ring(global_position, 2.8, Color(1.0, 0.88, 0.28, 0.85))
+
+
 func _physics_process(delta: float) -> void:
 	if _is_dead or _arena_ref == null:
 		return
@@ -209,13 +343,20 @@ func _physics_process(delta: float) -> void:
 	_skill_timer = maxf(0.0, _skill_timer - delta)
 	_iframe_timer = maxf(0.0, _iframe_timer - delta)
 	_action_lock_timer = maxf(0.0, _action_lock_timer - delta)
+	_aegis_timer = maxf(0.0, _aegis_timer - delta)
+	_fury_timer = maxf(0.0, _fury_timer - delta)
+	_surge_timer = maxf(0.0, _surge_timer - delta)
+
+	if _combo_reset_timer > 0.0:
+		_combo_reset_timer -= delta
+		if _combo_reset_timer <= 0.0:
+			_combo_step = 0
 
 	if _flash_timer > 0.0:
 		_flash_timer -= delta
 		if _flash_timer <= 0.0:
 			_clear_flash()
 
-	# Keyboard quick triggers for testing
 	if Input.is_action_just_pressed("ui_accept"):
 		trigger_dodge()
 
@@ -234,7 +375,8 @@ func _physics_process(delta: float) -> void:
 	if move_dir.length() > 1.0:
 		move_dir = move_dir.normalized()
 
-	velocity = move_dir * move_speed
+	var spd_bonus := 1.28 if _surge_timer > 0.0 else 1.0
+	velocity = move_dir * (move_speed * spd_bonus)
 	move_and_slide()
 	_clamp_inside_arena()
 
@@ -260,24 +402,36 @@ func _physics_process(delta: float) -> void:
 
 func _get_effective_range() -> float:
 	if weapon_type == "melee":
-		return maxf(2.7, base_attack_range if hero_id == "Knight" else 3.2) + weapon_range_bonus
+		return maxf(2.7, base_attack_range if (hero_id == "Knight" or hero_id == "Barbarian") else 3.1) + weapon_range_bonus
 	return maxf(11.5, base_attack_range) + weapon_range_bonus
 
 
 func _perform_auto_attack(aim_dir: Vector3) -> void:
-	var cd := base_attack_cd / (attack_speed_mult * weapon_spd_mult)
-	_attack_timer = maxf(0.18, cd)
-	_action_lock_timer = 0.22
+	_combo_step = (_combo_step % 3) + 1
+	_combo_reset_timer = 2.2
+	var is_finisher := (_combo_step == 3)
 
-	var calc := Combat.compute_damage(base_damage * weapon_dmg_mult, crit_chance, 0.0)
+	var buff_spd := 1.35 if (_fury_timer > 0.0 or _surge_timer > 0.0) else 1.0
+	var cd := base_attack_cd / (attack_speed_mult * weapon_spd_mult * buff_spd)
+	_attack_timer = maxf(0.16, cd * (1.12 if is_finisher else 1.0))
+	_action_lock_timer = 0.24 if is_finisher else 0.19
+
+	var combo_mult := 1.45 if is_finisher else (1.12 if _combo_step == 2 else 1.0)
+	var bonus_crit := 0.25 if is_finisher else 0.0
+	var active_ls := lifesteal_ratio + (0.08 if _fury_timer > 0.0 else 0.0)
+
+	var calc := Combat.compute_damage(base_damage * weapon_dmg_mult * combo_mult, minf(0.95, crit_chance + bonus_crit), 0.0)
 	var dmg: float = float(calc["amount"])
 	var is_crit: bool = bool(calc["is_crit"])
+	add_ult_charge(6.0 if is_finisher else 3.5)
 
 	if weapon_type == "melee":
-		_play_anim("Melee_1H_Attack_Slice_Horizontal", true)
-		AudioManager.play_sfx("swing", -5.0, 0.1)
-		var cleave_r := _get_effective_range() + 0.55
-		_arena_ref.spawn_burst_ring(global_position + aim_dir * 1.1, cleave_r * 0.65, Color(0.85, 0.92, 1.0, 0.5))
+		var anim_s := "Melee_1H_Attack_Jump_Chop" if is_finisher else ("Melee_1H_Attack_Slice_Diagonal" if _combo_step == 2 else "Melee_1H_Attack_Slice_Horizontal")
+		_play_anim(anim_s, true)
+		AudioManager.play_sfx("swing", -4.0 if is_finisher else -5.5, 0.12)
+		var cleave_r := _get_effective_range() + (1.25 if is_finisher else 0.55)
+		var ring_col := Color(1.0, 0.88, 0.36, 0.72) if is_finisher else Color(0.85, 0.92, 1.0, 0.48)
+		_arena_ref.spawn_burst_ring(global_position + aim_dir * 1.15, cleave_r * 0.72, ring_col)
 		var enemies: Array = _arena_ref.get_active_enemies()
 		for e in enemies:
 			if not e.is_targetable():
@@ -287,30 +441,44 @@ func _perform_auto_attack(aim_dir: Vector3) -> void:
 			var d := to_e.length()
 			if d <= cleave_r + e.hit_radius:
 				var dot := aim_dir.dot(to_e.normalized()) if d > 0.1 else 1.0
-				if dot > 0.15 or d < 1.65:
-					var dd := Combat.DamageData.new(dmg, is_crit, self, to_e.normalized() * 5.2, lifesteal_ratio)
+				if is_finisher or dot > 0.15 or d < 1.65:
+					var kb_pow := 8.5 if is_finisher else 5.2
+					var dd := Combat.DamageData.new(dmg, is_crit, self, to_e.normalized() * kb_pow, active_ls)
 					e.take_damage(dd)
-		# Multishot/Echo bonus for melee: fires arcane slash waves!
-		if projectile_count > 1:
-			for i in range(projectile_count - 1):
-				var spread := (i - (projectile_count - 2) * 0.5) * 0.22
+		if projectile_count > 1 or is_finisher:
+			var wave_cnt := maxi(1, projectile_count - 1) if projectile_count > 1 else 1
+			for i in range(wave_cnt):
+				var spread := (i - (wave_cnt - 1) * 0.5) * 0.22
 				var sdir := aim_dir.rotated(Vector3.UP, spread)
 				_arena_ref.spawn_projectile(
-					global_position + sdir * 0.8, sdir, Projectile.Kind.MAGIC_BOLT, true, 14.0, dmg * 0.65, is_crit, lifesteal_ratio
+					global_position + sdir * 0.8, sdir, Projectile.Kind.MAGIC_BOLT, true, 15.0, dmg * 0.65, is_crit, active_ls
 				)
 	elif weapon_type == "bow":
 		_play_anim("Ranged_Bow_Release", true)
-		AudioManager.play_sfx("bow", -5.0, 0.1)
-		_fire_spread(aim_dir, Projectile.Kind.ARROW, 20.0, dmg, is_crit, 0)
+		AudioManager.play_sfx("bow", -4.5 if is_finisher else -5.5, 0.1)
+		if is_finisher:
+			_arena_ref.spawn_burst_ring(global_position + aim_dir * 0.9, 1.6, Color(0.55, 1.0, 0.55, 0.60))
+		_fire_spread(aim_dir, Projectile.Kind.ARROW, 21.0, dmg, is_crit, 1 if is_finisher else 0, 1 if is_finisher else 0, active_ls)
 	else:
 		_play_anim("Ranged_Magic_Shoot", true)
-		AudioManager.play_sfx("magic", -5.0, 0.1)
-		_fire_spread(aim_dir, Projectile.Kind.MAGIC_BOLT, 15.5, dmg, is_crit, 0)
+		AudioManager.play_sfx("magic", -4.5 if is_finisher else -5.5, 0.1)
+		if is_finisher:
+			_arena_ref.spawn_burst_ring(global_position + aim_dir * 0.9, 1.8, Color(0.85, 0.55, 1.0, 0.65))
+		_fire_spread(aim_dir, Projectile.Kind.MAGIC_BOLT, 16.5, dmg, is_crit, 1 if is_finisher else 0, 1 if is_finisher else 0, active_ls)
 
 
-func _fire_spread(dir: Vector3, kind: Projectile.Kind, speed: float, dmg: float, is_crit: bool, pierce: int) -> void:
-	var count := maxi(1, projectile_count)
-	var step := 0.16
+func _fire_spread(
+	dir: Vector3,
+	kind: Projectile.Kind,
+	speed: float,
+	dmg: float,
+	is_crit: bool,
+	pierce: int,
+	extra_count: int = 0,
+	active_ls: float = 0.0
+) -> void:
+	var count := maxi(1, projectile_count + extra_count)
+	var step := 0.15
 	for i in count:
 		var offset := (float(i) - float(count - 1) * 0.5) * step
 		var sdir := dir.rotated(Vector3.UP, offset)
@@ -322,7 +490,7 @@ func _fire_spread(dir: Vector3, kind: Projectile.Kind, speed: float, dmg: float,
 			speed,
 			dmg,
 			is_crit,
-			lifesteal_ratio,
+			active_ls,
 			pierce
 		)
 
@@ -352,6 +520,7 @@ func trigger_skill() -> void:
 		return
 	_skill_timer = skill_cd
 	_action_lock_timer = 0.38
+	add_ult_charge(10.0)
 
 	var target := _find_nearest_enemy()
 	var dir := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
@@ -406,10 +575,128 @@ func trigger_skill() -> void:
 				0,
 				4.4
 			)
+		"Barbarian":
+			_iframe_timer = 0.42
+			_play_anim("Melee_2H_Attack_Spin", true)
+			AudioManager.play_sfx("swing", -2.0, 0.06)
+			_arena_ref.spawn_burst_ring(global_position, 4.9, Color(1.0, 0.52, 0.18, 0.85))
+			var ww_dmg := base_damage * weapon_dmg_mult * 2.45
+			var enemies: Array = _arena_ref.get_active_enemies()
+			for e_v in enemies:
+				var e := e_v as Enemy
+				if e == null or not e.is_targetable():
+					continue
+				var diff: Vector3 = e.global_position - global_position
+				diff.y = 0.0
+				if diff.length() <= 4.9 + e.hit_radius:
+					var push_d := diff.normalized() if diff.length() > 0.05 else Vector3.FORWARD
+					var dd := Combat.DamageData.new(ww_dmg, true, self, push_d * 12.5, lifesteal_ratio)
+					e.take_damage(dd)
+		"Rogue":
+			_iframe_timer = 0.50
+			_dash_is_charge = true
+			_charge_hit_ids.clear()
+			_dash_vel = dir * 23.5
+			_play_anim("Melee_Dualwield_Attack_Slice", true)
+			AudioManager.play_sfx("dodge", -2.0, 0.10)
+			_arena_ref.spawn_burst_ring(global_position, 2.8, Color(1.0, 0.82, 0.25, 0.78))
+		"Rogue_Hooded":
+			_play_anim("Ranged_Magic_Shoot", true)
+			AudioManager.play_sfx("magic", -3.0, 0.08)
+			heal(max_hp * 0.12)
+			_arena_ref.spawn_burst_ring(global_position, 2.8, Color(0.28, 0.96, 0.68, 0.75))
+			var fan_count := 5 + (projectile_count - 1) * 2
+			var v_dmg := base_damage * weapon_dmg_mult * 1.48
+			for i in fan_count:
+				var angle := (float(i) - float(fan_count - 1) * 0.5) * 0.16
+				var sdir := dir.rotated(Vector3.UP, angle)
+				_arena_ref.spawn_projectile(
+					global_position + sdir * 0.8,
+					sdir,
+					Projectile.Kind.MAGIC_BOLT,
+					true,
+					19.0,
+					v_dmg,
+					true,
+					maxf(0.06, lifesteal_ratio),
+					2
+				)
+
+
+func trigger_ultimate() -> void:
+	if _is_dead or get_tree().paused or ult_charge < ULT_MAX or _arena_ref == null:
+		return
+	ult_charge = 0.0
+	ult_changed.emit(ult_charge, ULT_MAX)
+	_iframe_timer = 0.85
+	_action_lock_timer = 0.48
+	_arena_ref.add_camera_shake(0.85)
+	AudioManager.play_sfx("explosion", -2.0, 0.06)
+
+	var base_u := base_damage * weapon_dmg_mult
+	match hero_id:
+		"Knight":
+			_aegis_timer = 4.0
+			heal(max_hp * 0.35)
+			_play_anim("Melee_Block_Attack", true)
+			_arena_ref.spawn_burst_ring(global_position, 7.6, Color(1.0, 0.88, 0.32, 0.92))
+			_aoe_damage(7.6, base_u * 3.8, 16.0, lifesteal_ratio)
+		"Ranger":
+			_play_anim("Ranged_Bow_Release_Up", true)
+			_arena_ref.spawn_burst_ring(global_position, 4.5, Color(0.45, 1.0, 0.52, 0.85))
+			for i in 16:
+				var ang := (float(i) / 16.0) * TAU
+				var sdir := Vector3(sin(ang), 0.0, cos(ang))
+				_arena_ref.spawn_projectile(
+					global_position + sdir * 0.8, sdir, Projectile.Kind.ARROW, true, 23.0, base_u * 2.2, true, lifesteal_ratio, 3
+				)
+		"Barbarian":
+			_fury_timer = 5.0
+			_play_anim("Melee_2H_Attack_Spin", true)
+			_arena_ref.spawn_burst_ring(global_position, 8.2, Color(1.0, 0.42, 0.14, 0.94))
+			_aoe_damage(8.2, base_u * 4.4, 18.0, lifesteal_ratio + 0.10)
+		"Mage":
+			_play_anim("Ranged_Magic_Spellcasting", true)
+			_arena_ref.spawn_burst_ring(global_position, 4.6, Color(0.95, 0.45, 1.0, 0.88))
+			for i in 6:
+				var ang := (float(i) / 6.0) * TAU + rotation.y
+				var sdir := Vector3(sin(ang), 0.0, cos(ang))
+				_arena_ref.spawn_projectile(
+					global_position + sdir * 1.0, sdir, Projectile.Kind.FIREBALL, true, 13.5, base_u * 2.8, true, lifesteal_ratio, 0, 4.6
+				)
+		"Rogue":
+			_play_anim("Melee_Dualwield_Attack_Slice", true)
+			_arena_ref.spawn_burst_ring(global_position, 7.6, Color(1.0, 0.84, 0.25, 0.92))
+			_aoe_damage(7.6, base_u * 3.7, 10.0, maxf(0.12, lifesteal_ratio))
+		"Rogue_Hooded":
+			_surge_timer = 5.0
+			heal(max_hp * 0.35)
+			_play_anim("Ranged_Magic_Spellcasting", true)
+			_arena_ref.spawn_burst_ring(global_position, 5.0, Color(0.28, 0.98, 0.72, 0.90))
+			for i in 12:
+				var ang := (float(i) / 12.0) * TAU
+				var sdir := Vector3(sin(ang), 0.0, cos(ang))
+				_arena_ref.spawn_projectile(
+					global_position + sdir * 0.8, sdir, Projectile.Kind.MAGIC_BOLT, true, 20.0, base_u * 2.3, true, maxf(0.08, lifesteal_ratio), 3
+				)
+
+
+func _aoe_damage(radius: float, dmg: float, knockback_force: float, ls: float) -> void:
+	var enemies: Array = _arena_ref.get_active_enemies()
+	for e_v in enemies:
+		var e := e_v as Enemy
+		if e == null or not e.is_targetable():
+			continue
+		var diff: Vector3 = e.global_position - global_position
+		diff.y = 0.0
+		if diff.length() <= radius + e.hit_radius:
+			var push_d := diff.normalized() if diff.length() > 0.05 else Vector3.FORWARD
+			var dd := Combat.DamageData.new(dmg, true, self, push_d * knockback_force, ls)
+			e.take_damage(dd)
 
 
 func _check_shield_charge_hits() -> void:
-	var dmg := base_damage * weapon_dmg_mult * 2.3
+	var dmg := base_damage * weapon_dmg_mult * (2.6 if hero_id == "Rogue" else 2.3)
 	var enemies: Array = _arena_ref.get_active_enemies()
 	for e_v in enemies:
 		var e := e_v as Enemy
@@ -420,7 +707,7 @@ func _check_shield_charge_hits() -> void:
 			continue
 		var diff: Vector3 = e.global_position - global_position
 		diff.y = 0.0
-		if diff.length() <= 1.85 + e.hit_radius:
+		if diff.length() <= 1.95 + e.hit_radius:
 			_charge_hit_ids[eid] = true
 			var dd := Combat.DamageData.new(dmg, true, self, diff.normalized() * 11.0, lifesteal_ratio)
 			e.take_damage(dd)
@@ -432,7 +719,8 @@ func take_damage(raw_amount: float, _knockback: Vector3 = Vector3.ZERO) -> void:
 		return
 
 	_iframe_timer = 0.35
-	var dmg := maxf(1.0, raw_amount - armor)
+	var eff_armor := armor + (12.0 if _aegis_timer > 0.0 else 0.0)
+	var dmg := maxf(1.0, raw_amount - eff_armor)
 	hp = maxf(0.0, hp - dmg)
 	_flash_timer = 0.12
 	_apply_flash()
@@ -456,6 +744,57 @@ func heal(amount: float) -> void:
 	hp_changed.emit(hp, max_hp)
 
 
+func gain_xp(amount: int) -> void:
+	if _is_dead or amount <= 0:
+		return
+	xp += amount
+	var leveled := false
+	while xp >= xp_to_next:
+		xp -= xp_to_next
+		level += 1
+		xp_to_next = GameConfig.XP_BASE + (level - 1) * GameConfig.XP_GROWTH
+		leveled = true
+	xp_changed.emit(xp, xp_to_next, level)
+	if leveled:
+		heal(max_hp * 0.30)
+		AudioManager.play_sfx("upgrade", -2.0, 0.04)
+		if _arena_ref != null:
+			_arena_ref.spawn_burst_ring(global_position, 3.8, Color(1.0, 0.88, 0.32, 0.85))
+		leveled_up.emit(level)
+
+
+func apply_shrine_blessing() -> void:
+	shrines_blessed += 1
+	base_damage *= 1.12
+	max_hp += 20.0
+	heal(max_hp * 0.45)
+	add_ult_charge(40.0)
+	hp_changed.emit(hp, max_hp)
+
+
+func apply_forge_sharpen() -> void:
+	base_damage *= 1.15
+
+
+func apply_forge_plate() -> void:
+	armor += 3.0
+	max_hp += 25.0
+	heal(25.0)
+	hp_changed.emit(hp, max_hp)
+
+
+func apply_relic_master_bonus() -> void:
+	crit_chance = minf(0.85, crit_chance + 0.08)
+	move_speed *= 1.08
+
+
+func apply_guardian_slayer_bonus() -> void:
+	base_damage *= 1.18
+	max_hp += 30.0
+	heal(30.0)
+	hp_changed.emit(hp, max_hp)
+
+
 func apply_upgrade(upgrade_id: String) -> void:
 	match upgrade_id:
 		"damage":
@@ -465,8 +804,8 @@ func apply_upgrade(upgrade_id: String) -> void:
 		"move_speed":
 			move_speed *= 1.12
 		"max_hp":
-			max_hp += 30.0
-			hp = minf(max_hp, hp + 30.0)
+			max_hp += 35.0
+			hp = minf(max_hp, hp + 35.0)
 			hp_changed.emit(hp, max_hp)
 		"pickup_radius":
 			pickup_radius *= 1.45
@@ -512,7 +851,7 @@ func _find_nearest_enemy() -> Enemy:
 
 func _clamp_inside_arena() -> void:
 	var pos2 := Vector2(global_position.x, global_position.z)
-	var limit: float = GameConfig.ARENA_RADIUS - 0.8
+	var limit: float = GameConfig.WORLD_RADIUS - 1.5
 	if pos2.length() > limit:
 		pos2 = pos2.normalized() * limit
 		global_position.x = pos2.x

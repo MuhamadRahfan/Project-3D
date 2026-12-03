@@ -41,8 +41,8 @@ func _build_ui() -> void:
 	vbox.add_child(_cards_box)
 
 
-func show_choices(cleared_wave: int) -> void:
-	_title_label.text = "WAVE %d CLEARED! CHOOSE 1 UPGRADE" % cleared_wave
+func show_choices(reached_level: int, custom_title: String = "") -> void:
+	_title_label.text = custom_title if custom_title != "" else ("LEVEL %d REACHED! CHOOSE 1 UPGRADE" % reached_level)
 	for ch in _cards_box.get_children():
 		ch.queue_free()
 

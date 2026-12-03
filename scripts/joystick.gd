@@ -55,10 +55,17 @@ func _input(event: InputEvent) -> void:
 func _process(_delta: float) -> void:
 	if _is_active:
 		return
-	var kb := Vector2(
-		Input.get_action_strength("ui_right") - Input.get_action_strength("ui_left"),
-		Input.get_action_strength("ui_down") - Input.get_action_strength("ui_up")
-	)
+	var ix := Input.get_action_strength("ui_right") - Input.get_action_strength("ui_left")
+	var iy := Input.get_action_strength("ui_down") - Input.get_action_strength("ui_up")
+	if Input.is_key_pressed(KEY_D):
+		ix += 1.0
+	if Input.is_key_pressed(KEY_A):
+		ix -= 1.0
+	if Input.is_key_pressed(KEY_S):
+		iy += 1.0
+	if Input.is_key_pressed(KEY_W):
+		iy -= 1.0
+	var kb := Vector2(ix, iy)
 	if kb.length() > 0.1:
 		output = kb.normalized()
 	else:

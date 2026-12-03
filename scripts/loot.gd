@@ -1,18 +1,20 @@
 class_name LootDrop
 extends Node3D
 
-enum LootType { WEAPON, HEAL_ORB }
+enum LootType { WEAPON, HEAL_ORB, XP_CRYSTAL }
 
 var active: bool = false
 var loot_type: LootType = LootType.HEAL_ORB
 var weapon_id: String = ""
-var heal_amount: float = 20.0
-var life_left: float = 22.0
+var heal_amount: float = 24.0
+var xp_amount: int = 35
+var life_left: float = 35.0
 
 var _visual_mount: Node3D = null
 var _ring_mesh: MeshInstance3D = null
 var _ring_mat: StandardMaterial3D = null
 var _orb_mesh: MeshInstance3D = null
+var _orb_mat: StandardMaterial3D = null
 var _arena_ref: Node = null
 var _bob_time: float = 0.0
 var _weapon_cache: Dictionary = {}
@@ -36,12 +38,12 @@ func _build_base_visuals() -> void:
 	sph.radial_segments = 10
 	sph.rings = 6
 	_orb_mesh.mesh = sph
-	var orb_mat := StandardMaterial3D.new()
-	orb_mat.albedo_color = Color(0.28, 0.95, 0.45)
-	orb_mat.emission_enabled = true
-	orb_mat.emission = Color(0.20, 0.90, 0.40)
-	orb_mat.emission_energy_multiplier = 1.6
-	_orb_mesh.material_override = orb_mat
+	_orb_mat = StandardMaterial3D.new()
+	_orb_mat.albedo_color = Color(0.28, 0.95, 0.45)
+	_orb_mat.emission_enabled = true
+	_orb_mat.emission = Color(0.20, 0.90, 0.40)
+	_orb_mat.emission_energy_multiplier = 1.6
+	_orb_mesh.material_override = _orb_mat
 	_visual_mount.add_child(_orb_mesh)
 
 	_ring_mesh = MeshInstance3D.new()
@@ -62,12 +64,13 @@ func _build_base_visuals() -> void:
 	add_child(_ring_mesh)
 
 
-func spawn_drop(arena: Node, pos: Vector3, p_type: LootType, p_weapon_id: String = "") -> void:
+func spawn_drop(arena: Node, pos: Vector3, p_type: LootType, p_weapon_id: String = "", p_xp: int = 35) -> void:
 	_arena_ref = arena
 	active = true
 	loot_type = p_type
 	weapon_id = p_weapon_id
-	life_left = 22.0
+	xp_amount = p_xp
+	life_left = 40.0
 	_bob_time = randf() * TAU
 
 	global_position = Vector3(pos.x, 0.0, pos.z)
@@ -78,8 +81,18 @@ func spawn_drop(arena: Node, pos: Vector3, p_type: LootType, p_weapon_id: String
 
 	if loot_type == LootType.HEAL_ORB:
 		_orb_mesh.visible = true
+		_orb_mesh.scale = Vector3.ONE
+		_orb_mat.albedo_color = Color(0.28, 0.95, 0.45)
+		_orb_mat.emission = Color(0.20, 0.90, 0.40)
 		_ring_mat.albedo_color = Color(0.28, 0.95, 0.45, 0.45)
 		_ring_mat.emission = Color(0.25, 0.95, 0.45)
+	elif loot_type == LootType.XP_CRYSTAL:
+		_orb_mesh.visible = true
+		_orb_mesh.scale = Vector3(0.85, 1.35, 0.85)
+		_orb_mat.albedo_color = Color(0.35, 0.88, 1.0)
+		_orb_mat.emission = Color(0.28, 0.82, 1.0)
+		_ring_mat.albedo_color = Color(0.35, 0.88, 1.0, 0.45)
+		_ring_mat.emission = Color(0.30, 0.85, 1.0)
 	else:
 		_orb_mesh.visible = false
 		var wdata: Dictionary = GameConfig.WEAPONS.get(weapon_id, {})
@@ -138,14 +151,22 @@ func _process(delta: float) -> void:
 	var dist := to_player.length()
 	var magnet_r: float = player.pickup_radius
 
-	if dist < 1.15:
+	if dist < 1.2:
 		if loot_type == LootType.HEAL_ORB:
 			player.heal(heal_amount)
 			AudioManager.play_sfx("pickup", -5.0, 0.1)
+		elif loot_type == LootType.XP_CRYSTAL:
+			player.gain_xp(xp_amount)
+			_arena_ref.spawn_damage_number(global_position, float(xp_amount), Color(0.45, 0.92, 1.0), false, "+XP ")
+			AudioManager.play_sfx("pickup", -5.0, 0.15)
 		else:
-			player.equip_weapon(weapon_id)
-			AudioManager.play_sfx("upgrade", -4.0, 0.05)
+			var res: String = player.pickup_weapon(weapon_id)
+			if res == "duplicate":
+				_arena_ref.grant_salvage_bonus(global_position, 30, 20)
+				AudioManager.play_sfx("pickup", -4.0, 0.12)
+			else:
+				AudioManager.play_sfx("upgrade", -4.0, 0.05)
 		deactivate()
 		return
 	elif dist < magnet_r:
-		global_position += to_player.normalized() * 11.5 * delta
+		global_position += to_player.normalized() * 12.0 * delta

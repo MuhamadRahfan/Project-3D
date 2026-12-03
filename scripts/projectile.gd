@@ -120,7 +120,7 @@ func _process(delta: float) -> void:
 
 	global_position += velocity * delta
 	life_left -= delta
-	if life_left <= 0.0 or Vector2(global_position.x, global_position.z).length() > GameConfig.ARENA_RADIUS + 2.5:
+	if life_left <= 0.0 or Vector2(global_position.x, global_position.z).length() > GameConfig.WORLD_RADIUS + 4.0:
 		if kind == Kind.FIREBALL and aoe_radius > 0.0:
 			_explode_fireball()
 		deactivate()
