@@ -54,10 +54,18 @@ var _preset_label: Label = null
 var _weather_btn: Button = null
 var _mute_btn: Button = null
 var _world_ref: Node = null
+var _ui_built: bool = false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	ensure_built()
+
+
+func ensure_built() -> void:
+	if _ui_built:
+		return
+	_ui_built = true
 	_build_hud()
 	_build_pause_menu()
 

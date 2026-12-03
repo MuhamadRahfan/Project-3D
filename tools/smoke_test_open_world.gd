@@ -106,6 +106,7 @@ func _initialize() -> void:
 	# 6. HUD Interaction & UI Animation test
 	var hud := SurvivalHUD.new()
 	root.add_child(hud)
+	hud.ensure_built()
 	hud.set_stats(80.0, 100.0, 65.0, 100.0, 90.0)
 	hud.set_inventory(8, 5, 1, 4)
 	hud.set_loadout("Berserker Axe", "Iron Sword")
@@ -124,6 +125,7 @@ func _initialize() -> void:
 	if am_script != null:
 		var audio_mgr: Node = am_script.new()
 		root.add_child(audio_mgr)
+		audio_mgr._ready()
 		audio_mgr.play_footstep("grass", false)
 		audio_mgr.play_footstep("stone", true)
 		audio_mgr.play_footstep("water", false)

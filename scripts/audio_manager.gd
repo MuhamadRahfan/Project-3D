@@ -33,9 +33,13 @@ var muted: bool = false
 var _wind_db: float = -42.0
 var _forest_db: float = -42.0
 var _water_db: float = -42.0
+var _initialized: bool = false
 
 
 func _ready() -> void:
+	if _initialized:
+		return
+	_initialized = true
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for i in POOL_SIZE:
 		var p := AudioStreamPlayer.new()

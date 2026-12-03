@@ -225,7 +225,8 @@ func _build_ambient_audio() -> void:
 func _update_ambient_audio() -> void:
 	if _ambient_player == null or _ambient_playback == null:
 		return
-	if AudioManager != null and AudioManager.muted:
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null and bool(am.muted):
 		_ambient_player.volume_db = -80.0
 		return
 
