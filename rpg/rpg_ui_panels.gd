@@ -167,17 +167,17 @@ func open_npc_dialogue(npc_id: String, world: WorldManager = null) -> void:
 			_dlg_name.text = "Scout Lyra"
 			_dlg_role.text = "Grove Pathfinder • Side Quests & Dungeons"
 			_dlg_body.text = "\"I've mapped the wilds beyond Sanctuary. Whispering Crypt lies at (X: 46, Z: -24) and the Blighted Sanctum at (X: -46, Z: -44). Looking for extra Gold, EXP, and Runed steel?\""
-			for sq_id in ["sq_bounty_raiders", "sq_herbal_remedy", "sq_biome_explorer"]:
+			for sq_id: String in ["sq_bounty_raiders", "sq_herbal_remedy", "sq_biome_explorer"]:
 				var st := qs.get_state(sq_id)
 				var cfg: Dictionary = RPGQuestSystem.QUEST_CATALOG[sq_id] as Dictionary
 				if st == RPGQuestSystem.QuestState.AVAILABLE:
-					var qid_cap := sq_id
+					var qid_cap: String = sq_id
 					_add_dlg_choice("ACCEPT SIDE QUEST: %s (%s)" % [String(cfg["title"]), RPGQuestSystem.format_reward_text(cfg["reward"] as Dictionary)], true, func():
 						qs.accept_quest(qid_cap)
 						open_npc_dialogue("scout_lyra")
 					)
 				elif st == RPGQuestSystem.QuestState.READY_TURNIN:
-					var qid_cap2 := sq_id
+					var qid_cap2: String = sq_id
 					_add_dlg_choice("TURN IN: %s" % String(cfg["title"]), true, func():
 						qs.complete_quest(qid_cap2)
 						open_npc_dialogue("scout_lyra")
@@ -602,7 +602,7 @@ func _populate_forge_tab(p: PlayerController) -> void:
 		)
 		grid.add_child(cb)
 
-	for wid in ["axe_A", "hammer_A", "sword_B", "axe_B", "spear_A", "sword_D", "halberd"]:
+	for wid: String in ["axe_A", "hammer_A", "sword_B", "axe_B", "spear_A", "sword_D", "halberd"]:
 		if eq.has_weapon(wid):
 			continue
 		var wcfg: Dictionary = RPGEquipment.WEAPON_CATALOG[wid] as Dictionary
@@ -613,7 +613,7 @@ func _populate_forge_tab(p: PlayerController) -> void:
 			int(wcfg["craft_gold"]), int(wcfg["craft_ore"]), int(wcfg["craft_wood"])
 		]
 		MenuTheme.style_button(cb, MenuTheme.BG_CARD, wcfg["accent"] as Color, 12, 48)
-		var wid_c := wid
+		var wid_c: String = wid
 		cb.pressed.connect(func():
 			var res := eq.craft_weapon(wid_c, p.ore, p.wood)
 			if bool(res.get("ok", false)):
