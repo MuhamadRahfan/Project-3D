@@ -131,6 +131,10 @@ var progress: Dictionary = {} # quest_id -> int
 var tracked_quest_id: String = "mq_prologue"
 
 
+func _init() -> void:
+	reset_new_story()
+
+
 func reset_new_story() -> void:
 	states.clear()
 	progress.clear()

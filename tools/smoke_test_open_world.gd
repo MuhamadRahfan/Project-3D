@@ -529,7 +529,7 @@ func _initialize() -> void:
 	var rpg_new_hb: Array = (rpg_save_new.player_data.get("hotbar_items", []) as Array)
 	var prologue_start_ok := (
 		(rpg_new_eq.get("owned_weapons", []) as Array).is_empty()
-		and String(rpg_new_eq.get("equipped_armor", "")) == "adventurer_tunic"
+		and String(rpg_new_eq.get("equipped_armor_id", "")) == "adventurer_tunic"
 		and rpg_new_hb.size() == 9 and String(rpg_new_hb[0]) == ""
 		and int(rpg_save_new.player_data.get("berries", 0)) == 1
 	)
