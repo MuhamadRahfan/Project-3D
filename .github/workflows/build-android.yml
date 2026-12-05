@@ -171,7 +171,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="soulslike-v2.1.0-${SHORT_SHA}"
+          TAG="medieval-v2.2.0-${SHORT_SHA}"
           gh release create "$TAG" build/BonefallGrove.apk build/BonefallGrove-Windows.zip \
-            --title "Bonefall Grove Dark Fantasy Soulslike ${TAG}" \
-            --notes "v2.1.0 Dark Fantasy Soulslike & Model Assignment: hooded-rogue-assassin.glb as main Player model + fantasy-goblin.glb integrated into SurvivalEnemy (goblin & goblin_raider, never player/NPC). Features Third-Person (TPP) primary camera with FPP toggle, Target Lock-On [T/MMB/LOCK], Light & Heavy Attacks [LMB/RMB/H], Dodge Roll with i-frames & stamina regen delay [C/ROLL], universal enemy attack telegraphs, 5 Character Attributes (Vigor/Endurance/Strength/Dexterity/Arcane) + S/A/B/C/D Weapon Scaling, Dark Fantasy atmospheric lighting & Castle Keep landmarks, and Waystone Checkpoint Rest & Respawn network while preserving all RPG, quest, dungeon, worldgen, and v1/v2 saves."
+            --title "Bonefall Grove Medieval Dark Fantasy ${TAG}" \
+            --notes "v2.2.0 Medieval Dark Fantasy Overhaul: Universal Base Characters (Player & Sanctuary NPCs), Universal Animation Library (43+ UAL clips retargeted with in-place root/pelvis scaling & loop/action aliases), Medieval Village MegaKit & Fantasy Props MegaKit (Sanctuary Village, Tavern/Inn, Smithy, Watchtowers, Blighted Castle Keep, Ancient Ruins, Stone Bridges), Bestiary Monsters (Imp & Puglin) + open-world Boss Landmarks, 42-48m Rocky Mountains & Dense Forests, tuned atmospheric lighting, Android 6GB texture optimization, and full preservation of Soulslike combat, TPP/FPP camera, Lock-On, 5 Attributes & Weapon Scaling, Quests, Waystones, and v1/v2->v3 Save Migration."

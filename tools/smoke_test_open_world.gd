@@ -673,20 +673,32 @@ func _initialize() -> void:
 		"hotbar_slot": 0,
 	})
 	var p_skel := p_soul._find_skeleton(p_soul._character_root)
+	var p_hero_ok: bool = (p_soul.hero_id == "Assassin")
+	var p_anims_exist_ok: bool = (ubc_male_anim_exists and ubc_female_anim_exists)
+	var p_skel_ok: bool = (p_skel != null)
+	var p_bone_ok: bool = (p_skel != null and (p_skel.find_bone("hand_r") != -1 or p_skel.find_bone("handslot.r") != -1))
+	var p_ap_ok: bool = (p_soul._anim_player != null)
+	var p_idle_ok: bool = (p_ap_ok and p_soul._anim_player.has_animation("Idle_A"))
+	var p_run_ok: bool = (p_ap_ok and p_soul._anim_player.has_animation("Running_A"))
+	var p_atk_ok: bool = (p_ap_ok and p_soul._anim_player.has_animation("Melee_1H_Attack_Slice_Horizontal"))
+	var p_dodge_ok: bool = (p_ap_ok and (p_soul._anim_player.has_animation("Dodge_Roll") or p_soul._anim_player.has_animation("Dodge_Forward")))
+	var p_tree_ok: bool = (p_soul._anim_tree != null and p_soul._anim_tree.active)
+	var p_hand_ok: bool = (p_soul._hand_r_attach != null)
+	var p_cam_ok: bool = (p_soul.camera_manager.get_mode_name() == "TPP")
+	var p_anim_list_str: String = str(p_soul._anim_player.get_animation_list().slice(0, 12)) if p_ap_ok else "[]"
 	var player_model_ok := (
-		p_soul.hero_id == "Assassin"
-		and ubc_male_anim_exists and ubc_female_anim_exists
-		and p_skel != null
-		and (p_skel.find_bone("hand_r") != -1 or p_skel.find_bone("handslot.r") != -1)
-		and p_soul._anim_player != null
-		and p_soul._anim_player.has_animation("Idle_A")
-		and p_soul._anim_player.has_animation("Running_A")
-		and p_soul._anim_player.has_animation("Melee_1H_Attack_Slice_Horizontal")
-		and (p_soul._anim_player.has_animation("Dodge_Roll") or p_soul._anim_player.has_animation("Dodge_Forward"))
-		and p_soul._anim_tree != null
-		and p_soul._anim_tree.active
-		and p_soul._hand_r_attach != null
-		and p_soul.camera_manager.get_mode_name() == "TPP"
+		p_hero_ok
+		and p_anims_exist_ok
+		and p_skel_ok
+		and p_bone_ok
+		and p_ap_ok
+		and p_idle_ok
+		and p_run_ok
+		and p_atk_ok
+		and p_dodge_ok
+		and p_tree_ok
+		and p_hand_ok
+		and p_cam_ok
 	)
 
 	# Dodge Roll consumes stamina, grants i-frames, sets stamina regen delay
@@ -737,24 +749,39 @@ func _initialize() -> void:
 	imp.spawn_archetype(null, Vector3(18.0, 5.0, 18.0), "imp_fiend", 2, false)
 	var imp_skel := imp._find_skeleton(imp._model_root)
 	var imp_lock_pt: Vector3 = imp.get_lock_on_point()
+	var imp_pos_y: float = imp.global_position.y
 	var imp_hp_before: float = imp.hp
 	imp.take_damage(25.0, Vector3.ZERO)
 	var imp_dmg_ok: bool = imp.hp < imp_hp_before
 	imp.take_damage(imp.max_hp + 50.0, Vector3.ZERO)
+	var imp_arch_val: String = imp.archetype_id
+	var imp_arch_ok: bool = (imp_arch_val == "imp_fiend")
+	var imp_anims_exist_ok: bool = (imp_anim_exists and puglin_anim_exists)
+	var imp_skel_ok: bool = (imp_skel != null)
+	var imp_bone_ok: bool = (imp_skel != null and (imp_skel.find_bone("hand_r") != -1 or imp_skel.find_bone("handslot.r") != -1))
+	var imp_ap_ok: bool = (imp._anim_player != null)
+	var imp_idle_ok: bool = (imp_ap_ok and imp._anim_player.has_animation("Idle_A"))
+	var imp_tree_ok: bool = (imp._anim_tree != null and imp._anim_tree.active)
+	var imp_lock_ok: bool = (imp_lock_pt.y > imp_pos_y)
+	var imp_exp_val: int = imp.exp_reward
+	var imp_gold_val: int = imp.gold_reward
+	var imp_exp_ok: bool = (imp_exp_val > 0)
+	var imp_gold_ok: bool = (imp_gold_val > 0)
+	var imp_def_ok: bool = imp_defeated[0]
+	var imp_anim_list_str: String = str(imp._anim_player.get_animation_list().slice(0, 12)) if imp_ap_ok else "[]"
 	var bestiary_enemy_ok: bool = (
-		imp.archetype_id == "imp_fiend"
-		and imp_anim_exists and puglin_anim_exists
-		and imp_skel != null
-		and (imp_skel.find_bone("hand_r") != -1 or imp_skel.find_bone("handslot.r") != -1)
-		and imp._anim_player != null
-		and imp._anim_player.has_animation("Idle_A")
-		and imp._anim_tree != null
-		and imp._anim_tree.active
-		and imp_lock_pt.y > imp.global_position.y
+		imp_arch_ok
+		and imp_anims_exist_ok
+		and imp_skel_ok
+		and imp_bone_ok
+		and imp_ap_ok
+		and imp_idle_ok
+		and imp_tree_ok
+		and imp_lock_ok
 		and imp_dmg_ok
-		and imp.exp_reward > 0
-		and imp.gold_reward > 0
-		and imp_defeated[0]
+		and imp_exp_ok
+		and imp_gold_ok
+		and imp_def_ok
 	)
 	imp.queue_free()
 
@@ -802,16 +829,18 @@ func _initialize() -> void:
 			str(no_old_dungeon_ok), str(bestiary_enemy_ok), str(lock_ok), str(attr_scaling_ok), str(way_ok)
 		])
 		if not player_model_ok:
-			push_error("  pmodel detail: anims=%s/%s skel=%s ap=%s tree=%s hand=%s" % [
-				str(ubc_male_anim_exists), str(ubc_female_anim_exists), str(p_skel != null),
-				str(p_soul._anim_player != null if is_instance_valid(p_soul) else false),
-				str(p_soul._anim_tree != null and p_soul._anim_tree.active if is_instance_valid(p_soul) else false),
-				str(p_soul._hand_r_attach != null if is_instance_valid(p_soul) else false)
+			push_error("  pmodel detail: hero=%s anims=%s skel=%s bone=%s ap=%s idle=%s run=%s atk=%s dodge=%s tree=%s hand=%s cam=%s clips=%s" % [
+				str(p_hero_ok), str(p_anims_exist_ok), str(p_skel_ok), str(p_bone_ok),
+				str(p_ap_ok), str(p_idle_ok), str(p_run_ok), str(p_atk_ok),
+				str(p_dodge_ok), str(p_tree_ok), str(p_hand_ok), str(p_cam_ok), p_anim_list_str
 			])
 		if not bestiary_enemy_ok:
-			push_error("  imp detail: anims=%s/%s skel=%s pt_y=%.2f dmg=%s def=%s" % [
-				str(imp_anim_exists), str(puglin_anim_exists), str(imp_skel != null),
-				imp_lock_pt.y, str(imp_dmg_ok), str(imp_defeated[0])
+			push_error("  imp detail: arch=%s(%s) anims=%s skel=%s bone=%s ap=%s idle=%s tree=%s lock_pt=%s(%.2f>%.2f) dmg=%s exp=%s(%d) gold=%s(%d) def=%s clips=%s" % [
+				str(imp_arch_ok), imp_arch_val, str(imp_anims_exist_ok), str(imp_skel_ok),
+				str(imp_bone_ok), str(imp_ap_ok), str(imp_idle_ok), str(imp_tree_ok),
+				str(imp_lock_ok), imp_lock_pt.y, imp_pos_y, str(imp_dmg_ok),
+				str(imp_exp_ok), imp_exp_val, str(imp_gold_ok), imp_gold_val,
+				str(imp_def_ok), imp_anim_list_str
 			])
 		ok = false
 	else:

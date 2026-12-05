@@ -246,38 +246,39 @@ const UAL_TARGETS: Dictionary = {
 	"Puglin": "res://assets/monsters/bestiary/Puglin.glb",
 }
 const UAL_ALIASES: Dictionary = {
-	"Idle_A": "Idle_Loop",
-	"Idle_B": "Idle_Talking_Loop",
-	"Walking_A": "Walk_Loop",
-	"Walking_Backwards": "Walk_Loop",
-	"Running_A": "Sprint_Loop",
-	"Running_B": "Jog_Fwd_Loop",
-	"Running_Strafe_Left": "Jog_Fwd_Loop",
-	"Running_Strafe_Right": "Jog_Fwd_Loop",
-	"Dodge_Roll": "Roll",
-	"Dodge_Forward": "Roll",
-	"Dodge_Backward": "Roll",
-	"Dodge_Left": "Roll",
-	"Dodge_Right": "Roll",
-	"Melee_1H_Attack_Slice_Horizontal": "Sword_Attack",
-	"Melee_1H_Attack_Slice_Diagonal": "Punch_Cross",
-	"Melee_1H_Attack_Chop": "Sword_Attack",
-	"Melee_1H_Attack_Jump_Chop": "Sword_Attack",
-	"Melee_2H_Attack_Chop": "Sword_Attack",
-	"Melee_2H_Attack_Spin": "Sword_Attack",
-	"Melee_Dualwield_Attack_Slice": "Punch_Cross",
-	"Melee_Unarmed_Attack": "Punch_Jab",
-	"Hit_A": "Hit_Chest",
-	"Hit_B": "Hit_Head",
-	"Death_A": "Death01",
-	"Death_A_Pose": "Death01",
-	"Use_Item": "Interact",
-	"PickUp": "PickUp_Table",
-	"Skeletons_Idle": "Idle_Loop",
-	"Skeletons_Walking": "Walk_Loop",
-	"Skeletons_Awaken_Floor": "Crouch_Idle_Loop",
-	"Skeletons_Taunt": "Idle_Talking_Loop",
-	"Skeletons_Death": "Death01",
+	"Idle_A": ["Idle_Loop", "Idle"],
+	"Idle_B": ["Idle_Talking_Loop", "Idle_Talking"],
+	"Idle_Loop": ["Idle_Loop", "Idle"],
+	"Walking_A": ["Walk_Loop", "Walk"],
+	"Walking_Backwards": ["Walk_Loop", "Walk"],
+	"Running_A": ["Sprint_Loop", "Sprint"],
+	"Running_B": ["Jog_Fwd_Loop", "Jog_Fwd"],
+	"Running_Strafe_Left": ["Jog_Fwd_Loop", "Jog_Fwd"],
+	"Running_Strafe_Right": ["Jog_Fwd_Loop", "Jog_Fwd"],
+	"Dodge_Roll": ["Roll"],
+	"Dodge_Forward": ["Roll"],
+	"Dodge_Backward": ["Roll"],
+	"Dodge_Left": ["Roll"],
+	"Dodge_Right": ["Roll"],
+	"Melee_1H_Attack_Slice_Horizontal": ["Sword_Attack"],
+	"Melee_1H_Attack_Slice_Diagonal": ["Punch_Cross"],
+	"Melee_1H_Attack_Chop": ["Sword_Attack"],
+	"Melee_1H_Attack_Jump_Chop": ["Sword_Attack"],
+	"Melee_2H_Attack_Chop": ["Sword_Attack"],
+	"Melee_2H_Attack_Spin": ["Sword_Attack"],
+	"Melee_Dualwield_Attack_Slice": ["Punch_Cross"],
+	"Melee_Unarmed_Attack": ["Punch_Jab"],
+	"Hit_A": ["Hit_Chest"],
+	"Hit_B": ["Hit_Head"],
+	"Death_A": ["Death01"],
+	"Death_A_Pose": ["Death01"],
+	"Use_Item": ["Interact"],
+	"PickUp": ["PickUp_Table"],
+	"Skeletons_Idle": ["Idle_Loop", "Idle"],
+	"Skeletons_Walking": ["Walk_Loop", "Walk"],
+	"Skeletons_Awaken_Floor": ["Crouch_Idle_Loop", "Crouch_Idle"],
+	"Skeletons_Taunt": ["Idle_Talking_Loop", "Idle_Talking"],
+	"Skeletons_Death": ["Death01"],
 }
 
 
@@ -400,9 +401,18 @@ func _build_ual_native_libraries() -> bool:
 
 		for alias_v in UAL_ALIASES.keys():
 			var alias_name := String(alias_v)
-			var src_name := String(UAL_ALIASES[alias_name])
-			if out_lib.has_animation(src_name) and not out_lib.has_animation(alias_name):
-				out_lib.add_animation(alias_name, out_lib.get_animation(src_name).duplicate(true))
+			if out_lib.has_animation(alias_name):
+				continue
+			var cand_v: Variant = UAL_ALIASES[alias_name]
+			var cands: Array = cand_v if cand_v is Array else [String(cand_v)]
+			var picked_src := ""
+			for c_v in cands:
+				var c_str := String(c_v)
+				if out_lib.has_animation(c_str):
+					picked_src = c_str
+					break
+			if picked_src != "":
+				out_lib.add_animation(alias_name, out_lib.get_animation(picked_src).duplicate(true))
 
 		var out_path := OUT_DIR + char_name + ".res"
 		var err := ResourceSaver.save(out_lib, out_path)
@@ -415,6 +425,16 @@ func _build_ual_native_libraries() -> bool:
 			print("  -> [UAL] Saved %s (%d anims incl. aliases, pelvis_ratio=%.3f, remapped=%d, stripped=%d)" % [
 				out_path, vcnt, pelvis_ratio, remapped, stripped
 			])
+			const REQ_CLIPS := [
+				"Idle_A", "Walking_A", "Running_A",
+				"Melee_1H_Attack_Slice_Horizontal", "Dodge_Roll", "Hit_A", "Death_A", "Skeletons_Idle"
+			]
+			for req_c in REQ_CLIPS:
+				if vlib == null or not vlib.has_animation(req_c):
+					push_error("Saved UAL library %s missing required clip '%s'! Available: %s" % [
+						out_path, req_c, str(vlib.get_animation_list() if vlib != null else [])
+					])
+					ok = false
 		char_root.free()
 	return ok
 

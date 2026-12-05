@@ -13,12 +13,13 @@ const HAIR_PATHS := {
 
 const LOOP_ANIMS: Array[String] = [
 	"Idle_A", "Idle_B", "Idle_Loop", "Idle_Talking_Loop", "Idle_Torch_Loop",
-	"Walking_A", "Walking_Backwards", "Walk_Loop", "Walk_Formal_Loop",
-	"Jog_Fwd_Loop", "Running_A", "Running_B", "Sprint_Loop",
+	"Idle", "Idle_Talking", "Idle_Torch",
+	"Walking_A", "Walking_Backwards", "Walk_Loop", "Walk_Formal_Loop", "Walk", "Walk_Formal",
+	"Jog_Fwd_Loop", "Jog_Fwd", "Running_A", "Running_B", "Sprint_Loop", "Sprint",
 	"Running_Strafe_Left", "Running_Strafe_Right",
 	"Jump_Idle", "Jump_Loop",
 	"Skeletons_Idle", "Skeletons_Walking",
-	"Crouch_Idle_Loop", "Crouch_Fwd_Loop", "Sword_Idle",
+	"Crouch_Idle_Loop", "Crouch_Fwd_Loop", "Crouch_Idle", "Crouch_Fwd", "Sword_Idle",
 ]
 
 
