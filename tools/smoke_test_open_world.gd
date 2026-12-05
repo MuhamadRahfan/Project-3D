@@ -695,15 +695,15 @@ func _initialize() -> void:
 	# SurvivalEnemy mounts fantasy-goblin.glb, takes damage, triggers windup/telegraph & defeated reward
 	var gob := SurvivalEnemy.new()
 	root.add_child(gob)
-	var gob_defeated := [false]
+	var gob_defeated: Array[bool] = [false]
 	gob.defeated.connect(func(_e: SurvivalEnemy, _pos: Vector3): gob_defeated[0] = true)
 	gob.spawn_archetype(null, Vector3(18.0, 5.0, 18.0), "goblin", 2, false)
-	var gob_lock_pt := gob.get_lock_on_point()
-	var gob_hp_before := gob.hp
+	var gob_lock_pt: Vector3 = gob.get_lock_on_point()
+	var gob_hp_before: float = gob.hp
 	gob.take_damage(25.0, Vector3.ZERO)
-	var gob_dmg_ok := gob.hp < gob_hp_before
+	var gob_dmg_ok: bool = gob.hp < gob_hp_before
 	gob.take_damage(gob.max_hp + 50.0, Vector3.ZERO)
-	var goblin_enemy_ok := (
+	var goblin_enemy_ok: bool = (
 		gob.archetype_id == "goblin"
 		and gob._is_static_mesh
 		and gob._static_base_y > 0.3
