@@ -77,24 +77,31 @@ func _build_dialogue_modal() -> void:
 	_dlg_overlay.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(660, 400)
-	panel.add_theme_stylebox_override("panel", MenuTheme.panel_box(Color(0.06, 0.10, 0.10, 0.97), MenuTheme.BORDER_GOLD, 14, 24, 18))
+	panel.custom_minimum_size = Vector2(680, 410)
+	panel.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_dialogue", 28, 22))
 	center.add_child(panel)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	panel.add_child(v)
 
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 10)
+	v.add_child(hdr)
+	var dlg_icon := MenuTheme.make_icon_rect("dialogue", Vector2(24, 24), MenuTheme.TEXT_TITLE)
+	if dlg_icon != null:
+		hdr.add_child(dlg_icon)
+
 	_dlg_name = Label.new()
 	_dlg_name.text = "Elder Rowan"
 	_dlg_name.add_theme_font_size_override("font_size", 24)
 	_dlg_name.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
-	v.add_child(_dlg_name)
+	hdr.add_child(_dlg_name)
 
 	_dlg_role = Label.new()
 	_dlg_role.text = "Sanctuary Elder"
 	_dlg_role.add_theme_font_size_override("font_size", 13)
-	_dlg_role.add_theme_color_override("font_color", Color(0.66, 0.90, 0.78))
+	_dlg_role.add_theme_color_override("font_color", MenuTheme.TEXT_MUTED)
 	v.add_child(_dlg_role)
 
 	_dlg_body = Label.new()
@@ -218,7 +225,7 @@ func _build_rpg_hub_modal() -> void:
 	_hub_overlay.add_child(margin)
 
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", MenuTheme.panel_box(Color(0.05, 0.09, 0.09, 0.97), MenuTheme.BORDER_GOLD, 14, 20, 14))
+	panel.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_dark_gold", 22, 16))
 	margin.add_child(panel)
 
 	var v := VBoxContainer.new()
@@ -226,9 +233,9 @@ func _build_rpg_hub_modal() -> void:
 	panel.add_child(v)
 
 	_hub_header_lbl = Label.new()
-	_hub_header_lbl.text = "ADVENTURER CODEX"
+	_hub_header_lbl.text = "ETERNAL RUIN • CHARACTER CODEX"
 	_hub_header_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hub_header_lbl.add_theme_font_size_override("font_size", 22)
+	_hub_header_lbl.add_theme_font_size_override("font_size", 21)
 	_hub_header_lbl.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
 	v.add_child(_hub_header_lbl)
 
@@ -236,16 +243,17 @@ func _build_rpg_hub_modal() -> void:
 	tab_row.add_theme_constant_override("separation", 8)
 	v.add_child(tab_row)
 	for td in [
-		{"id": "character", "label": "HERO & GEAR"},
-		{"id": "skills", "label": "SKILL TREE"},
-		{"id": "quests", "label": "QUEST LOG"},
-		{"id": "forge", "label": "FORGE & UPGRADE"},
+		{"id": "character", "label": "STATUS & GEAR", "icon": "status"},
+		{"id": "skills", "label": "SKILL TREE", "icon": "attack"},
+		{"id": "quests", "label": "QUEST JOURNAL", "icon": "journal"},
+		{"id": "forge", "label": "FORGE & UPGRADE", "icon": "sword"},
 	]:
 		var tid: String = String(td["id"])
 		var b := Button.new()
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.text = String(td["label"])
-		MenuTheme.style_button(b, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 14, 38)
+		b.set_meta("tab_icon", String(td["icon"]))
+		MenuTheme.style_button(b, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 14, 38, String(td["icon"]))
 		b.pressed.connect(func():
 			_active_tab = tid
 			_refresh_hub()
@@ -292,10 +300,11 @@ func _refresh_hub() -> void:
 	for k in _hub_tabs.keys():
 		var tid := String(k)
 		var btn: Button = _hub_tabs[tid] as Button
+		var ic: String = String(btn.get_meta("tab_icon", ""))
 		if tid == _active_tab:
-			MenuTheme.style_button(btn, MenuTheme.BG_CARD_ACTIVE, MenuTheme.BORDER_GOLD, 14, 38)
+			MenuTheme.style_button(btn, MenuTheme.BG_CARD_ACTIVE, MenuTheme.BORDER_GOLD, 14, 38, ic)
 		else:
-			MenuTheme.style_button(btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 14, 38)
+			MenuTheme.style_button(btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 14, 38, ic)
 
 	var st := p.rpg_stats
 	var eq := p.rpg_equipment
@@ -330,7 +339,7 @@ func _populate_character_tab(p: PlayerController) -> void:
 	]
 	stat_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stat_lbl.add_theme_font_size_override("font_size", 15)
-	stat_lbl.add_theme_color_override("font_color", Color(0.86, 0.96, 0.90))
+	stat_lbl.add_theme_color_override("font_color", MenuTheme.TEXT_MAIN)
 	_hub_content.add_child(stat_lbl)
 
 	var attr_head := Label.new()

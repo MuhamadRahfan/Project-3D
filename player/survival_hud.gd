@@ -21,6 +21,7 @@ signal skill_3_pressed
 signal heavy_attack_pressed
 signal lock_on_pressed
 signal rpg_menu_requested
+signal journal_requested
 
 var joystick: TouchJoystick = null
 var touch_look_pad: TouchLookPad = null
@@ -66,9 +67,12 @@ var _rpg_sp: int = 0
 var _rpg_essence: int = 0
 var _level_badge: Label = null
 var _rpg_btn: Button = null
+var _journal_btn: Button = null
 var _weapon_row: HBoxContainer = null
 var _weapon_label: Label = null
 var _swap_btn: Button = null
+var _active_weapon_banner: PanelContainer = null
+var _active_weapon_banner_lbl: Label = null
 
 var _inv_overlay: ColorRect = null
 var _inv_panel: PanelContainer = null
@@ -266,7 +270,7 @@ func recompute_layout(override_vp_size: Vector2 = Vector2.ZERO) -> void:
 		_quest_panel.offset_right = _safe_rect.position.x + 282.0
 		_quest_panel.offset_top = _safe_rect.position.y + 134.0
 	if _tc_panel != null:
-		var tc_w := minf(390.0, _safe_rect.size.x * 0.34)
+		var tc_w := minf(380.0, _safe_rect.size.x * 0.34)
 		_tc_panel.anchor_left = 0.0
 		_tc_panel.anchor_right = 0.0
 		_tc_panel.offset_left = _safe_rect.position.x + (_safe_rect.size.x - tc_w) * 0.5
@@ -280,12 +284,20 @@ func recompute_layout(override_vp_size: Vector2 = Vector2.ZERO) -> void:
 		_boss_panel.offset_right = _boss_panel.offset_left + boss_w
 		_boss_panel.offset_top = _safe_rect.position.y + 92.0
 	if _tr_v != null:
-		var tr_w := 272.0
+		var tr_w := minf(306.0, _safe_rect.size.x * 0.295)
 		_tr_v.anchor_left = 0.0
 		_tr_v.anchor_right = 0.0
 		_tr_v.offset_left = _safe_rect.end.x - tr_w - 6.0
 		_tr_v.offset_right = _safe_rect.end.x - 6.0
 		_tr_v.offset_top = _safe_rect.position.y + 6.0
+	if _active_weapon_banner != null:
+		var wb_w := minf(280.0, _safe_rect.size.x * 0.30)
+		_active_weapon_banner.anchor_left = 0.0
+		_active_weapon_banner.anchor_right = 0.0
+		_active_weapon_banner.offset_left = _safe_rect.position.x + (_safe_rect.size.x - wb_w) * 0.5
+		_active_weapon_banner.offset_right = _active_weapon_banner.offset_left + wb_w
+		_active_weapon_banner.offset_top = _safe_rect.end.y - 46.0
+		_active_weapon_banner.offset_bottom = _safe_rect.end.y - 10.0
 	if _pickup_panel != null:
 		var tr_w := 272.0
 		_pickup_base_y = _safe_rect.position.y + 136.0
@@ -391,33 +403,33 @@ func _build_hud() -> void:
 	_touch_layer.add_child(joystick)
 
 	# Left-side Sprint Circular Button
-	_sprint_btn = _create_touch_button("sprint", "RUN", "sprint", Color(0.28, 0.78, 0.92), 66.0)
+	_sprint_btn = _create_touch_button("sprint", "RUN", "sprint", MenuTheme.GOLD_STAMINA, 66.0)
 	_sprint_btn.held_changed.connect(func(held: bool): sprint_held_changed.emit(held))
 
 	# Right-side Ergonomic Primary Circular Action Buttons
-	_attack_btn = _create_touch_button("attack", "LIGHT", "attack", Color(0.90, 0.30, 0.24), 100.0)
+	_attack_btn = _create_touch_button("attack", "LIGHT", "attack", MenuTheme.CRIMSON_HP, 100.0)
 	_attack_btn.pressed.connect(func(): attack_pressed.emit())
 
-	_heavy_btn = _create_touch_button("heavy", "HEAVY", "attack", Color(0.76, 0.20, 0.16), 68.0)
+	_heavy_btn = _create_touch_button("heavy", "HEAVY", "sword", Color(0.76, 0.24, 0.22), 68.0)
 	_heavy_btn.pressed.connect(func(): heavy_attack_pressed.emit())
 
-	_jump_btn = _create_touch_button("jump", "JUMP", "jump", Color(0.28, 0.80, 0.52), 76.0)
+	_jump_btn = _create_touch_button("jump", "JUMP", "jump", MenuTheme.BORDER_GOLD, 76.0)
 	_jump_btn.pressed.connect(func(): jump_pressed.emit())
 
-	_interact_btn = _create_touch_button("interact", "USE", "interact", Color(0.30, 0.68, 0.92), 74.0)
+	_interact_btn = _create_touch_button("interact", "USE", "interact", MenuTheme.TEXT_TITLE, 74.0)
 	_interact_btn.pressed.connect(func(): interact_pressed.emit())
 
 	# Right-side Compact Circular Action RPG Skill & Potion Shortcuts (keep control_ids "eat"/"fire"/"wall" for saved layout compatibility!)
-	_eat_btn = _create_touch_button("eat", "HEAL", "eat", Color(0.32, 0.82, 0.46), 56.0)
+	_eat_btn = _create_touch_button("eat", "FLASK", "potion", Color(0.84, 0.26, 0.28), 56.0)
 	_eat_btn.pressed.connect(func(): eat_pressed.emit())
 
-	_fire_btn = _create_touch_button("fire", "CLEAVE", "attack", Color(0.95, 0.56, 0.22), 56.0)
+	_fire_btn = _create_touch_button("fire", "CLEAVE", "attack", MenuTheme.BRONZE_EXP, 56.0)
 	_fire_btn.pressed.connect(func(): skill_1_pressed.emit())
 
-	_wall_btn = _create_touch_button("wall", "ROLL", "sprint", Color(0.34, 0.72, 0.96), 56.0)
+	_wall_btn = _create_touch_button("wall", "ROLL", "dodge", MenuTheme.TEXT_TITLE, 56.0)
 	_wall_btn.pressed.connect(func(): skill_3_pressed.emit())
 
-	_lock_btn = _create_touch_button("lock", "LOCK", "interact", Color(0.86, 0.72, 0.30), 52.0)
+	_lock_btn = _create_touch_button("lock", "LOCK", "lock_on", MenuTheme.GOLD_STAMINA, 52.0)
 	_lock_btn.pressed.connect(func(): lock_on_pressed.emit())
 
 	# Soulslike Lock-On Reticle Overlay (tracks locked target in 3D->2D screen space)
@@ -459,53 +471,56 @@ func _build_hud() -> void:
 	# Top-left: Hero Vitals (HP, Stamina, EXP) + Level Badge + Active Weapon + Swap
 	_tl_panel = PanelContainer.new()
 	_tl_panel.position = Vector2(16, 14)
-	_tl_panel.custom_minimum_size = Vector2(276, 122)
-	_tl_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.09, 0.08, 0.78), Color(0.38, 0.56, 0.42, 0.84)))
+	_tl_panel.custom_minimum_size = Vector2(280, 126)
+	_tl_panel.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_dark_gold", 14, 10, 18.0, Color(0.95, 0.92, 0.88, 0.94)))
 	_root.add_child(_tl_panel)
 
 	var tl_v := VBoxContainer.new()
 	tl_v.add_theme_constant_override("separation", 5)
 	_tl_panel.add_child(tl_v)
 
-	_hp_bar = _make_bar(Color(0.86, 0.26, 0.26), 16)
-	tl_v.add_child(_make_labeled_bar("HP", _hp_bar))
+	_hp_bar = _make_bar(MenuTheme.CRIMSON_HP, 15)
+	tl_v.add_child(_make_labeled_bar("HP", _hp_bar, "heart"))
 
-	_stamina_bar = _make_bar(Color(0.28, 0.78, 0.44), 13)
-	tl_v.add_child(_make_labeled_bar("STM", _stamina_bar))
+	_stamina_bar = _make_bar(MenuTheme.GOLD_STAMINA, 13)
+	tl_v.add_child(_make_labeled_bar("STM", _stamina_bar, "stamina"))
 
-	_hunger_bar = _make_bar(Color(0.76, 0.54, 0.96), 13)
-	tl_v.add_child(_make_labeled_bar("EXP", _hunger_bar))
+	_hunger_bar = _make_bar(MenuTheme.BRONZE_EXP, 12)
+	tl_v.add_child(_make_labeled_bar("EXP", _hunger_bar, "status"))
 
 	_weapon_row = HBoxContainer.new()
 	_weapon_row.add_theme_constant_override("separation", 6)
 	tl_v.add_child(_weapon_row)
 
 	_level_badge = Label.new()
-	_level_badge.text = "Lv.1"
+	_level_badge.text = "LV.1"
 	_level_badge.add_theme_font_size_override("font_size", 14)
-	_level_badge.add_theme_color_override("font_color", Color(0.98, 0.86, 0.40))
+	_level_badge.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
 	_weapon_row.add_child(_level_badge)
+
+	var sw_icon := MenuTheme.make_icon_rect("sword", Vector2(16, 16), MenuTheme.TEXT_TITLE)
+	if sw_icon != null:
+		_weapon_row.add_child(sw_icon)
 
 	_weapon_label = Label.new()
 	_weapon_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_weapon_label.clip_text = true
 	_weapon_label.add_theme_font_size_override("font_size", 13)
-	_weapon_label.add_theme_color_override("font_color", Color(0.92, 0.94, 0.78))
-	_weapon_label.text = "Item: Bare Hands"
+	_weapon_label.add_theme_color_override("font_color", MenuTheme.TEXT_MAIN)
+	_weapon_label.text = "Bare Hands"
 	_weapon_row.add_child(_weapon_label)
 
 	_swap_btn = Button.new()
-	_swap_btn.custom_minimum_size = Vector2(64, 26)
+	_swap_btn.custom_minimum_size = Vector2(58, 26)
 	_swap_btn.focus_mode = Control.FOCUS_NONE
 	_swap_btn.text = "SWAP"
-	_swap_btn.add_theme_font_size_override("font_size", 12)
+	MenuTheme.style_button(_swap_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_GOLD, 11, 26)
 	_swap_btn.pressed.connect(func(): swap_weapon_pressed.emit())
-	_attach_button_anim(_swap_btn)
 	_weapon_row.add_child(_swap_btn)
 
 	# Compact Active Quest Tracker (positioned directly beneath _tl_panel)
 	_quest_panel = PanelContainer.new()
-	_quest_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.05, 0.08, 0.09, 0.72), Color(0.84, 0.70, 0.34, 0.76)))
+	_quest_panel.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_dark_gold", 12, 8, 16.0, Color(0.94, 0.90, 0.85, 0.90)))
 	_quest_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_quest_panel)
 
@@ -514,17 +529,27 @@ func _build_hud() -> void:
 	qv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_quest_panel.add_child(qv)
 
+	var q_hdr := HBoxContainer.new()
+	q_hdr.add_theme_constant_override("separation", 5)
+	q_hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	qv.add_child(q_hdr)
+	var q_icon := MenuTheme.make_icon_rect("journal", Vector2(15, 15), MenuTheme.TEXT_TITLE)
+	if q_icon != null:
+		q_hdr.add_child(q_icon)
+
 	_quest_title_lbl = Label.new()
+	_quest_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_quest_title_lbl.clip_text = true
 	_quest_title_lbl.add_theme_font_size_override("font_size", 13)
-	_quest_title_lbl.add_theme_color_override("font_color", Color(0.98, 0.88, 0.46))
+	_quest_title_lbl.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
 	_quest_title_lbl.text = "★ Prologue: Call of the Grove"
 	_quest_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	qv.add_child(_quest_title_lbl)
+	q_hdr.add_child(_quest_title_lbl)
 
 	_quest_detail_lbl = Label.new()
 	_quest_detail_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_quest_detail_lbl.add_theme_font_size_override("font_size", 11)
-	_quest_detail_lbl.add_theme_color_override("font_color", Color(0.82, 0.90, 0.86))
+	_quest_detail_lbl.add_theme_color_override("font_color", MenuTheme.TEXT_MAIN)
 	_quest_detail_lbl.text = "Speak with Elder Rowan at Sanctuary."
 	_quest_detail_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	qv.add_child(_quest_detail_lbl)
@@ -534,37 +559,45 @@ func _build_hud() -> void:
 	_tc_panel.offset_left = 440
 	_tc_panel.offset_right = 840
 	_tc_panel.offset_top = 14
-	_tc_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.09, 0.08, 0.76), Color(0.45, 0.58, 0.46, 0.80)))
+	_tc_panel.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_wide", 14, 6, 16.0, Color(0.92, 0.88, 0.84, 0.90)))
 	_root.add_child(_tc_panel)
 
 	var tc_v := VBoxContainer.new()
 	tc_v.add_theme_constant_override("separation", 2)
 	_tc_panel.add_child(tc_v)
 
+	var biome_row := HBoxContainer.new()
+	biome_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	biome_row.add_theme_constant_override("separation", 6)
+	tc_v.add_child(biome_row)
+	var m_icon := MenuTheme.make_icon_rect("map", Vector2(18, 18), MenuTheme.TEXT_TITLE)
+	if m_icon != null:
+		biome_row.add_child(m_icon)
+
 	_biome_label = Label.new()
 	_biome_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_biome_label.add_theme_font_size_override("font_size", 19)
-	_biome_label.add_theme_color_override("font_color", Color(0.96, 0.92, 0.58))
+	_biome_label.add_theme_font_size_override("font_size", 18)
+	_biome_label.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
 	_biome_label.text = "Grassland"
-	tc_v.add_child(_biome_label)
+	biome_row.add_child(_biome_label)
 
 	_env_label = Label.new()
 	_env_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_env_label.add_theme_font_size_override("font_size", 14)
-	_env_label.add_theme_color_override("font_color", Color(0.76, 0.90, 0.92))
+	_env_label.add_theme_font_size_override("font_size", 13)
+	_env_label.add_theme_color_override("font_color", MenuTheme.TEXT_MAIN)
 	_env_label.text = "Day 1 • Day • Clear"
 	tc_v.add_child(_env_label)
 
 	_coords_label = Label.new()
 	_coords_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_coords_label.add_theme_font_size_override("font_size", 12)
-	_coords_label.add_theme_color_override("font_color", Color(0.72, 0.80, 0.76))
+	_coords_label.add_theme_font_size_override("font_size", 11)
+	_coords_label.add_theme_color_override("font_color", MenuTheme.TEXT_MUTED)
 	_coords_label.text = "X: 0  Z: 0  •  Chunks: 0"
 	tc_v.add_child(_coords_label)
 
 	# Top-center Boss Health Bar (visible during Boss Encounters)
 	_boss_panel = PanelContainer.new()
-	_boss_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.14, 0.05, 0.06, 0.88), Color(0.94, 0.34, 0.28, 0.92)))
+	_boss_panel.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_dark_gold", 14, 10, 18.0, Color(1.0, 0.84, 0.84, 0.96)))
 	_boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boss_panel.visible = false
 	_root.add_child(_boss_panel)
@@ -577,92 +610,124 @@ func _build_hud() -> void:
 	_boss_name_lbl = Label.new()
 	_boss_name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_name_lbl.add_theme_font_size_override("font_size", 15)
-	_boss_name_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.56))
+	_boss_name_lbl.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
 	_boss_name_lbl.text = "BOSS"
 	_boss_name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bv.add_child(_boss_name_lbl)
 
-	_boss_bar = _make_bar(Color(0.90, 0.20, 0.22), 14)
+	_boss_bar = _make_bar(MenuTheme.CRIMSON_HP, 14)
 	_boss_bar.custom_minimum_size = Vector2(280, 14)
 	_boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bv.add_child(_boss_bar)
 
-	# Top-right: Gold / Potions / Materials + Camera Toggle + RPG Codex + Inventory + Menu
+	# Top-right: Gold / Potions / Materials + Camera Toggle + Character Status + Journal + Inventory + Menu
 	_tr_v = VBoxContainer.new()
-	_tr_v.offset_left = 990
-	_tr_v.offset_right = 1264
+	_tr_v.offset_left = 964
+	_tr_v.offset_right = 1274
 	_tr_v.offset_top = 14
 	_tr_v.add_theme_constant_override("separation", 6)
 	_root.add_child(_tr_v)
 
 	_res_panel = PanelContainer.new()
-	_res_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.09, 0.08, 0.78), Color(0.46, 0.42, 0.28, 0.80)))
+	_res_panel.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_dark_gold", 10, 6, 16.0, Color(0.94, 0.90, 0.85, 0.92)))
 	_tr_v.add_child(_res_panel)
+
+	var res_hb := HBoxContainer.new()
+	res_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	res_hb.add_theme_constant_override("separation", 8)
+	_res_panel.add_child(res_hb)
+	var pot_icon := MenuTheme.make_icon_rect("potion", Vector2(20, 20), Color(0.92, 0.36, 0.36))
+	if pot_icon != null:
+		res_hb.add_child(pot_icon)
 
 	_res_label = Label.new()
 	_res_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_res_label.add_theme_font_size_override("font_size", 13)
-	_res_label.add_theme_color_override("font_color", Color(0.95, 0.88, 0.62))
+	_res_label.add_theme_font_size_override("font_size", 12)
+	_res_label.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
 	_res_label.text = "Gold: 0  •  Essence: 0\nCrimson Flasks: 0"
-	_res_panel.add_child(_res_label)
+	res_hb.add_child(_res_label)
 
 	var top_btns := HBoxContainer.new()
-	top_btns.add_theme_constant_override("separation", 5)
+	top_btns.add_theme_constant_override("separation", 4)
 	_tr_v.add_child(top_btns)
 
 	_cam_btn = Button.new()
 	_cam_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_cam_btn.custom_minimum_size = Vector2(0, 38)
 	_cam_btn.focus_mode = Control.FOCUS_NONE
 	_cam_btn.text = "CAM"
-	_cam_btn.add_theme_font_size_override("font_size", 12)
+	MenuTheme.style_button(_cam_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 11, 36)
 	_cam_btn.pressed.connect(func(): camera_toggle_pressed.emit())
-	_attach_button_anim(_cam_btn)
 	top_btns.add_child(_cam_btn)
 
 	_rpg_btn = Button.new()
-	_rpg_btn.custom_minimum_size = Vector2(56, 38)
+	_rpg_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rpg_btn.focus_mode = Control.FOCUS_NONE
-	_rpg_btn.text = "RPG"
-	_rpg_btn.add_theme_font_size_override("font_size", 12)
-	_rpg_btn.add_theme_stylebox_override("normal", _panel_style(Color(0.20, 0.16, 0.08, 0.92), Color(0.92, 0.76, 0.34, 0.90)))
+	_rpg_btn.text = "STAT"
+	MenuTheme.style_button(_rpg_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_GOLD, 11, 36, "status")
 	_rpg_btn.pressed.connect(func(): rpg_menu_requested.emit())
-	_attach_button_anim(_rpg_btn)
 	top_btns.add_child(_rpg_btn)
 
+	_journal_btn = Button.new()
+	_journal_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_journal_btn.focus_mode = Control.FOCUS_NONE
+	_journal_btn.text = "QST"
+	MenuTheme.style_button(_journal_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 11, 36, "journal")
+	_journal_btn.pressed.connect(func(): journal_requested.emit())
+	top_btns.add_child(_journal_btn)
+
 	var inv_btn := Button.new()
-	inv_btn.custom_minimum_size = Vector2(48, 38)
+	inv_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	inv_btn.focus_mode = Control.FOCUS_NONE
 	inv_btn.text = "INV"
-	inv_btn.add_theme_font_size_override("font_size", 12)
+	MenuTheme.style_button(inv_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 11, 36, "inventory")
 	inv_btn.pressed.connect(toggle_inventory)
-	_attach_button_anim(inv_btn)
 	top_btns.add_child(inv_btn)
 
 	var menu_btn := Button.new()
-	menu_btn.custom_minimum_size = Vector2(58, 38)
+	menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu_btn.focus_mode = Control.FOCUS_NONE
 	menu_btn.text = "MENU"
-	menu_btn.add_theme_font_size_override("font_size", 12)
+	MenuTheme.style_button(menu_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 11, 36, "settings")
 	menu_btn.pressed.connect(open_menu)
-	_attach_button_anim(menu_btn)
 	top_btns.add_child(menu_btn)
+
+	# Bottom-center Single Active Weapon Indicator (replaces legacy 9-slot quickbar)
+	_active_weapon_banner = PanelContainer.new()
+	_active_weapon_banner.name = "ActiveWeaponBanner"
+	_active_weapon_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_active_weapon_banner.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_wide", 12, 4, 14.0, Color(0.95, 0.90, 0.85, 0.88)))
+	_root.add_child(_active_weapon_banner)
+
+	var wb_hb := HBoxContainer.new()
+	wb_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	wb_hb.add_theme_constant_override("separation", 8)
+	wb_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_active_weapon_banner.add_child(wb_hb)
+	var wb_icon := MenuTheme.make_icon_rect("sword", Vector2(18, 18), MenuTheme.TEXT_TITLE)
+	if wb_icon != null:
+		wb_hb.add_child(wb_icon)
+	_active_weapon_banner_lbl = Label.new()
+	_active_weapon_banner_lbl.add_theme_font_size_override("font_size", 13)
+	_active_weapon_banner_lbl.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
+	_active_weapon_banner_lbl.text = "ACTIVE WEAPON: Bare Hands"
+	_active_weapon_banner_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wb_hb.add_child(_active_weapon_banner_lbl)
 
 	# Floating animated item pickup notification banner
 	_pickup_panel = PanelContainer.new()
-	_pickup_panel.offset_left = 1020
+	_pickup_panel.offset_left = 1000
 	_pickup_panel.offset_right = 1264
 	_pickup_panel.offset_top = _pickup_base_y
 	_pickup_panel.offset_bottom = _pickup_base_y + 34.0
-	_pickup_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.10, 0.22, 0.14, 0.88), Color(0.92, 0.82, 0.34, 0.92)))
+	_pickup_panel.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_wide", 10, 6))
 	_pickup_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pickup_panel.visible = false
 	_root.add_child(_pickup_panel)
 
 	_pickup_label = Label.new()
 	_pickup_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_pickup_label.add_theme_font_size_override("font_size", 15)
-	_pickup_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.56))
+	_pickup_label.add_theme_font_size_override("font_size", 14)
+	_pickup_label.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
 	_pickup_label.text = "+1 Monster Essence"
 	_pickup_panel.add_child(_pickup_label)
 
@@ -675,7 +740,7 @@ func _build_hud() -> void:
 	_toast_label.offset_right = 320
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.add_theme_font_size_override("font_size", 22)
-	_toast_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.52))
+	_toast_label.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
 	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_label.visible = false
 	_root.add_child(_toast_label)
@@ -706,6 +771,8 @@ func _register_touch_exclusions() -> void:
 		common_hud.append(_boss_panel)
 	if _tr_v != null:
 		common_hud.append(_tr_v)
+	if _active_weapon_banner != null:
+		common_hud.append(_active_weapon_banner)
 
 	var joy_excl: Array[Control] = []
 	joy_excl.append_array(common_hud)
@@ -727,7 +794,7 @@ func _register_touch_exclusions() -> void:
 func _build_inventory_modal() -> void:
 	_inv_overlay = ColorRect.new()
 	_inv_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_inv_overlay.color = Color(0.03, 0.05, 0.06, 0.84)
+	_inv_overlay.color = Color(0.02, 0.03, 0.04, 0.86)
 	_inv_overlay.visible = false
 	_inv_overlay.modulate.a = 0.0
 	add_child(_inv_overlay)
@@ -738,24 +805,30 @@ func _build_inventory_modal() -> void:
 
 	_inv_panel = PanelContainer.new()
 	_inv_panel.custom_minimum_size = Vector2(680, 440)
-	_inv_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.07, 0.11, 0.10, 0.98), Color(0.46, 0.66, 0.48, 0.90)))
+	_inv_panel.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_dark_gold", 22, 16))
 	center.add_child(_inv_panel)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	_inv_panel.add_child(v)
 
+	var hdr := HBoxContainer.new()
+	hdr.alignment = BoxContainer.ALIGNMENT_CENTER
+	hdr.add_theme_constant_override("separation", 8)
+	v.add_child(hdr)
+	var inv_icon := MenuTheme.make_icon_rect("inventory", Vector2(22, 22), MenuTheme.TEXT_TITLE)
+	if inv_icon != null:
+		hdr.add_child(inv_icon)
 	var title := Label.new()
-	title.text = "INVENTORY & EQUIPMENT"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 22)
-	title.add_theme_color_override("font_color", Color(0.98, 0.90, 0.48))
-	v.add_child(title)
+	title.text = "ETERNAL RUIN • INVENTORY & GEAR"
+	title.add_theme_font_size_override("font_size", 21)
+	title.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
+	hdr.add_child(title)
 
 	_inv_summary_label = Label.new()
 	_inv_summary_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_inv_summary_label.add_theme_font_size_override("font_size", 14)
-	_inv_summary_label.add_theme_color_override("font_color", Color(0.78, 0.92, 0.86))
+	_inv_summary_label.add_theme_color_override("font_color", MenuTheme.TEXT_MAIN)
 	_inv_summary_label.text = "Tap a Weapon or Armor to equip, or tap Crimson Flask to heal:"
 	v.add_child(_inv_summary_label)
 
@@ -780,9 +853,8 @@ func _build_inventory_modal() -> void:
 	close_btn.custom_minimum_size = Vector2(240, 42)
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.text = "CLOSE [TAB / I]"
-	close_btn.add_theme_font_size_override("font_size", 15)
+	MenuTheme.style_button(close_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_GOLD, 15, 42)
 	close_btn.pressed.connect(close_inventory)
-	_attach_button_anim(close_btn)
 	foot.add_child(close_btn)
 
 
@@ -948,7 +1020,7 @@ func is_inventory_open() -> bool:
 func _build_pause_menu() -> void:
 	_menu_overlay = ColorRect.new()
 	_menu_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_menu_overlay.color = Color(0.04, 0.06, 0.06, 0.86)
+	_menu_overlay.color = Color(0.02, 0.03, 0.04, 0.88)
 	_menu_overlay.visible = false
 	_menu_overlay.modulate.a = 0.0
 	add_child(_menu_overlay)
@@ -959,26 +1031,32 @@ func _build_pause_menu() -> void:
 
 	_menu_panel = PanelContainer.new()
 	_menu_panel.custom_minimum_size = Vector2(580, 470)
-	_menu_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.11, 0.10, 0.98), Color(0.36, 0.56, 0.42, 0.90)))
+	_menu_panel.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_dark_gold", 24, 18))
 	center.add_child(_menu_panel)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	_menu_panel.add_child(v)
 
+	var hdr := HBoxContainer.new()
+	hdr.alignment = BoxContainer.ALIGNMENT_CENTER
+	hdr.add_theme_constant_override("separation", 8)
+	v.add_child(hdr)
+	var m_icon := MenuTheme.make_icon_rect("settings", Vector2(22, 22), MenuTheme.TEXT_TITLE)
+	if m_icon != null:
+		hdr.add_child(m_icon)
 	var title := Label.new()
-	title.text = "BONEFALLGROVE — ACTION RPG MENU"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", Color(0.98, 0.90, 0.48))
-	v.add_child(title)
+	title.text = "ETERNAL RUIN — COMMAND MENU"
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
+	hdr.add_child(title)
 
 	var hint := Label.new()
 	hint.text = "PC: WASD Move • Shift Sprint • Space Jump • LMB/H Attack & Heavy • T/MMB Lock-On • C Roll • E Interact/Waystone • Q Cleave • R Mend • F Flask • K RPG • Tab Inv • V Cam\nMobile: Left Joystick + Sprint • Right Swipe Camera + Attack/Heavy/Roll/Lock/Flask/Skill Buttons • Customize in Control Settings"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 12)
-	hint.add_theme_color_override("font_color", Color(0.74, 0.84, 0.78))
+	hint.add_theme_color_override("font_color", MenuTheme.TEXT_MUTED)
 	v.add_child(hint)
 
 	# Checkpoint Save / Load
@@ -988,39 +1066,33 @@ func _build_pause_menu() -> void:
 
 	var save_btn := Button.new()
 	save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	save_btn.custom_minimum_size = Vector2(0, 42)
 	save_btn.text = "SAVE PROGRESS"
-	save_btn.add_theme_font_size_override("font_size", 16)
+	MenuTheme.style_button(save_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_GOLD, 15, 42, "sword")
 	save_btn.pressed.connect(func(): save_requested.emit())
-	_attach_button_anim(save_btn)
 	sl_row.add_child(save_btn)
 
 	var load_btn := Button.new()
 	load_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	load_btn.custom_minimum_size = Vector2(0, 42)
 	load_btn.text = "LOAD LAST SAVE"
-	load_btn.add_theme_font_size_override("font_size", 16)
+	MenuTheme.style_button(load_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 15, 42, "inventory")
 	load_btn.pressed.connect(func():
 		close_menu()
 		load_requested.emit()
 	)
-	_attach_button_anim(load_btn)
 	sl_row.add_child(load_btn)
 
 	# Control Settings & Custom Layout Button
 	var ctrl_btn := Button.new()
-	ctrl_btn.custom_minimum_size = Vector2(0, 44)
 	ctrl_btn.text = "CONTROL SETTINGS & CUSTOM LAYOUT"
-	ctrl_btn.add_theme_font_size_override("font_size", 16)
-	ctrl_btn.add_theme_stylebox_override("normal", _panel_style(Color(0.14, 0.28, 0.24, 0.96), Color(0.46, 0.82, 0.62, 0.92)))
+	MenuTheme.style_button(ctrl_btn, MenuTheme.BG_CARD_ACTIVE, MenuTheme.BORDER_GOLD, 15, 44, "settings")
 	ctrl_btn.pressed.connect(open_control_settings)
-	_attach_button_anim(ctrl_btn)
 	v.add_child(ctrl_btn)
 
 	# Performance Preset Selector
 	_preset_label = Label.new()
 	_preset_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_preset_label.add_theme_font_size_override("font_size", 15)
+	_preset_label.add_theme_font_size_override("font_size", 14)
+	_preset_label.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
 	_preset_label.text = "Graphics Preset: Medium"
 	v.add_child(_preset_label)
 
@@ -1030,13 +1102,12 @@ func _build_pause_menu() -> void:
 	for pname in PerformanceManager.PRESET_NAMES:
 		var pb := Button.new()
 		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pb.custom_minimum_size = Vector2(0, 38)
 		pb.text = pname
+		MenuTheme.style_button(pb, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 14, 38)
 		pb.pressed.connect(func():
 			_preset_label.text = "Graphics Preset: " + pname
 			preset_selected.emit(pname)
 		)
-		_attach_button_anim(pb)
 		p_row.add_child(pb)
 
 	# Weather & Audio toggles
@@ -1046,23 +1117,21 @@ func _build_pause_menu() -> void:
 
 	_weather_btn = Button.new()
 	_weather_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_weather_btn.custom_minimum_size = Vector2(0, 40)
 	_weather_btn.text = "CYCLE WEATHER"
+	MenuTheme.style_button(_weather_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 14, 40)
 	_weather_btn.pressed.connect(func(): weather_cycle_requested.emit())
-	_attach_button_anim(_weather_btn)
 	misc_row.add_child(_weather_btn)
 
 	_mute_btn = Button.new()
 	_mute_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mute_btn.custom_minimum_size = Vector2(0, 40)
 	_mute_btn.text = "AUDIO: ON"
+	MenuTheme.style_button(_mute_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 14, 40)
 	_mute_btn.pressed.connect(func():
 		var am := get_node_or_null("/root/AudioManager")
 		if am != null:
 			am.set_muted(not bool(am.muted))
 			_mute_btn.text = "AUDIO: OFF" if bool(am.muted) else "AUDIO: ON"
 	)
-	_attach_button_anim(_mute_btn)
 	misc_row.add_child(_mute_btn)
 
 	var foot_row := HBoxContainer.new()
@@ -1071,31 +1140,26 @@ func _build_pause_menu() -> void:
 
 	var main_menu_btn := Button.new()
 	main_menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main_menu_btn.custom_minimum_size = Vector2(0, 48)
 	main_menu_btn.text = "SAVE & MAIN MENU"
-	main_menu_btn.add_theme_font_size_override("font_size", 16)
-	main_menu_btn.add_theme_stylebox_override("normal", _panel_style(Color(0.28, 0.14, 0.14, 0.95), Color(0.84, 0.42, 0.36, 0.90)))
+	MenuTheme.style_danger_button(main_menu_btn, 15, 46, "exit")
 	main_menu_btn.pressed.connect(func():
 		close_menu()
 		return_to_menu_requested.emit()
 	)
-	_attach_button_anim(main_menu_btn)
 	foot_row.add_child(main_menu_btn)
 
 	var resume_btn := Button.new()
 	resume_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	resume_btn.custom_minimum_size = Vector2(0, 48)
 	resume_btn.text = "RESUME ADVENTURE"
-	resume_btn.add_theme_font_size_override("font_size", 18)
+	MenuTheme.style_primary_button(resume_btn, 17, 46, "sword")
 	resume_btn.pressed.connect(close_menu)
-	_attach_button_anim(resume_btn)
 	foot_row.add_child(resume_btn)
 
 
 func _build_control_settings_modal() -> void:
 	_ctrl_overlay = ColorRect.new()
 	_ctrl_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_ctrl_overlay.color = Color(0.03, 0.05, 0.06, 0.88)
+	_ctrl_overlay.color = Color(0.02, 0.03, 0.04, 0.88)
 	_ctrl_overlay.visible = false
 	_ctrl_overlay.modulate.a = 0.0
 	add_child(_ctrl_overlay)
@@ -1106,7 +1170,7 @@ func _build_control_settings_modal() -> void:
 
 	_ctrl_panel = PanelContainer.new()
 	_ctrl_panel.custom_minimum_size = Vector2(620, 500)
-	_ctrl_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.07, 0.11, 0.11, 0.98), Color(0.42, 0.74, 0.62, 0.92)))
+	_ctrl_panel.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_dark_gold", 22, 16))
 	center.add_child(_ctrl_panel)
 
 	var v := VBoxContainer.new()
@@ -1117,7 +1181,7 @@ func _build_control_settings_modal() -> void:
 	title.text = "CONTROL SETTINGS"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", Color(0.98, 0.90, 0.48))
+	title.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
 	v.add_child(title)
 
 	# 1. Joystick Sensitivity
@@ -1234,12 +1298,9 @@ func _build_control_settings_modal() -> void:
 
 	# 7. Custom Layout Editor Launcher
 	var edit_btn := Button.new()
-	edit_btn.custom_minimum_size = Vector2(0, 44)
 	edit_btn.text = "CUSTOMIZE BUTTON POSITIONS (DRAG LAYOUT)"
-	edit_btn.add_theme_font_size_override("font_size", 15)
-	edit_btn.add_theme_stylebox_override("normal", _panel_style(Color(0.16, 0.30, 0.38, 0.96), Color(0.46, 0.80, 0.96, 0.92)))
+	MenuTheme.style_button(edit_btn, MenuTheme.BG_CARD_ACTIVE, MenuTheme.BORDER_GOLD, 15, 44, "settings")
 	edit_btn.pressed.connect(open_layout_editor)
-	_attach_button_anim(edit_btn)
 	v.add_child(edit_btn)
 
 	# Footer: Reset Defaults + Save & Back
@@ -1249,8 +1310,8 @@ func _build_control_settings_modal() -> void:
 
 	var reset_btn := Button.new()
 	reset_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	reset_btn.custom_minimum_size = Vector2(0, 44)
 	reset_btn.text = "RESET DEFAULTS"
+	MenuTheme.style_danger_button(reset_btn, 15, 44)
 	reset_btn.pressed.connect(func():
 		if control_settings == null:
 			return
@@ -1258,16 +1319,13 @@ func _build_control_settings_modal() -> void:
 		_emit_control_settings_changed()
 		show_toast("Controls Reset to Defaults")
 	)
-	_attach_button_anim(reset_btn)
 	foot.add_child(reset_btn)
 
 	var done_btn := Button.new()
 	done_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	done_btn.custom_minimum_size = Vector2(0, 44)
 	done_btn.text = "SAVE & BACK"
-	done_btn.add_theme_font_size_override("font_size", 16)
+	MenuTheme.style_primary_button(done_btn, 16, 44)
 	done_btn.pressed.connect(func(): close_control_settings(true))
-	_attach_button_anim(done_btn)
 	foot.add_child(done_btn)
 
 
@@ -1599,20 +1657,20 @@ func set_rpg_state(level: int, cur_exp: int, next_exp: int, gold: int, potions: 
 	_rpg_sp = sp
 	_rpg_essence = essence
 	if _level_badge != null:
-		_level_badge.text = "Lv.%d" % level
+		_level_badge.text = "LV.%d" % level
 	if _hunger_bar != null:
 		_hunger_bar.max_value = maxf(1.0, float(next_exp))
 		_target_hunger = clampf(float(cur_exp), 0.0, _hunger_bar.max_value)
 		if not _stats_initialized:
 			_hunger_bar.value = _target_hunger
 	if _rpg_btn != null:
-		_rpg_btn.text = ("RPG*" if sp > 0 else "RPG")
+		_rpg_btn.text = ("STAT*" if sp > 0 else "STAT")
 		if sp > 0:
-			_rpg_btn.add_theme_stylebox_override("normal", _panel_style(Color(0.32, 0.24, 0.08, 0.96), Color(1.0, 0.86, 0.36, 0.98)))
+			MenuTheme.style_button(_rpg_btn, MenuTheme.BG_CARD_ACTIVE, MenuTheme.BORDER_GOLD, 11, 36, "status")
 		else:
-			_rpg_btn.add_theme_stylebox_override("normal", _panel_style(Color(0.20, 0.16, 0.08, 0.92), Color(0.92, 0.76, 0.34, 0.90)))
+			MenuTheme.style_button(_rpg_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_GOLD, 11, 36, "status")
 	if _eat_btn != null:
-		_eat_btn.set_label_and_icon("HEAL %d" % potions if potions > 0 else "HEAL", "eat", Color(0.32, 0.82, 0.46) if potions > 0 else Color(0.46, 0.56, 0.48))
+		_eat_btn.set_label_and_icon("FLASK %d" % potions if potions > 0 else "FLASK", "potion", Color(0.84, 0.26, 0.28) if potions > 0 else Color(0.50, 0.46, 0.44))
 	_refresh_resource_label()
 
 
@@ -1620,11 +1678,11 @@ func set_quest_tracker(info: Dictionary) -> void:
 	if _quest_panel == null or _quest_title_lbl == null or _quest_detail_lbl == null:
 		return
 	var chapter: String = String(info.get("chapter", "Quest"))
-	var title: String = String(info.get("title", "Explore Bonefall Grove"))
+	var title: String = String(info.get("title", "Explore Eternal Ruin"))
 	var detail: String = String(info.get("detail", ""))
 	var ready: bool = bool(info.get("ready", false))
 	_quest_title_lbl.text = "%s %s: %s" % ["✓" if ready else "★", chapter, title]
-	_quest_title_lbl.add_theme_color_override("font_color", Color(0.56, 0.96, 0.64) if ready else Color(0.98, 0.88, 0.46))
+	_quest_title_lbl.add_theme_color_override("font_color", Color(0.68, 0.90, 0.56) if ready else MenuTheme.TEXT_TITLE)
 	_quest_detail_lbl.text = detail
 
 
@@ -1643,20 +1701,20 @@ func set_boss_bar(boss_name: String, cur_hp: float, max_hp: float, phase: int, v
 func set_skill_cooldowns(cd1: float, _max1: float, _cd2: float, _max2: float, cd3: float, _max3: float) -> void:
 	if _fire_btn != null:
 		if cd1 > 0.05:
-			_fire_btn.set_label_and_icon("%.1fs" % cd1, "attack", Color(0.52, 0.42, 0.36))
+			_fire_btn.set_label_and_icon("%.1fs" % cd1, "attack", Color(0.46, 0.36, 0.32))
 		else:
-			_fire_btn.set_label_and_icon("CLEAVE", "attack", Color(0.95, 0.56, 0.22))
+			_fire_btn.set_label_and_icon("CLEAVE", "attack", MenuTheme.BRONZE_EXP)
 	if _wall_btn != null:
 		if cd3 > 0.05:
-			_wall_btn.set_label_and_icon("%.1fs" % cd3, "sprint", Color(0.36, 0.46, 0.54))
+			_wall_btn.set_label_and_icon("%.1fs" % cd3, "dodge", Color(0.38, 0.38, 0.42))
 		else:
-			_wall_btn.set_label_and_icon("ROLL", "sprint", Color(0.34, 0.72, 0.96))
+			_wall_btn.set_label_and_icon("ROLL", "dodge", MenuTheme.TEXT_TITLE)
 
 
 func set_lock_on_state(target_name: String, locked: bool) -> void:
 	if _lock_btn != null:
 		_lock_btn.set_toggled_active(locked)
-		_lock_btn.set_label_and_icon("UNLOCK" if locked else "LOCK", "interact", Color(1.0, 0.84, 0.28) if locked else Color(0.86, 0.72, 0.30))
+		_lock_btn.set_label_and_icon("UNLOCK" if locked else "LOCK", "lock_on", MenuTheme.TEXT_TITLE if locked else MenuTheme.GOLD_STAMINA)
 	if _lock_label != null:
 		_lock_label.text = target_name
 	if _lock_reticle != null and not locked:
@@ -1676,6 +1734,8 @@ func set_inventory(_w: int, _s: int, _o: int, _b: int) -> void:
 func set_loadout(active_name: String, backup_name: String) -> void:
 	if _weapon_label != null:
 		_weapon_label.text = active_name
+	if _active_weapon_banner_lbl != null:
+		_active_weapon_banner_lbl.text = "ACTIVE WEAPON: " + active_name
 	if _swap_btn != null:
 		_swap_btn.text = "SWAP" if backup_name == "" else backup_name.left(6).to_upper()
 	if _weapon_row != null and is_inside_tree():
@@ -1830,12 +1890,12 @@ func _attach_button_anim(btn: Button) -> void:
 func _item_card_style(is_active: bool, accent: Color, dimmed: bool) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	if is_active:
-		sb.bg_color = Color(0.14, 0.22, 0.18, 0.94)
-		sb.border_color = Color(0.98, 0.84, 0.34, 0.98)
+		sb.bg_color = MenuTheme.BG_CARD_ACTIVE
+		sb.border_color = MenuTheme.BORDER_GOLD
 		sb.set_border_width_all(3)
 	else:
-		sb.bg_color = Color(0.08, 0.12, 0.11, 0.66 if dimmed else 0.86)
-		sb.border_color = Color(accent.r * 0.65, accent.g * 0.65, accent.b * 0.65, 0.42 if dimmed else 0.72)
+		sb.bg_color = Color(MenuTheme.BG_CARD.r, MenuTheme.BG_CARD.g, MenuTheme.BG_CARD.b, 0.66 if dimmed else 0.90)
+		sb.border_color = Color(accent.r * 0.68, accent.g * 0.68, accent.b * 0.68, 0.42 if dimmed else 0.78)
 		sb.set_border_width_all(2)
 	sb.set_corner_radius_all(8)
 	return sb
@@ -1844,26 +1904,33 @@ func _item_card_style(is_active: bool, accent: Color, dimmed: bool) -> StyleBoxF
 func _make_bar(col: Color, h: int) -> ProgressBar:
 	var bar := ProgressBar.new()
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.custom_minimum_size = Vector2(180, h)
+	bar.custom_minimum_size = Vector2(168, h)
 	bar.show_percentage = false
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = col
 	fill.set_corner_radius_all(4)
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.14, 0.15, 0.16, 0.90)
+	bg.bg_color = Color(0.06, 0.07, 0.09, 0.94)
+	bg.border_color = MenuTheme.BORDER_SUBTLE
+	bg.set_border_width_all(1)
 	bg.set_corner_radius_all(4)
 	bar.add_theme_stylebox_override("fill", fill)
 	bar.add_theme_stylebox_override("background", bg)
 	return bar
 
 
-func _make_labeled_bar(tag: String, bar: ProgressBar) -> HBoxContainer:
+func _make_labeled_bar(tag: String, bar: ProgressBar, icon_name: String = "") -> HBoxContainer:
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 8)
+	hb.add_theme_constant_override("separation", 6)
+	if icon_name != "":
+		var icon_r := MenuTheme.make_icon_rect(icon_name, Vector2(16, 16), MenuTheme.TEXT_TITLE)
+		if icon_r != null:
+			hb.add_child(icon_r)
 	var lbl := Label.new()
-	lbl.custom_minimum_size = Vector2(44, 0)
+	lbl.custom_minimum_size = Vector2(32, 0)
 	lbl.text = tag
-	lbl.add_theme_font_size_override("font_size", 13)
+	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.add_theme_color_override("font_color", MenuTheme.TEXT_MAIN)
 	hb.add_child(lbl)
 	hb.add_child(bar)
 	return hb

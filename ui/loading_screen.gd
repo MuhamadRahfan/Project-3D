@@ -56,7 +56,7 @@ func ensure_built() -> void:
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(580, 290)
-	panel.add_theme_stylebox_override("panel", MenuTheme.panel_box(Color(0.06, 0.09, 0.09, 0.96), MenuTheme.BORDER_GOLD, 16, 28, 24))
+	panel.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_dark_gold", 28, 24))
 	center.add_child(panel)
 
 	var v := VBoxContainer.new()
@@ -65,17 +65,17 @@ func ensure_built() -> void:
 	panel.add_child(v)
 
 	var title := Label.new()
-	title.text = "BONEFALLGROVE"
+	title.text = "ETERNAL RUIN"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_font_size_override("font_size", 32)
 	title.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
 	v.add_child(title)
 
 	_world_lbl = Label.new()
-	_world_lbl.text = "Entering Bonefall Grove..."
+	_world_lbl.text = "Entering Eternal Ruin..."
 	_world_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_world_lbl.add_theme_font_size_override("font_size", 16)
-	_world_lbl.add_theme_color_override("font_color", Color(0.84, 0.95, 0.88))
+	_world_lbl.add_theme_color_override("font_color", MenuTheme.TEXT_MAIN)
 	v.add_child(_world_lbl)
 
 	_progress_bar = ProgressBar.new()
@@ -85,13 +85,13 @@ func ensure_built() -> void:
 	_progress_bar.value = 5.0
 	_progress_bar.show_percentage = false
 	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(0.32, 0.82, 0.50, 0.98)
-	fill.set_corner_radius_all(8)
+	fill.bg_color = MenuTheme.GOLD_STAMINA
+	fill.set_corner_radius_all(6)
 	var track := StyleBoxFlat.new()
-	track.bg_color = Color(0.11, 0.16, 0.15, 0.96)
-	track.border_color = MenuTheme.BORDER_SUBTLE
+	track.bg_color = Color(0.06, 0.07, 0.09, 0.98)
+	track.border_color = MenuTheme.BORDER_GOLD
 	track.set_border_width_all(2)
-	track.set_corner_radius_all(8)
+	track.set_corner_radius_all(6)
 	_progress_bar.add_theme_stylebox_override("fill", fill)
 	_progress_bar.add_theme_stylebox_override("background", track)
 	v.add_child(_progress_bar)
@@ -116,7 +116,7 @@ func ensure_built() -> void:
 	_tip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tip_lbl.add_theme_font_size_override("font_size", 13)
-	_tip_lbl.add_theme_color_override("font_color", Color(0.76, 0.86, 0.82))
+	_tip_lbl.add_theme_color_override("font_color", MenuTheme.TEXT_MUTED)
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	_tip_lbl.text = TIPS[rng.randi_range(0, TIPS.size() - 1)]

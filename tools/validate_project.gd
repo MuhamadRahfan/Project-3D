@@ -63,6 +63,28 @@ const SCENES_TO_CHECK: Array[String] = [
 	"res://scenes/chunks/WorldChunk.tscn",
 	"res://scenes/environment/WorldEnvironmentRig.tscn",
 	"res://scenes/player/SurvivalPlayer.tscn",
+	"res://ui_asset_pack/scenes/main_menu.tscn",
+	"res://ui_asset_pack/scenes/game_hud.tscn",
+	"res://ui_asset_pack/scenes/inventory.tscn",
+	"res://ui_asset_pack/scenes/character_status.tscn",
+	"res://ui_asset_pack/scenes/journal.tscn",
+	"res://ui_asset_pack/scenes/settings.tscn",
+	"res://ui_asset_pack/scenes/npc_dialogue.tscn",
+]
+
+const UI_TEXTURES_TO_CHECK: Array[String] = [
+	"panel_dark_gold",
+	"panel_wide",
+	"panel_dialogue",
+	"button_normal",
+	"button_hover",
+	"button_pressed",
+]
+
+const UI_ICONS_TO_CHECK: Array[String] = [
+	"attack", "dialogue", "dodge", "exit", "heart",
+	"inventory", "journal", "jump", "lock_on", "map",
+	"potion", "settings", "stamina", "status", "sword",
 ]
 
 
@@ -92,6 +114,22 @@ func _initialize() -> void:
 			ok = false
 		else:
 			print("[OK] ", sc_path)
+
+	for tname: String in UI_TEXTURES_TO_CHECK:
+		var tex := MenuTheme.load_ui_texture("res://ui_asset_pack/textures/%s.png" % tname)
+		if tex == null:
+			push_error("Failed to load UI texture: " + tname)
+			ok = false
+		else:
+			print("[OK] ui_texture: ", tname)
+
+	for iname: String in UI_ICONS_TO_CHECK:
+		var itex := MenuTheme.get_icon(iname)
+		if itex == null:
+			push_error("Failed to load UI icon: " + iname)
+			ok = false
+		else:
+			print("[OK] ui_icon: ", iname)
 
 	print("=== Validation Complete (ok=%s) ===" % str(ok))
 	quit(0 if ok else 1)

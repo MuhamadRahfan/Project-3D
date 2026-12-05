@@ -8,10 +8,14 @@ var _safe_margin: MarginContainer = null
 var _main_panel: Control = null
 var _continue_btn: Button = null
 var _new_game_btn: Button = null
+var _load_btn: Button = null
 var _save_badge: Label = null
 var _hero_badge: Label = null
 
 var _confirm_overlay: ColorRect = null
+var _load_overlay: ColorRect = null
+var _load_info_lbl: Label = null
+var _load_start_btn: Button = null
 var _fade_curtain: ColorRect = null
 var _has_save: bool = false
 var _built: bool = false
@@ -83,27 +87,27 @@ func ensure_built() -> void:
 	_main_panel = left_col
 
 	var logo_card := PanelContainer.new()
-	logo_card.add_theme_stylebox_override("panel", MenuTheme.panel_box(Color(0.05, 0.07, 0.08, 0.86), MenuTheme.BORDER_GOLD, 14, 18, 14))
+	logo_card.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_dark_gold", 20, 14))
 	left_col.add_child(logo_card)
 
 	var logo_v := VBoxContainer.new()
-	logo_v.add_theme_constant_override("separation", 4)
+	logo_v.add_theme_constant_override("separation", 5)
 	logo_card.add_child(logo_v)
 
 	var title := Label.new()
-	title.text = "BONEFALLGROVE"
+	title.text = "ETERNAL RUIN"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 35)
+	title.add_theme_font_size_override("font_size", 36)
 	title.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
-	title.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.04, 0.96))
-	title.add_theme_constant_override("outline_size", 6)
+	title.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.98))
+	title.add_theme_constant_override("outline_size", 7)
 	logo_v.add_child(title)
 
 	var subtitle := Label.new()
-	subtitle.text = "DARK FANTASY ACTION RPG"
+	subtitle.text = "THE LAST AGE • DARK FANTASY ACTION RPG"
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 12)
-	subtitle.add_theme_color_override("font_color", Color(0.84, 0.88, 0.80))
+	subtitle.add_theme_font_size_override("font_size", 11)
+	subtitle.add_theme_color_override("font_color", MenuTheme.TEXT_MUTED)
 	logo_v.add_child(subtitle)
 
 	_save_badge = Label.new()
@@ -111,34 +115,40 @@ func ensure_built() -> void:
 	_save_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_save_badge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_save_badge.add_theme_font_size_override("font_size", 13)
-	_save_badge.add_theme_color_override("font_color", Color(0.95, 0.88, 0.58))
+	_save_badge.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
 	logo_v.add_child(_save_badge)
 
 	var btn_box := VBoxContainer.new()
-	btn_box.add_theme_constant_override("separation", 10)
+	btn_box.add_theme_constant_override("separation", 9)
 	left_col.add_child(btn_box)
 
 	_continue_btn = Button.new()
 	_continue_btn.text = "CONTINUE"
-	MenuTheme.style_primary_button(_continue_btn, 20, 52)
+	MenuTheme.style_primary_button(_continue_btn, 19, 50, "sword")
 	_continue_btn.pressed.connect(_on_continue_pressed)
 	btn_box.add_child(_continue_btn)
 
 	_new_game_btn = Button.new()
 	_new_game_btn.text = "NEW GAME"
-	MenuTheme.style_button(_new_game_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 18, 48)
+	MenuTheme.style_button(_new_game_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 18, 46, "attack")
 	_new_game_btn.pressed.connect(_on_new_game_pressed)
 	btn_box.add_child(_new_game_btn)
 
+	_load_btn = Button.new()
+	_load_btn.text = "LOAD GAME"
+	MenuTheme.style_button(_load_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 17, 44, "inventory")
+	_load_btn.pressed.connect(_on_load_game_pressed)
+	btn_box.add_child(_load_btn)
+
 	var settings_btn := Button.new()
 	settings_btn.text = "SETTINGS"
-	MenuTheme.style_button(settings_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 17, 46)
+	MenuTheme.style_button(settings_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 17, 44, "settings")
 	settings_btn.pressed.connect(_on_settings_pressed)
 	btn_box.add_child(settings_btn)
 
 	var exit_btn := Button.new()
 	exit_btn.text = "EXIT"
-	MenuTheme.style_danger_button(exit_btn, 17, 46)
+	MenuTheme.style_danger_button(exit_btn, 17, 44, "exit")
 	exit_btn.pressed.connect(_on_exit_pressed)
 	btn_box.add_child(exit_btn)
 
@@ -152,11 +162,11 @@ func ensure_built() -> void:
 	hero_tag_panel.anchor_right = 1.0
 	hero_tag_panel.anchor_top = 1.0
 	hero_tag_panel.anchor_bottom = 1.0
-	hero_tag_panel.offset_left = -290
+	hero_tag_panel.offset_left = -300
 	hero_tag_panel.offset_right = -18
 	hero_tag_panel.offset_top = -54
 	hero_tag_panel.offset_bottom = -14
-	hero_tag_panel.add_theme_stylebox_override("panel", MenuTheme.panel_box(Color(0.05, 0.08, 0.08, 0.78), MenuTheme.BORDER_SUBTLE, 10, 10, 5))
+	hero_tag_panel.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_wide", 12, 6, 16.0, Color(0.95, 0.90, 0.85, 0.92)))
 	hero_tag_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hero_tag_panel)
 
@@ -168,6 +178,7 @@ func ensure_built() -> void:
 	hero_tag_panel.add_child(_hero_badge)
 
 	_build_new_game_confirm_modal(root)
+	_build_load_game_modal(root)
 	_fade_curtain = MenuTheme.create_fade_curtain(_ui_layer)
 
 	if is_inside_tree() and get_viewport() != null and not get_viewport().size_changed.is_connected(_apply_safe_margins):
@@ -198,7 +209,7 @@ func _build_new_game_confirm_modal(parent: Control) -> void:
 
 	var box := PanelContainer.new()
 	box.custom_minimum_size = Vector2(460, 210)
-	box.add_theme_stylebox_override("panel", MenuTheme.panel_box(Color(0.08, 0.06, 0.06, 0.98), MenuTheme.BORDER_GOLD, 14, 22, 18))
+	box.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_dark_gold", 24, 18))
 	center.add_child(box)
 
 	var v := VBoxContainer.new()
@@ -213,7 +224,7 @@ func _build_new_game_confirm_modal(parent: Control) -> void:
 	v.add_child(title)
 
 	var msg := Label.new()
-	msg.text = "Starting a New Game will begin a fresh Bonefall Grove prologue and overwrite your current saved journey."
+	msg.text = "Starting a New Game will begin a fresh Eternal Ruin prologue and overwrite your current saved journey."
 	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg.add_theme_font_size_override("font_size", 14)
@@ -234,7 +245,7 @@ func _build_new_game_confirm_modal(parent: Control) -> void:
 	var yes_btn := Button.new()
 	yes_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	yes_btn.text = "START PROLOGUE"
-	MenuTheme.style_primary_button(yes_btn, 15, 44)
+	MenuTheme.style_primary_button(yes_btn, 15, 44, "attack")
 	yes_btn.pressed.connect(func():
 		_confirm_overlay.visible = false
 		_start_new_game_direct()
@@ -242,8 +253,70 @@ func _build_new_game_confirm_modal(parent: Control) -> void:
 	row.add_child(yes_btn)
 
 
+func _build_load_game_modal(parent: Control) -> void:
+	_load_overlay = ColorRect.new()
+	_load_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_load_overlay.color = Color(0.02, 0.03, 0.04, 0.86)
+	_load_overlay.visible = false
+	parent.add_child(_load_overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_load_overlay.add_child(center)
+
+	var box := PanelContainer.new()
+	box.custom_minimum_size = Vector2(490, 240)
+	box.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_dark_gold", 24, 18))
+	center.add_child(box)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	box.add_child(v)
+
+	var hdr := HBoxContainer.new()
+	hdr.alignment = BoxContainer.ALIGNMENT_CENTER
+	hdr.add_theme_constant_override("separation", 8)
+	v.add_child(hdr)
+	var icon_r := MenuTheme.make_icon_rect("inventory", Vector2(22, 22), MenuTheme.TEXT_TITLE)
+	if icon_r != null:
+		hdr.add_child(icon_r)
+	var title := Label.new()
+	title.text = "LOAD SAVED JOURNEY"
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
+	hdr.add_child(title)
+
+	_load_info_lbl = Label.new()
+	_load_info_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_load_info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_load_info_lbl.add_theme_font_size_override("font_size", 14)
+	_load_info_lbl.add_theme_color_override("font_color", MenuTheme.TEXT_MAIN)
+	v.add_child(_load_info_lbl)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+
+	var back_btn := Button.new()
+	back_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	back_btn.text = "CLOSE"
+	MenuTheme.style_button(back_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 15, 44)
+	back_btn.pressed.connect(func(): _load_overlay.visible = false)
+	row.add_child(back_btn)
+
+	_load_start_btn = Button.new()
+	_load_start_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_load_start_btn.text = "LOAD CHECKPOINT"
+	MenuTheme.style_primary_button(_load_start_btn, 15, 44, "sword")
+	_load_start_btn.pressed.connect(func():
+		_load_overlay.visible = false
+		_on_continue_pressed()
+	)
+	row.add_child(_load_start_btn)
+
+
 func _refresh_menu_state() -> void:
-	var sess := get_node_or_null("/root/GameSession")
+	var sess: Node = get_node_or_null("/root/GameSession") if is_inside_tree() else null
 	var summary: Dictionary = {"exists": false}
 	if sess != null and sess.has_method("get_continue_summary"):
 		summary = sess.call("get_continue_summary") as Dictionary
@@ -255,11 +328,26 @@ func _refresh_menu_state() -> void:
 	if _continue_btn != null:
 		_continue_btn.disabled = not _has_save
 		if _has_save:
-			MenuTheme.style_primary_button(_continue_btn, 20, 52)
-			MenuTheme.style_button(_new_game_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 18, 48)
+			MenuTheme.style_primary_button(_continue_btn, 19, 50, "sword")
+			MenuTheme.style_button(_new_game_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 18, 46, "attack")
 		else:
-			MenuTheme.style_button(_continue_btn, Color(0.08, 0.10, 0.10, 0.65), MenuTheme.BORDER_SUBTLE, 18, 48)
-			MenuTheme.style_primary_button(_new_game_btn, 20, 52)
+			MenuTheme.style_button(_continue_btn, Color(0.08, 0.10, 0.10, 0.65), MenuTheme.BORDER_SUBTLE, 18, 46, "sword")
+			MenuTheme.style_primary_button(_new_game_btn, 19, 50, "attack")
+
+	if _load_btn != null:
+		_load_btn.disabled = not _has_save
+
+	if _load_info_lbl != null:
+		if _has_save:
+			_load_info_lbl.text = "Checkpoint Found\nLevel %d • %s\nSanctuary: %s" % [
+				int(summary.get("level", 1)),
+				String(summary.get("chapter", "Adventure")),
+				String(summary.get("waystone_name", "Sanctuary Hearth"))
+			]
+		else:
+			_load_info_lbl.text = "No saved checkpoint found yet.\nBegin a New Game to forge your first save."
+	if _load_start_btn != null:
+		_load_start_btn.disabled = not _has_save
 
 	if _save_badge != null:
 		if _has_save:
@@ -269,7 +357,15 @@ func _refresh_menu_state() -> void:
 				String(summary.get("waystone_name", "Sanctuary Hearth"))
 			]
 		else:
-			_save_badge.text = "New Pilgrimage Awaits in Bonefall Grove"
+			_save_badge.text = "New Pilgrimage Awaits in Eternal Ruin"
+
+
+func _on_load_game_pressed() -> void:
+	if _transitioning:
+		return
+	_refresh_menu_state()
+	if _load_overlay != null:
+		_load_overlay.visible = true
 
 
 func _on_continue_pressed() -> void:
@@ -339,5 +435,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var kev := event as InputEventKey
 		if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
-			if _confirm_overlay != null and _confirm_overlay.visible:
+			if _load_overlay != null and _load_overlay.visible:
+				_load_overlay.visible = false
+			elif _confirm_overlay != null and _confirm_overlay.visible:
 				_confirm_overlay.visible = false

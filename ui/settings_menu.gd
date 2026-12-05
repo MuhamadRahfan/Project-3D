@@ -82,19 +82,25 @@ func ensure_built() -> void:
 	_ui_layer.add_child(margin)
 
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", MenuTheme.panel_box(Color(0.05, 0.09, 0.09, 0.95), MenuTheme.BORDER_GOLD, 14, 22, 16))
+	panel.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_dark_gold", 22, 16))
 	margin.add_child(panel)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	panel.add_child(v)
 
+	var title_row := HBoxContainer.new()
+	title_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_row.add_theme_constant_override("separation", 10)
+	v.add_child(title_row)
+	var s_icon := MenuTheme.make_icon_rect("settings", Vector2(24, 24), MenuTheme.TEXT_TITLE)
+	if s_icon != null:
+		title_row.add_child(s_icon)
 	var title := Label.new()
-	title.text = "GAME SETTINGS"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 25)
+	title.text = "ETERNAL RUIN • SETTINGS"
+	title.add_theme_font_size_override("font_size", 24)
 	title.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
-	v.add_child(title)
+	title_row.add_child(title)
 
 	# Tab Selector Row
 	var tab_row := HBoxContainer.new()
@@ -130,7 +136,7 @@ func ensure_built() -> void:
 	_build_controls_tab(pages_holder)
 
 	_status_lbl = Label.new()
-	_status_lbl.text = "Settings are saved automatically across your Bonefall Grove adventure."
+	_status_lbl.text = "Settings are saved automatically across your Eternal Ruin adventure."
 	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status_lbl.add_theme_font_size_override("font_size", 12)
 	_status_lbl.add_theme_color_override("font_color", MenuTheme.TEXT_MUTED)
@@ -144,14 +150,14 @@ func ensure_built() -> void:
 	var reset_btn := Button.new()
 	reset_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reset_btn.text = "RESET ALL DEFAULTS"
-	MenuTheme.style_danger_button(reset_btn, 15, 46)
+	MenuTheme.style_danger_button(reset_btn, 15, 46, "exit")
 	reset_btn.pressed.connect(_on_reset_defaults)
 	foot.add_child(reset_btn)
 
 	var save_btn := Button.new()
 	save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	save_btn.text = "SAVE & BACK"
-	MenuTheme.style_primary_button(save_btn, 18, 46)
+	MenuTheme.style_primary_button(save_btn, 18, 46, "settings")
 	save_btn.pressed.connect(_on_save_and_back)
 	foot.add_child(save_btn)
 

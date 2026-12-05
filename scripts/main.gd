@@ -100,6 +100,10 @@ func _connect_signals() -> void:
 		if _rpg_ui != null:
 			_rpg_ui.open_rpg_hub("character", _world)
 	)
+	_hud.journal_requested.connect(func():
+		if _rpg_ui != null:
+			_rpg_ui.open_rpg_hub("quests", _world)
+	)
 	_hud.control_settings_changed.connect(func(settings: ControlSettings):
 		p.apply_control_settings(settings)
 	)
@@ -270,27 +274,35 @@ func _build_respawn_ui() -> void:
 
 	var bg := ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.06, 0.03, 0.03, 0.82)
+	bg.color = Color(0.03, 0.02, 0.02, 0.86)
 	_respawn_layer.add_child(bg)
 
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_respawn_layer.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(520, 220)
+	card.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_dark_gold", 28, 22))
+	center.add_child(card)
+
 	var vbox := VBoxContainer.new()
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 20)
-	_respawn_layer.add_child(vbox)
+	vbox.add_theme_constant_override("separation", 18)
+	card.add_child(vbox)
 
 	var title := Label.new()
 	title.text = "YOU FELL IN BATTLE"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 46)
-	title.add_theme_color_override("font_color", Color(0.96, 0.34, 0.32))
+	title.add_theme_font_size_override("font_size", 38)
+	title.add_theme_color_override("font_color", MenuTheme.CRIMSON_HP)
 	vbox.add_child(title)
 
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(300, 58)
+	btn.custom_minimum_size = Vector2(300, 54)
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	btn.text = "REVIVE AT WAYSTONE"
-	btn.add_theme_font_size_override("font_size", 20)
+	MenuTheme.style_primary_button(btn, 18, 54, "sword")
 	btn.pressed.connect(func():
 		_respawn_layer.visible = false
 		get_tree().paused = false

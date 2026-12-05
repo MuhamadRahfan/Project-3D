@@ -500,7 +500,7 @@ func _initialize() -> void:
 			inst.call("ensure_built")
 		if sp == "res://scenes/MainMenu.tscn":
 			var mm := inst as MainMenu
-			if mm == null or mm.background_3d == null or mm._continue_btn == null or mm._new_game_btn == null:
+			if mm == null or mm.background_3d == null or mm._continue_btn == null or mm._new_game_btn == null or mm._load_btn == null or mm._load_overlay == null:
 				scenes_ok = false
 			else:
 				mm.background_3d._process(0.05)
@@ -884,6 +884,50 @@ func _initialize() -> void:
 		ok = false
 	else:
 		print("[OK] Medieval Dark Fantasy Overhaul (UBC + UAL, Bestiary Imp/Puglin, Medieval Village/Props, Hitbox Sync, Dodge Roll, Lock-On, No Old Dungeon, Attributes & Scaling, Waystones) verified.")
+
+	# 16. Modern Soulslike UI Asset Pack, Single Active Weapon HUD & Multi-Resolution Layout Test
+	var pack_tex_ok := true
+	for tn in ["panel_dark_gold", "panel_wide", "panel_dialogue", "button_normal", "button_hover", "button_pressed"]:
+		if MenuTheme.load_ui_texture("res://ui_asset_pack/textures/%s.png" % tn) == null:
+			pack_tex_ok = false
+			push_error("Missing UI pack texture in runtime test: " + tn)
+	for icn in ["attack", "dialogue", "dodge", "exit", "heart", "inventory", "journal", "jump", "lock_on", "map", "potion", "settings", "stamina", "status", "sword"]:
+		if MenuTheme.get_icon(icn) == null:
+			pack_tex_ok = false
+			push_error("Missing UI pack icon in runtime test: " + icn)
+
+	hud.set_loadout("Weathered Shortblade", "")
+	var weapon_hud_ok := (
+		hud._active_weapon_banner != null
+		and hud._active_weapon_banner_lbl != null
+		and hud._active_weapon_banner_lbl.text.contains("Weathered Shortblade")
+		and hud._journal_btn != null
+		and hud.has_signal("journal_requested")
+		and hud.get("_hotbar_panel") == null
+		and hud.get("_hotbar_slots") == null
+		and not hud.has_method("set_hotbar_state")
+	)
+
+	var layout_ok := true
+	for vp_sz in [Vector2(2400.0, 1080.0), Vector2(1280.0, 720.0), Vector2(1920.0, 1080.0), Vector2(960.0, 720.0)]:
+		hud.recompute_layout(vp_sz)
+		var sr: Rect2 = hud.get_safe_rect()
+		var tl_sz := Vector2(maxf(hud._tl_panel.size.x, hud._tl_panel.custom_minimum_size.x), maxf(hud._tl_panel.size.y, hud._tl_panel.custom_minimum_size.y))
+		var tl_r := Rect2(hud._tl_panel.position, tl_sz)
+		var tr_r := Rect2(hud._tr_v.offset_left, hud._tr_v.offset_top, hud._tr_v.offset_right - hud._tr_v.offset_left, 80.0)
+		var tc_r := Rect2(hud._tc_panel.offset_left, hud._tc_panel.offset_top, hud._tc_panel.offset_right - hud._tc_panel.offset_left, 64.0)
+		var wb_r := Rect2(hud._active_weapon_banner.offset_left, hud._active_weapon_banner.offset_top, hud._active_weapon_banner.offset_right - hud._active_weapon_banner.offset_left, hud._active_weapon_banner.offset_bottom - hud._active_weapon_banner.offset_top)
+		if wb_r.end.y > sr.end.y + 1.0 or wb_r.position.x < sr.position.x - 1.0 or tr_r.end.x > sr.end.x + 1.0 or tc_r.intersects(tl_r) or tc_r.intersects(tr_r):
+			layout_ok = false
+			push_error("Layout overlap/clip at %s: sr=%s tl=%s tc=%s tr=%s wb=%s" % [str(vp_sz), str(sr), str(tl_r), str(tc_r), str(tr_r), str(wb_r)])
+
+	if not (pack_tex_ok and weapon_hud_ok and layout_ok):
+		push_error("Modern Soulslike UI integration test FAILED! tex=%s weapon=%s layout=%s" % [
+			str(pack_tex_ok), str(weapon_hud_ok), str(layout_ok)
+		])
+		ok = false
+	else:
+		print("[OK] Modern Soulslike UI Asset Pack Integration (6 Panels/Buttons, 15 Icons, Active Weapon Indicator, No 9-Slot Toolbar, Android & PC Multi-Res Safe Area) verified.")
 
 	cm.unload_all_chunks()
 	print("=== Smoke Test Complete (ok=%s) ===" % str(ok))

@@ -262,24 +262,24 @@ func _draw() -> void:
 		var rip_a := (1.0 - _ripple_t) * 0.55 * op
 		draw_arc(c, rip_r, 0.0, TAU, 36, Color(accent_color.r, accent_color.g, accent_color.b, rip_a), 2.5, true)
 
-	# Translucent circular dark-glass backdrop tinted with accent
+	# Translucent circular Charcoal Black backdrop tinted with accent
 	var bg_col := Color(
-		lerpf(0.06, accent_color.r * 0.45, 0.26 + highlight * 0.42),
-		lerpf(0.09, accent_color.g * 0.45, 0.26 + highlight * 0.42),
-		lerpf(0.10, accent_color.b * 0.45, 0.26 + highlight * 0.42),
-		clampf((0.52 + highlight * 0.28) * op, 0.16, 0.92)
+		lerpf(0.06, accent_color.r * 0.42, 0.22 + highlight * 0.44),
+		lerpf(0.07, accent_color.g * 0.42, 0.22 + highlight * 0.44),
+		lerpf(0.09, accent_color.b * 0.42, 0.22 + highlight * 0.44),
+		clampf((0.60 + highlight * 0.26) * op, 0.18, 0.94)
 	)
 	draw_circle(c, r - 2.0, bg_col)
 
-	# Subtle top specular crescent for modern glass look
-	draw_arc(c, r - 5.5, -PI * 0.82, -PI * 0.18, 22, Color(1.0, 1.0, 1.0, (0.14 + highlight * 0.12) * op), 2.0, true)
+	# Subtle top specular crescent
+	draw_arc(c, r - 5.5, -PI * 0.82, -PI * 0.18, 22, Color(MenuTheme.TEXT_TITLE.r, MenuTheme.TEXT_TITLE.g, MenuTheme.TEXT_TITLE.b, (0.18 + highlight * 0.16) * op), 2.0, true)
 
-	# Outer rim border ring
+	# Outer rim border ring in Antique Gold / Accent
 	var border_col := Color(
-		lerpf(0.84, accent_color.r, 0.45 + highlight * 0.45),
-		lerpf(0.90, accent_color.g, 0.45 + highlight * 0.45),
-		lerpf(0.88, accent_color.b, 0.45 + highlight * 0.45),
-		clampf((0.58 + highlight * 0.38) * op, 0.25, 0.98)
+		lerpf(MenuTheme.BORDER_GOLD.r, accent_color.r, 0.38 + highlight * 0.45),
+		lerpf(MenuTheme.BORDER_GOLD.g, accent_color.g, 0.38 + highlight * 0.45),
+		lerpf(MenuTheme.BORDER_GOLD.b, accent_color.b, 0.38 + highlight * 0.45),
+		clampf((0.68 + highlight * 0.30) * op, 0.28, 0.98)
 	)
 	draw_arc(c, r - 2.5, 0.0, TAU, 40, border_col, 2.6 if highlight > 0.2 else 2.0, true)
 
@@ -288,23 +288,51 @@ func _draw() -> void:
 		var pulse := 0.55 + 0.45 * sin(_pulse_phase)
 		draw_arc(c, r + 3.0, 0.0, TAU, 36, Color(0.98, 0.88, 0.34, 0.55 + 0.35 * pulse), 2.2, true)
 
-	# Draw crisp procedural vector icon
+	# Draw Asset Pack PNG icon when mapped, otherwise crisp procedural vector icon
 	var has_lbl := label_text != "" and r >= 26.0
 	var icon_center := Vector2(c.x, c.y - (r * 0.14 if has_lbl else 0.0))
-	var icon_r := r * (0.42 if has_lbl else 0.48)
-	var fg_alpha := clampf((0.86 + highlight * 0.14) * op, 0.35, 1.0)
-	_draw_icon(icon_center, icon_r, fg_alpha)
+	var icon_r := r * (0.44 if has_lbl else 0.50)
+	var fg_alpha := clampf((0.90 + highlight * 0.10) * op, 0.35, 1.0)
+	var tex_icon: Texture2D = _resolve_pack_icon()
+	if tex_icon != null:
+		var tex_rect := Rect2(icon_center - Vector2(icon_r, icon_r), Vector2(icon_r * 2.0, icon_r * 2.0))
+		var tint_col := Color(MenuTheme.TEXT_TITLE.r, MenuTheme.TEXT_TITLE.g, MenuTheme.TEXT_TITLE.b, fg_alpha) if is_toggled_active else Color(0.94, 0.90, 0.84, fg_alpha)
+		draw_texture_rect(tex_icon, tex_rect, false, tint_col)
+	else:
+		_draw_icon(icon_center, icon_r, fg_alpha)
 
 	# Crisp label below icon
 	if has_lbl:
 		var font := ThemeDB.fallback_font
 		if font != null:
-			var fsize := clampi(int(round(r * 0.25)), 9, 14)
+			var fsize := clampi(int(round(r * 0.24)), 9, 13)
 			var txt := label_text.left(7)
 			var tsize := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
-			var pos := Vector2(c.x - tsize.x * 0.5, c.y + r * 0.62)
-			draw_string(font, pos + Vector2(1.0, 1.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0.02, 0.04, 0.04, 0.72 * fg_alpha))
-			draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0.96, 0.98, 0.95, fg_alpha))
+			var pos := Vector2(c.x - tsize.x * 0.5, c.y + r * 0.64)
+			draw_string(font, pos + Vector2(1.0, 1.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0.02, 0.03, 0.04, 0.80 * fg_alpha))
+			draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(MenuTheme.TEXT_MAIN.r, MenuTheme.TEXT_MAIN.g, MenuTheme.TEXT_MAIN.b, fg_alpha))
+
+
+func _resolve_pack_icon() -> Texture2D:
+	var mapped := ""
+	match icon_kind:
+		"attack":
+			mapped = "attack"
+		"sword":
+			mapped = "sword"
+		"jump":
+			mapped = "jump"
+		"dodge":
+			mapped = "dodge"
+		"sprint":
+			mapped = "stamina"
+		"eat", "potion":
+			mapped = "potion"
+		"lock_on":
+			mapped = "lock_on"
+	if mapped == "":
+		return null
+	return MenuTheme.get_icon(mapped)
 
 
 func _draw_icon(c: Vector2, r: float, a: float) -> void:
