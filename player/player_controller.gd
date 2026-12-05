@@ -255,6 +255,12 @@ var _last_emitted_sprint: bool = false
 
 
 func _ready() -> void:
+	ensure_ready()
+
+
+func ensure_ready() -> void:
+	if _col_shape != null:
+		return
 	collision_layer = 1
 	collision_mask = 2 | 4 | 8
 	floor_max_angle = deg_to_rad(52.0)
@@ -283,6 +289,7 @@ func _ready() -> void:
 	camera_manager.name = "CameraManager"
 	add_child(camera_manager)
 	camera_manager.bind_player_collider(self)
+	camera_manager.ensure_rig()
 
 	_init_build_preview()
 
@@ -501,6 +508,7 @@ func _init_build_preview() -> void:
 
 
 func setup_player(world_node: Node, saved_data: Dictionary) -> void:
+	ensure_ready()
 	_world_ref = world_node
 	_is_dead = false
 	_col_shape.disabled = false
@@ -545,7 +553,10 @@ func setup_player(world_node: Node, saved_data: Dictionary) -> void:
 	active_slot = clampi(active_hotbar_slot, 0, weapon_slots.size() - 1)
 
 	var pos := SaveSystem.array_to_vec3(saved_data.get("pos", [0.0, 6.0, 0.0]), Vector3(0.0, 6.0, 0.0))
-	global_position = pos
+	if is_inside_tree():
+		global_position = pos
+	else:
+		position = pos
 	velocity = Vector3.ZERO
 	_roll_timer = 0.0
 	_stamina_regen_delay = 0.0

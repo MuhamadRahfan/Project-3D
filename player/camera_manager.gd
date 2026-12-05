@@ -531,8 +531,10 @@ func update_rig(delta: float, is_moving: bool, is_sprinting: bool, strafe_input:
 		return
 
 	if lock_target != null and is_instance_valid(lock_target):
-		var origin_p := _head_pivot.global_position if _head_pivot.is_inside_tree() else (global_position + Vector3(0.0, _base_head_y, 0.0))
-		var tgt_p: Vector3 = lock_target.call("get_lock_on_point") as Vector3 if lock_target.has_method("get_lock_on_point") else (lock_target.global_position + Vector3(0.0, 1.1, 0.0))
+		var self_pos := global_position if is_inside_tree() else position
+		var origin_p := _head_pivot.global_position if _head_pivot.is_inside_tree() else (self_pos + Vector3(0.0, _base_head_y, 0.0))
+		var lt_pos := lock_target.global_position if lock_target.is_inside_tree() else lock_target.position
+		var tgt_p: Vector3 = lock_target.call("get_lock_on_point") as Vector3 if lock_target.has_method("get_lock_on_point") else (lt_pos + Vector3(0.0, 1.1, 0.0))
 		var to_t := tgt_p - origin_p
 		if to_t.length_squared() > 0.05:
 			var desired_yaw := atan2(-to_t.x, -to_t.z)
