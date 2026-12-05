@@ -171,7 +171,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="rpg-v2.0.0-${SHORT_SHA}"
+          TAG="soulslike-v2.1.0-${SHORT_SHA}"
           gh release create "$TAG" build/BonefallGrove.apk build/BonefallGrove-Windows.zip \
-            --title "Bonefall Grove Action RPG ${TAG} (Open World Action RPG Adventure)" \
-            --notes "v2.0.0 Open World Action RPG Migration: Full transformation from Survival into Open World Action RPG Adventure while preserving all world generation, chunks, FPP/TPP camera, controls, Main Menu, and backward-compatible v1->v2 saves! Includes: Authentic RPG Prologue (start in Simple Adventurer Tunic with Torch & Healing Herb, talk to Elder Rowan at Sanctuary Hub to receive your first blade & Chapter 1), Character Leveling (Lv 1-30, EXP, HP/Stamina/Attack/Defense/Crit), 13 Weapons + 5 Armor Tiers + Blacksmith Forge (+0..+5 Upgrades), 3-Branch Skill Tree (Blade/Warden/Strider with active Power Cleave [Q], Grove Mend [R], Shadow Dash [C]), Story Mode (Prologue + 4 Main Chapters + 3 Side Quests) with live Quest Tracker & 3 Sanctuary NPCs (Elder Rowan, Blacksmith Garrick, Scout Lyra), Monster Archetypes (Minion/Warrior/Rogue/Mage) + 2 Multi-Phase Bosses with telegraphed AoE & Boss Health Bar, 2 Playable Open-World Dungeons (Whispering Crypt & Blighted Sanctum), and 4-Tab Adventurer Codex [K]."
+            --title "Bonefall Grove Dark Fantasy Soulslike ${TAG}" \
+            --notes "v2.1.0 Dark Fantasy Soulslike & Model Assignment: hooded-rogue-assassin.glb as main Player model + fantasy-goblin.glb integrated into SurvivalEnemy (goblin & goblin_raider, never player/NPC). Features Third-Person (TPP) primary camera with FPP toggle, Target Lock-On [T/MMB/LOCK], Light & Heavy Attacks [LMB/RMB/H], Dodge Roll with i-frames & stamina regen delay [C/ROLL], universal enemy attack telegraphs, 5 Character Attributes (Vigor/Endurance/Strength/Dexterity/Arcane) + S/A/B/C/D Weapon Scaling, Dark Fantasy atmospheric lighting & Castle Keep landmarks, and Waystone Checkpoint Rest & Respawn network while preserving all RPG, quest, dungeon, worldgen, and v1/v2 saves."

@@ -299,8 +299,8 @@ func _refresh_hub() -> void:
 
 	var st := p.rpg_stats
 	var eq := p.rpg_equipment
-	_hub_header_lbl.text = "Lv.%d %s  •  EXP %d/%d  •  Gold: %dG  •  Ore: %d  •  Essence: %d  •  SP: %d" % [
-		st.level, p.hero_id, st.current_exp, st.get_exp_to_next_level(), eq.gold, p.ore, eq.monster_essence, st.skill_points
+	_hub_header_lbl.text = "Lv.%d %s  •  EXP %d/%d  •  Gold: %dG  •  Ore: %d  •  SP: %d  •  Attr Pts: %d" % [
+		st.level, p.hero_id, st.current_exp, st.get_exp_to_next_level(), eq.gold, p.ore, st.skill_points, st.attribute_points
 	]
 
 	for ch in _hub_content.get_children():
@@ -322,15 +322,52 @@ func _populate_character_tab(p: PlayerController) -> void:
 	var eq := p.rpg_equipment
 
 	var stat_lbl := Label.new()
-	stat_lbl.text = "STATS  —  HP: %.0f/%.0f  |  Stamina: %.0f  |  Attack: %.1f  |  Defense: %.1f  |  Crit: %d%%\nEquipped Weapon: %s   •   Equipped Armor: %s" % [
+	stat_lbl.text = "STATS  —  HP: %.0f/%.0f  |  Stamina: %.0f  |  Attack: %.1f  |  Defense: %.1f  |  Crit: %d%%\nWeapon: %s [%s]   •   Armor: %s" % [
 		p.hp, st.max_hp, st.max_stamina, st.attack, st.defense, roundi(st.crit_chance * 100.0),
 		eq.get_weapon_display_name(eq.equipped_weapon_id),
+		eq.get_weapon_scaling_label(eq.equipped_weapon_id),
 		eq.get_armor_display_name(eq.equipped_armor_id)
 	]
 	stat_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stat_lbl.add_theme_font_size_override("font_size", 15)
 	stat_lbl.add_theme_color_override("font_color", Color(0.86, 0.96, 0.90))
 	_hub_content.add_child(stat_lbl)
+
+	var attr_head := Label.new()
+	attr_head.text = "SOULSLIKE ATTRIBUTES (Available Points: %d):" % st.attribute_points
+	attr_head.add_theme_font_size_override("font_size", 16)
+	attr_head.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
+	_hub_content.add_child(attr_head)
+
+	var attr_grid := GridContainer.new()
+	attr_grid.columns = 5
+	attr_grid.add_theme_constant_override("h_separation", 6)
+	attr_grid.add_theme_constant_override("v_separation", 6)
+	_hub_content.add_child(attr_grid)
+
+	var attr_specs: Array[Array] = [
+		["vigor", "VIG", "HP/DEF"],
+		["endurance", "END", "Stamina"],
+		["strength", "STR", "Heavy ATK"],
+		["dexterity", "DEX", "Blade/Crit"],
+		["arcane", "ARC", "Skill/Loot"],
+	]
+	for aspec in attr_specs:
+		var aid: String = String(aspec[0])
+		var short_n: String = String(aspec[1])
+		var hint: String = String(aspec[2])
+		var cur_v := st.get_attribute(aid)
+		var ab := Button.new()
+		ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ab.text = "%s: %d\n(%s)%s" % [short_n, cur_v, hint, " [+]" if st.attribute_points > 0 else ""]
+		ab.disabled = (st.attribute_points <= 0 or cur_v >= RPGStats.ATTR_MAX)
+		MenuTheme.style_button(ab, MenuTheme.BG_CARD_ACTIVE if st.attribute_points > 0 else MenuTheme.BG_CARD, MenuTheme.BORDER_GOLD if st.attribute_points > 0 else MenuTheme.BORDER_SUBTLE, 12, 48)
+		var acap := aid
+		ab.pressed.connect(func():
+			p.allocate_rpg_attribute(acap)
+			_refresh_hub()
+		)
+		attr_grid.add_child(ab)
 
 	var w_head := Label.new()
 	w_head.text = "OWNED WEAPONS (Tap to Equip):"
@@ -353,8 +390,8 @@ func _populate_character_tab(p: PlayerController) -> void:
 			var is_eq := (wid == eq.equipped_weapon_id)
 			var b := Button.new()
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			b.text = "%s%s  (ATK %.0f)" % ["★ " if is_eq else "", eq.get_weapon_display_name(wid), eq.get_weapon_attack(wid)]
-			MenuTheme.style_button(b, MenuTheme.BG_CARD_ACTIVE if is_eq else MenuTheme.BG_CARD, MenuTheme.BORDER_GOLD if is_eq else MenuTheme.BORDER_SUBTLE, 14, 42)
+			b.text = "%s%s  (ATK %.0f | %s)" % ["★ " if is_eq else "", eq.get_weapon_display_name(wid), eq.get_weapon_attack(wid), eq.get_weapon_scaling_label(wid)]
+			MenuTheme.style_button(b, MenuTheme.BG_CARD_ACTIVE if is_eq else MenuTheme.BG_CARD, MenuTheme.BORDER_GOLD if is_eq else MenuTheme.BORDER_SUBTLE, 13, 44)
 			var wcap := wid
 			b.pressed.connect(func():
 				p.equip_rpg_weapon(wcap)

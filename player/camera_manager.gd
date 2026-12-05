@@ -5,13 +5,14 @@ signal camera_mode_changed(mode_name: String)
 
 enum CameraMode { FIRST_PERSON, THIRD_PERSON }
 
-var mode: CameraMode = CameraMode.FIRST_PERSON
+var mode: CameraMode = CameraMode.THIRD_PERSON
+var lock_target: Node3D = null
 var yaw: float = 0.0:
 	set(v):
 		yaw = v
 		if not _updating_smooth_look:
 			_target_yaw = v
-var pitch: float = -0.08:
+var pitch: float = -0.14:
 	set(v):
 		pitch = clampf(v, min_pitch, max_pitch)
 		if not _updating_smooth_look:
@@ -37,10 +38,10 @@ var _fp_arm_node: Node3D = null
 var _character_visual: Node3D = null
 var _look_touch_index: int = -1
 var _target_yaw: float = 0.0
-var _target_pitch: float = -0.08
+var _target_pitch: float = -0.14
 var _updating_smooth_look: bool = false
 
-var _cam_blend: float = 0.0 # 0.0 = FPP, 1.0 = TPP
+var _cam_blend: float = 1.0 # 0.0 = FPP, 1.0 = TPP
 var _swing_timer: float = 0.0
 var _swing_duration: float = 0.28
 var _swing_style: int = 1
@@ -53,7 +54,7 @@ var _land_dip: float = 0.0
 var _land_vel: float = 0.0
 var _shake_amount: float = 0.0
 var _base_head_y: float = 1.56
-const TPP_SPRING_LENGTH := 4.6
+const TPP_SPRING_LENGTH := 4.4
 
 
 func _ready() -> void:
@@ -64,7 +65,7 @@ func ensure_rig() -> void:
 	if _head_pivot != null:
 		return
 	_build_rig()
-	set_camera_mode(CameraMode.FIRST_PERSON, true)
+	set_camera_mode(CameraMode.THIRD_PERSON, true)
 
 
 func _build_rig() -> void:
@@ -508,16 +509,44 @@ func _unhandled_input(event: InputEvent) -> void:
 				_look_touch_index = st.index
 
 
+func set_lock_target(target: Node3D) -> void:
+	lock_target = target
+
+
+func is_locked_on() -> bool:
+	return lock_target != null and is_instance_valid(lock_target)
+
+
+func get_lock_screen_pos() -> Dictionary:
+	if camera == null or not is_locked_on() or not camera.is_inside_tree():
+		return {"visible": false, "pos": Vector2.ZERO}
+	var target_pt: Vector3 = lock_target.call("get_lock_on_point") as Vector3 if lock_target.has_method("get_lock_on_point") else (lock_target.global_position + Vector3(0.0, 1.1, 0.0))
+	if camera.is_position_behind(target_pt):
+		return {"visible": false, "pos": Vector2.ZERO}
+	return {"visible": true, "pos": camera.unproject_position(target_pt)}
+
+
 func update_rig(delta: float, is_moving: bool, is_sprinting: bool, strafe_input: float = 0.0) -> void:
 	if _head_pivot == null or camera == null:
 		return
 
+	if lock_target != null and is_instance_valid(lock_target):
+		var origin_p := _head_pivot.global_position if _head_pivot.is_inside_tree() else (global_position + Vector3(0.0, _base_head_y, 0.0))
+		var tgt_p: Vector3 = lock_target.call("get_lock_on_point") as Vector3 if lock_target.has_method("get_lock_on_point") else (lock_target.global_position + Vector3(0.0, 1.1, 0.0))
+		var to_t := tgt_p - origin_p
+		if to_t.length_squared() > 0.05:
+			var desired_yaw := atan2(-to_t.x, -to_t.z)
+			_target_yaw = lerp_angle(_target_yaw, desired_yaw, minf(1.0, delta * 9.5))
+			var flat_l := maxf(0.5, Vector2(to_t.x, to_t.z).length())
+			var desired_pitch := clampf(atan2(to_t.y, flat_l) - 0.14, min_pitch, max_pitch)
+			_target_pitch = lerpf(_target_pitch, desired_pitch, minf(1.0, delta * 8.0))
+
 	# Smooth camera rotation (eliminates touchscreen & high-DPI mouse micro-jitter while staying snappy)
 	var smooth_t := 1.0 - exp(-look_smoothing * maxf(delta, 0.001))
 	_updating_smooth_look = true
-	yaw = lerpf(yaw, _target_yaw, smooth_t)
+	yaw = lerp_angle(yaw, _target_yaw, smooth_t)
 	pitch = clampf(lerpf(pitch, _target_pitch, smooth_t), min_pitch, max_pitch)
-	if absf(_target_yaw - yaw) < 0.0001:
+	if absf(angle_difference(yaw, _target_yaw)) < 0.0001:
 		yaw = _target_yaw
 	if absf(_target_pitch - pitch) < 0.0001:
 		pitch = _target_pitch
@@ -560,7 +589,8 @@ func update_rig(delta: float, is_moving: bool, is_sprinting: bool, strafe_input:
 			0.0
 		)
 
-	_head_pivot.position = Vector3(shake_off.x, _base_head_y + _land_dip + head_bob_y + shake_off.y, 0.0)
+	var tpp_shoulder_x := lerpf(0.0, 0.24, _cam_blend)
+	_head_pivot.position = Vector3(tpp_shoulder_x + shake_off.x, _base_head_y + _land_dip + head_bob_y + shake_off.y, 0.0)
 	_head_pivot.rotation.y = yaw
 	_head_pivot.rotation.x = pitch
 	_head_pivot.rotation.z = _strafe_tilt

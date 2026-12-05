@@ -413,6 +413,66 @@ func get_equipped_weapon_crit() -> float:
 	return float((WEAPON_CATALOG[equipped_weapon_id] as Dictionary).get("crit", 0.0))
 
 
+const SCALING_WEIGHTS: Dictionary = {
+	"S": 1.35,
+	"A": 1.00,
+	"B": 0.72,
+	"C": 0.48,
+	"D": 0.25,
+	"-": 0.0,
+}
+
+const WEAPON_SCALING: Dictionary = {
+	"sword_A": {"str": "C", "dex": "C", "arc": "-"},
+	"dagger_A": {"str": "D", "dex": "A", "arc": "-"},
+	"axe_A": {"str": "B", "dex": "D", "arc": "-"},
+	"hammer_A": {"str": "B", "dex": "-", "arc": "-"},
+	"sword_B": {"str": "B", "dex": "C", "arc": "-"},
+	"axe_B": {"str": "A", "dex": "D", "arc": "-"},
+	"spear_A": {"str": "C", "dex": "B", "arc": "-"},
+	"dagger_B": {"str": "D", "dex": "S", "arc": "D"},
+	"sword_C": {"str": "B", "dex": "B", "arc": "C"},
+	"sword_D": {"str": "B", "dex": "B", "arc": "B"},
+	"axe_C": {"str": "S", "dex": "D", "arc": "-"},
+	"sword_E": {"str": "A", "dex": "A", "arc": "B"},
+	"halberd": {"str": "S", "dex": "C", "arc": "-"},
+}
+
+
+func get_weapon_scaling(weapon_id: String) -> Dictionary:
+	return (WEAPON_SCALING.get(weapon_id, {"str": "D", "dex": "D", "arc": "-"}) as Dictionary)
+
+
+func get_weapon_scaling_label(weapon_id: String) -> String:
+	if weapon_id == "" or not WEAPON_CATALOG.has(weapon_id):
+		return "Bare Hands"
+	var sc := get_weapon_scaling(weapon_id)
+	var parts: Array[String] = []
+	for k in [["str", "STR"], ["dex", "DEX"], ["arc", "ARC"]]:
+		var grade := String(sc.get(k[0], "-"))
+		if grade != "-" and grade != "":
+			parts.append("%s %s" % [k[1], grade])
+	return " / ".join(parts) if not parts.is_empty() else "None"
+
+
+func get_weapon_scaling_bonus(weapon_id: String, str_val: int, dex_val: int, arc_val: int) -> float:
+	if weapon_id == "" or not WEAPON_CATALOG.has(weapon_id):
+		return float(maxi(0, str_val - 10)) * 0.45 + float(maxi(0, dex_val - 10)) * 0.45
+	var sc := get_weapon_scaling(weapon_id)
+	var upg := get_weapon_upgrade_level(weapon_id)
+	var upg_mult := 1.0 + float(upg) * 0.14
+	var base_atk := float((WEAPON_CATALOG[weapon_id] as Dictionary)["attack"])
+	var str_w := float(SCALING_WEIGHTS.get(String(sc.get("str", "-")), 0.0))
+	var dex_w := float(SCALING_WEIGHTS.get(String(sc.get("dex", "-")), 0.0))
+	var arc_w := float(SCALING_WEIGHTS.get(String(sc.get("arc", "-")), 0.0))
+	var bonus := (
+		float(maxi(0, str_val - 10)) * str_w
+		+ float(maxi(0, dex_val - 10)) * dex_w
+		+ float(maxi(0, arc_val - 10)) * arc_w
+	) * (0.65 + base_atk * 0.025) * upg_mult
+	return bonus
+
+
 func get_equipped_weapon_reach_bonus() -> float:
 	if equipped_weapon_id == "" or not WEAPON_CATALOG.has(equipped_weapon_id):
 		return 0.0

@@ -86,22 +86,22 @@ func _initialize() -> void:
 	vfx.update_vfx(0.05, Vector3.ZERO, BiomeData.BiomeId.DENSE_FOREST, 0.2, Vector2(0.7, 0.4), 2.0)
 	print("[OK] Environment & Combat VFXManager (birds, leaves, swing arc, chips, sparks, pickup) verified.")
 
-	# 5. CameraManager FPP (default) <-> TPP smooth switching test
+	# 5. CameraManager TPP (default) <-> FPP smooth switching test
 	var cam_mgr := CameraManager.new()
 	root.add_child(cam_mgr)
-	if cam_mgr.get_mode_name() != "FPP":
-		push_error("Expected default camera mode FPP, got " + cam_mgr.get_mode_name())
+	if cam_mgr.get_mode_name() != "TPP":
+		push_error("Expected default camera mode TPP, got " + cam_mgr.get_mode_name())
 		ok = false
-	var tpp_name := cam_mgr.toggle_camera_mode()
+	var fpp_name := cam_mgr.toggle_camera_mode()
 	cam_mgr.update_rig(0.1, true, true, 0.3)
 	cam_mgr.trigger_fp_swing(1)
 	cam_mgr.trigger_fp_use_item()
-	var fpp_name := cam_mgr.toggle_camera_mode()
-	if tpp_name != "TPP" or fpp_name != "FPP":
-		push_error("Camera toggle FPP <-> TPP failed!")
+	var tpp_name := cam_mgr.toggle_camera_mode()
+	if fpp_name != "FPP" or tpp_name != "TPP":
+		push_error("Camera toggle TPP <-> FPP failed!")
 		ok = false
 	else:
-		print("[OK] CameraManager FPP (default) <-> TPP smooth switch + FPP hands/actions verified.")
+		print("[OK] CameraManager TPP (default) <-> FPP smooth switch + FPP hands/actions verified.")
 
 	# 6. HUD Interaction & UI Animation test
 	var hud := SurvivalHUD.new()
@@ -662,6 +662,105 @@ func _initialize() -> void:
 		ok = false
 	else:
 		print("[OK] Open World Action RPG Migration (Authentic Prologue, Leveling, 3-Branch Skill Tree, Forge +1 Upgrades, Story & Side Quests, Multi-Phase Boss, Dungeons, RPGUIPanels & Save v1->v2 Compatibility) verified.")
+
+	# 15. Dark Fantasy Soulslike Direction & Model Assignment Verification
+	var assassin_exists := ResourceLoader.exists("res://assets/heroes/hooded-rogue-assassin.glb")
+	var goblin_exists := ResourceLoader.exists("res://assets/enemies/fantasy-goblin.glb")
+
+	# PlayerController mounts hooded-rogue-assassin.glb cleanly with ground alignment & HandRAnchor
+	var p_soul := PlayerController.new()
+	root.add_child(p_soul)
+	p_soul.setup_player(null, {
+		"hero_id": "Assassin",
+		"camera_mode": "TPP",
+		"pos": [16.0, 5.0, 16.0],
+		"hp": 120.0,
+		"stamina": 100.0,
+		"hotbar_items": ["sword_A", "torch", "berries", "", "", "", "", "", ""],
+		"hotbar_slot": 0,
+	})
+	var player_model_ok := (
+		p_soul.hero_id == "Assassin"
+		and p_soul._is_static_model
+		and p_soul._static_base_y > 0.4
+		and p_soul._hand_r_anchor != null
+		and p_soul.camera_manager.get_mode_name() == "TPP"
+	)
+
+	# Dodge Roll consumes stamina, grants i-frames, sets stamina regen delay
+	var stam_before := p_soul.stamina
+	p_soul.trigger_dodge_roll()
+	var roll_ok := (p_soul.stamina < stam_before and p_soul._hurt_iframe > 0.25 and p_soul._roll_timer > 0.1 and p_soul._stamina_regen_delay > 0.1)
+
+	# SurvivalEnemy mounts fantasy-goblin.glb, takes damage, triggers windup/telegraph & defeated reward
+	var gob := SurvivalEnemy.new()
+	root.add_child(gob)
+	var gob_defeated := [false]
+	gob.defeated.connect(func(_e: SurvivalEnemy, _pos: Vector3): gob_defeated[0] = true)
+	gob.spawn_archetype(null, Vector3(18.0, 5.0, 18.0), "goblin", 2, false)
+	var gob_lock_pt := gob.get_lock_on_point()
+	var gob_hp_before := gob.hp
+	gob.take_damage(25.0, Vector3.ZERO)
+	var gob_dmg_ok := gob.hp < gob_hp_before
+	gob.take_damage(gob.max_hp + 50.0, Vector3.ZERO)
+	var goblin_enemy_ok := (
+		gob.archetype_id == "goblin"
+		and gob._is_static_mesh
+		and gob._static_base_y > 0.3
+		and gob._hand_r_anchor != null
+		and gob_lock_pt.y > gob.global_position.y
+		and gob_dmg_ok
+		and gob.exp_reward > 0
+		and gob.gold_reward > 0
+		and gob_defeated[0]
+	)
+	gob.queue_free()
+
+	# Lock-On camera steering & screen projection API
+	var lock_dummy := SurvivalEnemy.new()
+	root.add_child(lock_dummy)
+	lock_dummy.spawn_archetype(null, Vector3(22.0, 5.0, 16.0), "goblin_raider", 1, false)
+	p_soul.camera_manager.set_lock_target(lock_dummy)
+	p_soul.camera_manager.update_rig(0.05, true, false, 0.0)
+	var lock_ok := p_soul.camera_manager.is_locked_on()
+	p_soul.clear_lock_on()
+	lock_dummy.queue_free()
+	p_soul.queue_free()
+
+	# Soulslike Attributes & Weapon Scaling
+	var s_stats := RPGStats.new()
+	var s_equip := RPGEquipment.new()
+	s_equip.grant_weapon("sword_E", true)
+	s_stats.add_exp(500, s_equip, null)
+	var pts_before := s_stats.attribute_points
+	var atk_before_str := s_stats.attack
+	var hp_before_vig := s_stats.max_hp
+	var str_alloc_ok := s_stats.allocate_attribute("strength", s_equip, null)
+	var vig_alloc_ok := s_stats.allocate_attribute("vigor", s_equip, null)
+	var scaling_ok := (
+		pts_before >= 2
+		and str_alloc_ok and vig_alloc_ok
+		and s_stats.attack > atk_before_str
+		and s_stats.max_hp > hp_before_vig
+		and s_equip.get_weapon_scaling_label("sword_E").contains("STR A")
+	)
+
+	# Waystone save fields & heavy_attack / lock_on InputMap actions
+	var way_ok := (
+		String(rpg_save_new.rpg_data.get("active_waystone", "")) == "sanctuary"
+		and (rpg_save_new.rpg_data.get("unlocked_waystones", []) as Array).has("sanctuary")
+		and InputMap.has_action("lock_on")
+		and InputMap.has_action("heavy_attack")
+	)
+
+	if not (assassin_exists and goblin_exists and player_model_ok and roll_ok and goblin_enemy_ok and lock_ok and scaling_ok and way_ok):
+		push_error("Dark Fantasy Soulslike & Model Assignment test FAILED! assets=%s/%s pmodel=%s roll=%s gob=%s lock=%s scale=%s way=%s" % [
+			str(assassin_exists), str(goblin_exists), str(player_model_ok), str(roll_ok),
+			str(goblin_enemy_ok), str(lock_ok), str(scaling_ok), str(way_ok)
+		])
+		ok = false
+	else:
+		print("[OK] Dark Fantasy Soulslike & Model Assignment (hooded-rogue-assassin Player, fantasy-goblin Enemy, TPP Primary, Lock-On, Dodge Roll, Attributes & Weapon Scaling, Waystones) verified.")
 
 	cm.unload_all_chunks()
 	print("=== Smoke Test Complete (ok=%s) ===" % str(ok))

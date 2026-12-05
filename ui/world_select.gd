@@ -211,7 +211,7 @@ func refresh_list() -> void:
 		var wname: String = String(w.get("name", "Survival World"))
 		var wseed: int = int(w.get("seed", 0))
 		var wday: int = int(w.get("day_count", 1))
-		var whero: String = String(w.get("hero_id", "Knight"))
+		var whero: String = String(w.get("hero_id", "Assassin"))
 		var wbuilt: int = int(w.get("structures_built", 0))
 		var wlast: String = WorldRegistry.format_timestamp(int(w.get("last_played", 0)))
 		var is_sel := (wid == _selected_id)
@@ -234,7 +234,7 @@ func refresh_list() -> void:
 		_list_box.add_child(card)
 
 	if _bg != null and not current_sel.is_empty():
-		_bg.set_preview_hero(String(current_sel.get("hero_id", "Knight")))
+		_bg.set_preview_hero(String(current_sel.get("hero_id", "Assassin")))
 
 
 func _on_play_selected() -> void:

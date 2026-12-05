@@ -17,7 +17,7 @@ const DUNGEON_CATALOG: Dictionary = {
 		"portal_xz": Vector2(46.0, -24.0),
 		"boss_id": "hollow_sentinel",
 		"boss_level": 3,
-		"guardian_types": ["minion", "warrior"],
+		"guardian_types": ["goblin", "minion", "warrior"],
 		"accent": Color(0.32, 0.86, 1.0),
 		"chest_gold": 90,
 		"chest_ore": 3,
@@ -30,7 +30,7 @@ const DUNGEON_CATALOG: Dictionary = {
 		"portal_xz": Vector2(-46.0, -44.0),
 		"boss_id": "necromancer_lord",
 		"boss_level": 6,
-		"guardian_types": ["warrior", "mage", "rogue"],
+		"guardian_types": ["goblin_raider", "warrior", "mage", "rogue"],
 		"accent": Color(0.84, 0.30, 1.0),
 		"chest_gold": 180,
 		"chest_ore": 5,
@@ -365,6 +365,18 @@ func exit_dungeon(player: PlayerController) -> void:
 		player.global_position = _return_world_pos
 		player.velocity = Vector3.ZERO
 	dungeon_exited.emit(_return_world_pos)
+
+
+func get_dungeon_active_enemies() -> Array[SurvivalEnemy]:
+	var out: Array[SurvivalEnemy] = []
+	if not is_in_dungeon:
+		return out
+	for e in _dungeon_enemies:
+		if e != null and e.active and e.state != SurvivalEnemy.State.DYING:
+			out.append(e)
+	if _boss_enemy != null and _boss_enemy.active and _boss_enemy.state != SurvivalEnemy.State.DYING:
+		out.append(_boss_enemy)
+	return out
 
 
 func try_attack_dungeon_enemies(origin: Vector3, aim_dir: Vector3, reach: float, dmg: float, is_heavy: bool, full_360: bool = false) -> bool:

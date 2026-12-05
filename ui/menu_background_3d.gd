@@ -12,6 +12,8 @@ var _water_mat: Material = null
 var _hero_anchor: Node3D = null
 var _hero_model: Node3D = null
 var _hero_anim_player: AnimationPlayer = null
+var _hero_is_static: bool = false
+var _hero_base_y: float = 0.0
 var _current_hero_id: String = ""
 var _hero_base_yaw: float = -0.58
 var _hero_user_yaw: float = 0.0
@@ -38,10 +40,10 @@ func ensure_built() -> void:
 	_built = true
 	_is_mobile = OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("mobile")
 
-	_biome_preview.biome_id = BiomeData.BiomeId.GRASSLAND
+	_biome_preview.biome_id = BiomeData.BiomeId.ABANDONED_AREA
 	_biome_preview.display_name = "Bonefall Valley"
-	_biome_preview.fog_color = Color(0.56, 0.72, 0.78)
-	_biome_preview.fog_density = 0.0044
+	_biome_preview.fog_color = Color(0.28, 0.30, 0.36)
+	_biome_preview.fog_density = 0.0068
 
 	_build_environment()
 	_build_camera()
@@ -55,7 +57,7 @@ func _build_environment() -> void:
 	var env_sc := load("res://scenes/environment/WorldEnvironmentRig.tscn") as PackedScene
 	environment_manager = env_sc.instantiate() as EnvironmentManager if env_sc != null else EnvironmentManager.new()
 	environment_manager.name = "MenuEnvironment"
-	environment_manager.day_time = 0.27 # Golden crisp morning sun over the valley
+	environment_manager.day_time = 0.43 # Moody Dark Fantasy twilight over Bonefall Grove
 	add_child(environment_manager)
 
 
@@ -447,7 +449,7 @@ func _build_hero_pedestal() -> void:
 	hero_light.position = Vector3(-1.4, 2.4, 2.2)
 	_hero_anchor.add_child(hero_light)
 
-	set_preview_hero("Knight")
+	set_preview_hero("Assassin")
 
 
 func set_preview_hero(hero_id: String) -> void:
@@ -459,18 +461,23 @@ func set_preview_hero(hero_id: String) -> void:
 		_hero_model.queue_free()
 		_hero_model = null
 	_hero_anim_player = null
+	_hero_is_static = false
+	_hero_base_y = 0.0
 
-	var model_path := "res://assets/heroes/Knight.glb"
-	var anim_path := "res://assets/anim_generated/Knight.res"
-	var weapon_path := "res://assets/weapons/axe_B.gltf"
+	var model_path := "res://assets/heroes/hooded-rogue-assassin.glb"
+	var anim_path := ""
+	var weapon_path := "res://assets/weapons/sword_A.gltf"
+	var model_scale := 0.94
 
 	var gc := get_node_or_null("/root/GameConfig")
 	if gc != null:
 		var heroes: Dictionary = gc.HEROES as Dictionary
-		var cfg: Dictionary = heroes.get(hero_id, heroes["Knight"]) as Dictionary
+		var fallback_cfg: Dictionary = heroes.get("Assassin", heroes["Knight"]) as Dictionary
+		var cfg: Dictionary = heroes.get(hero_id, fallback_cfg) as Dictionary
 		model_path = String(cfg.get("model_path", model_path))
 		anim_path = String(cfg.get("anim_path", anim_path))
-		var wid: String = String(cfg.get("weapon_id", "axe_B"))
+		model_scale = float(cfg.get("model_scale", 1.0))
+		var wid: String = String(cfg.get("weapon_id", "sword_A"))
 		var weapons: Dictionary = gc.WEAPONS as Dictionary
 		if weapons.has(wid):
 			weapon_path = String((weapons[wid] as Dictionary).get("model_path", weapon_path))
@@ -481,14 +488,16 @@ func set_preview_hero(hero_id: String) -> void:
 	if packed == null:
 		return
 	_hero_model = packed.instantiate() as Node3D
-	_hero_model.scale = Vector3.ONE * 1.18
+	var final_scale := 1.18 * model_scale
+	_hero_model.scale = Vector3.ONE * final_scale
 	_hero_anchor.add_child(_hero_model)
 
-	_hero_anim_player = AnimationPlayer.new()
-	_hero_anim_player.name = "PreviewAnimPlayer"
-	_hero_model.add_child(_hero_anim_player)
-	_hero_anim_player.root_node = NodePath("..")
-	if ResourceLoader.exists(anim_path):
+	var skel := _find_skeleton(_hero_model)
+	if skel != null and anim_path != "" and ResourceLoader.exists(anim_path):
+		_hero_anim_player = AnimationPlayer.new()
+		_hero_anim_player.name = "PreviewAnimPlayer"
+		_hero_model.add_child(_hero_anim_player)
+		_hero_anim_player.root_node = NodePath("..")
 		var lib := load(anim_path) as AnimationLibrary
 		if lib != null:
 			_hero_anim_player.add_animation_library("", lib.duplicate(false))
@@ -498,15 +507,27 @@ func set_preview_hero(hero_id: String) -> void:
 				if anim != null:
 					anim.loop_mode = Animation.LOOP_LINEAR
 				_hero_anim_player.play(idle_name)
-
-	var skel := _find_skeleton(_hero_model)
-	if skel != null and ResourceLoader.exists(weapon_path):
-		var hand := BoneAttachment3D.new()
-		hand.bone_name = "handslot.r"
-		skel.add_child(hand)
-		var wsc := load(weapon_path) as PackedScene
-		if wsc != null:
-			hand.add_child(wsc.instantiate())
+		if ResourceLoader.exists(weapon_path):
+			var hand := BoneAttachment3D.new()
+			hand.bone_name = "handslot.r"
+			skel.add_child(hand)
+			var wsc := load(weapon_path) as PackedScene
+			if wsc != null:
+				hand.add_child(wsc.instantiate())
+	else:
+		_hero_is_static = true
+		var aabb := _compute_local_aabb(_hero_model)
+		_hero_base_y = maxf(0.0, -aabb.position.y) * final_scale
+		_hero_model.position.y = _hero_base_y
+		if ResourceLoader.exists(weapon_path):
+			var hand_anchor := Node3D.new()
+			hand_anchor.name = "HandRAnchor"
+			hand_anchor.position = Vector3(-0.34, aabb.position.y + aabb.size.y * 0.48, 0.22)
+			hand_anchor.rotation_degrees = Vector3(14.0, 0.0, -10.0)
+			_hero_model.add_child(hand_anchor)
+			var wsc := load(weapon_path) as PackedScene
+			if wsc != null:
+				hand_anchor.add_child(wsc.instantiate())
 
 
 func set_camera_focus_character(focused: bool) -> void:
@@ -528,8 +549,7 @@ func _process(delta: float) -> void:
 	_focus_blend = lerpf(_focus_blend, 1.0 if _focus_character else 0.0, minf(1.0, delta * 5.2))
 
 	if environment_manager != null and environment_manager.is_inside_tree():
-		# Very slow gentle sun/cloud motion (keeps golden daylight alive without going pitch dark)
-		environment_manager.day_time = 0.27 + sin(_cam_time * 0.03) * 0.04
+		environment_manager.day_time = 0.43 + sin(_cam_time * 0.03) * 0.03
 		environment_manager.update_environment(delta * 0.15, Vector3(0.0, 4.0, 0.0), _biome_preview)
 		if _water_mat is ShaderMaterial:
 			var wsm := _water_mat as ShaderMaterial
@@ -544,6 +564,9 @@ func _process(delta: float) -> void:
 	if _hero_anchor != null:
 		var target_yaw := _hero_base_yaw + (_hero_user_yaw if _focus_character else sin(_cam_time * 0.45) * 0.16)
 		_hero_anchor.rotation.y = lerp_angle(_hero_anchor.rotation.y, target_yaw, minf(1.0, delta * 6.0))
+	if _hero_is_static and _hero_model != null:
+		_hero_model.position.y = _hero_base_y + sin(_cam_time * 2.2) * 0.022
+		_hero_model.rotation.x = sin(_cam_time * 1.4) * 0.018
 
 	if camera != null:
 		# Panoramic scenic drift across hero -> river -> forest -> mountains
@@ -587,3 +610,23 @@ func _find_skeleton(node: Node) -> Skeleton3D:
 		if f != null:
 			return f
 	return null
+
+
+func _compute_local_aabb(node: Node) -> AABB:
+	var combined := AABB()
+	var has_box := false
+	var stack: Array[Node] = [node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				var b := mi.mesh.get_aabb()
+				if not has_box:
+					combined = b
+					has_box = true
+				else:
+					combined = combined.merge(b)
+		for ch in cur.get_children():
+			stack.append(ch)
+	return combined if has_box else AABB(Vector3(-0.4, -0.95, -0.4), Vector3(0.8, 1.9, 0.8))

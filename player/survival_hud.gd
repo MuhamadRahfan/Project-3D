@@ -23,6 +23,8 @@ signal return_to_menu_requested
 signal skill_1_pressed
 signal skill_2_pressed
 signal skill_3_pressed
+signal heavy_attack_pressed
+signal lock_on_pressed
 signal rpg_menu_requested
 
 var joystick: TouchJoystick = null
@@ -33,12 +35,16 @@ var _root: Control = null
 var _touch_layer: Control = null
 var _touch_buttons: Dictionary = {} # control_id -> ModernTouchButton
 var _attack_btn: ModernTouchButton = null
+var _heavy_btn: ModernTouchButton = null
 var _jump_btn: ModernTouchButton = null
 var _interact_btn: ModernTouchButton = null
 var _sprint_btn: ModernTouchButton = null
 var _eat_btn: ModernTouchButton = null
 var _fire_btn: ModernTouchButton = null
 var _wall_btn: ModernTouchButton = null
+var _lock_btn: ModernTouchButton = null
+var _lock_reticle: PanelContainer = null
+var _lock_label: Label = null
 
 var _tl_panel: PanelContainer = null
 var _tc_panel: PanelContainer = null
@@ -438,13 +444,16 @@ func _build_hud() -> void:
 	_sprint_btn.held_changed.connect(func(held: bool): sprint_held_changed.emit(held))
 
 	# Right-side Ergonomic Primary Circular Action Buttons
-	_attack_btn = _create_touch_button("attack", "ATTACK", "attack", Color(0.90, 0.30, 0.24), 104.0)
+	_attack_btn = _create_touch_button("attack", "LIGHT", "attack", Color(0.90, 0.30, 0.24), 100.0)
 	_attack_btn.pressed.connect(func(): attack_pressed.emit())
 
-	_jump_btn = _create_touch_button("jump", "JUMP", "jump", Color(0.28, 0.80, 0.52), 80.0)
+	_heavy_btn = _create_touch_button("heavy", "HEAVY", "attack", Color(0.76, 0.20, 0.16), 68.0)
+	_heavy_btn.pressed.connect(func(): heavy_attack_pressed.emit())
+
+	_jump_btn = _create_touch_button("jump", "JUMP", "jump", Color(0.28, 0.80, 0.52), 76.0)
 	_jump_btn.pressed.connect(func(): jump_pressed.emit())
 
-	_interact_btn = _create_touch_button("interact", "USE", "interact", Color(0.30, 0.68, 0.92), 76.0)
+	_interact_btn = _create_touch_button("interact", "USE", "interact", Color(0.30, 0.68, 0.92), 74.0)
 	_interact_btn.pressed.connect(func(): interact_pressed.emit())
 
 	# Right-side Compact Circular Action RPG Skill & Potion Shortcuts (keep control_ids "eat"/"fire"/"wall" for saved layout compatibility!)
@@ -454,8 +463,33 @@ func _build_hud() -> void:
 	_fire_btn = _create_touch_button("fire", "CLEAVE", "attack", Color(0.95, 0.56, 0.22), 56.0)
 	_fire_btn.pressed.connect(func(): skill_1_pressed.emit())
 
-	_wall_btn = _create_touch_button("wall", "DASH", "sprint", Color(0.34, 0.72, 0.96), 56.0)
+	_wall_btn = _create_touch_button("wall", "ROLL", "sprint", Color(0.34, 0.72, 0.96), 56.0)
 	_wall_btn.pressed.connect(func(): skill_3_pressed.emit())
+
+	_lock_btn = _create_touch_button("lock", "LOCK", "interact", Color(0.86, 0.72, 0.30), 52.0)
+	_lock_btn.pressed.connect(func(): lock_on_pressed.emit())
+
+	# Soulslike Lock-On Reticle Overlay (tracks locked target in 3D->2D screen space)
+	_lock_reticle = PanelContainer.new()
+	_lock_reticle.size = Vector2(30, 30)
+	_lock_reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lock_reticle.visible = false
+	var lsb := StyleBoxFlat.new()
+	lsb.bg_color = Color(0.98, 0.84, 0.32, 0.22)
+	lsb.border_color = Color(1.0, 0.90, 0.36, 0.96)
+	lsb.set_border_width_all(3)
+	lsb.set_corner_radius_all(15)
+	_lock_reticle.add_theme_stylebox_override("panel", lsb)
+	_root.add_child(_lock_reticle)
+
+	_lock_label = Label.new()
+	_lock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lock_label.position = Vector2(-65, -24)
+	_lock_label.custom_minimum_size = Vector2(160, 20)
+	_lock_label.add_theme_font_size_override("font_size", 12)
+	_lock_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.42))
+	_lock_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lock_reticle.add_child(_lock_label)
 
 	# Center FPP/TPP Crosshair dot
 	_crosshair = ColorRect.new()
@@ -1782,7 +1816,17 @@ func set_skill_cooldowns(cd1: float, _max1: float, _cd2: float, _max2: float, cd
 		if cd3 > 0.05:
 			_wall_btn.set_label_and_icon("%.1fs" % cd3, "sprint", Color(0.36, 0.46, 0.54))
 		else:
-			_wall_btn.set_label_and_icon("DASH", "sprint", Color(0.34, 0.72, 0.96))
+			_wall_btn.set_label_and_icon("ROLL", "sprint", Color(0.34, 0.72, 0.96))
+
+
+func set_lock_on_state(target_name: String, locked: bool) -> void:
+	if _lock_btn != null:
+		_lock_btn.set_toggled_active(locked)
+		_lock_btn.set_label_and_icon("UNLOCK" if locked else "LOCK", "interact", Color(1.0, 0.84, 0.28) if locked else Color(0.86, 0.72, 0.30))
+	if _lock_label != null:
+		_lock_label.text = target_name
+	if _lock_reticle != null and not locked:
+		_lock_reticle.visible = false
 
 
 func _refresh_resource_label() -> void:
@@ -2002,6 +2046,18 @@ func _process(delta: float) -> void:
 			var em: EnvironmentManager = _world_ref.environment_manager as EnvironmentManager
 			var wn: String = em.weather_manager.get_weather_name() if em.weather_manager != null else "Clear"
 			_env_label.text = "Day %d  •  %s  •  %s" % [em.day_count, em.get_time_phase(), wn]
+		if _lock_reticle != null and _world_ref.player.camera_manager != null:
+			var cam_m: CameraManager = _world_ref.player.camera_manager as CameraManager
+			if cam_m.is_locked_on():
+				var proj: Dictionary = cam_m.get_lock_screen_pos()
+				if bool(proj.get("visible", false)):
+					var s_pos: Vector2 = proj["pos"] as Vector2
+					_lock_reticle.position = s_pos - _lock_reticle.size * 0.5
+					_lock_reticle.visible = true
+				else:
+					_lock_reticle.visible = false
+			else:
+				_lock_reticle.visible = false
 
 
 func _attach_button_anim(btn: Button) -> void:

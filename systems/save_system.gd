@@ -24,7 +24,7 @@ func reset_new_world(new_seed: int, rpg_prologue_start: bool = true) -> void:
 			"pos": [16.0, 6.0, 16.0],
 			"yaw": 0.0,
 			"pitch": 0.0,
-			"camera_mode": "FPP",
+			"camera_mode": "TPP",
 			"hp": 100.0,
 			"stamina": 100.0,
 			"hunger": 100.0,
@@ -37,7 +37,7 @@ func reset_new_world(new_seed: int, rpg_prologue_start: bool = true) -> void:
 			"tertiary_weapon_id": "",
 			"hotbar_slot": 0,
 			"hotbar_items": ["", "torch", "berries", "", "", "", "", "", ""],
-			"hero_id": "Knight",
+			"hero_id": "Assassin",
 		}
 		var stats := RPGStats.new()
 		stats.reset_new_character()
@@ -55,13 +55,15 @@ func reset_new_world(new_seed: int, rpg_prologue_start: bool = true) -> void:
 			"quests": qs.to_dict(),
 			"dungeons_cleared": [],
 			"bosses_defeated": [],
+			"active_waystone": "sanctuary",
+			"unlocked_waystones": ["sanctuary"],
 		}
 	else:
 		player_data = {
 			"pos": [16.0, 6.0, 16.0],
 			"yaw": 0.0,
 			"pitch": 0.0,
-			"camera_mode": "FPP",
+			"camera_mode": "TPP",
 			"hp": 100.0,
 			"stamina": 100.0,
 			"hunger": 100.0,
@@ -74,7 +76,7 @@ func reset_new_world(new_seed: int, rpg_prologue_start: bool = true) -> void:
 			"tertiary_weapon_id": "pickaxe",
 			"hotbar_slot": 0,
 			"hotbar_items": ["axe_B", "sword_B", "pickaxe", "torch", "berries", "wood", "stone", "ore", ""],
-			"hero_id": "Knight",
+			"hero_id": "Assassin",
 		}
 		rpg_data = _build_migrated_v1_rpg_data(player_data)
 

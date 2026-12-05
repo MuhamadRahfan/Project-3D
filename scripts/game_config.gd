@@ -11,9 +11,10 @@ const MAX_ACTIVE_ENEMIES := 52
 const XP_BASE := 65
 const XP_GROWTH := 38
 
-const HERO_ORDER := ["Knight", "Ranger", "Barbarian", "Mage", "Rogue", "Rogue_Hooded"]
+const HERO_ORDER := ["Assassin", "Knight", "Ranger", "Barbarian", "Mage", "Rogue", "Rogue_Hooded"]
 
 const HERO_UNLOCK_LEVELS := {
+	"Assassin": 0,
 	"Knight": 0,
 	"Ranger": 0,
 	"Barbarian": 2,
@@ -371,6 +372,31 @@ const WORLD_CAMPS := [
 const BOSS_ALTAR_POS := Vector3(0.0, 0.0, -54.0)
 
 const HEROES := {
+	"Assassin": {
+		"display_name": "Hooded Assassin",
+		"role": "Shadow Wanderer",
+		"unlock_level": 0,
+		"model_path": "res://assets/heroes/hooded-rogue-assassin.glb",
+		"anim_path": "",
+		"model_scale": 0.94,
+		"max_hp": 140.0,
+		"move_speed": 7.0,
+		"damage": 26.0,
+		"attack_cd": 0.45,
+		"attack_range": 3.0,
+		"weapon_type": "melee",
+		"weapon_id": "sword_A",
+		"offhand_path": "",
+		"skill_name": "Power Cleave",
+		"skill_desc": "Heavy soulslike cleave & shadow evasion",
+		"ult_name": "Shadow Dash",
+		"ult_desc": "Invulnerable dodge roll & counter strike",
+		"skill_cd": 5.0,
+		"dodge_cd": 1.4,
+		"armor": 2.0,
+		"crit_chance": 0.20,
+		"accent_color": Color(0.76, 0.62, 0.34),
+	},
 	"Knight": {
 		"display_name": "Knight",
 		"role": "Melee Tank",

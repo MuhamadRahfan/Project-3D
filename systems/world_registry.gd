@@ -145,11 +145,11 @@ func select_world(world_id: String) -> bool:
 	return true
 
 
-func create_world(world_name: String, world_seed: int, hero_id: String = "Knight", camera_mode: String = "FPP") -> Dictionary:
+func create_world(world_name: String, world_seed: int, hero_id: String = "Assassin", camera_mode: String = "TPP") -> Dictionary:
 	_ensure_worlds_dir()
 	var clean_name := world_name.strip_edges()
 	if clean_name == "":
-		clean_name = "Survival World %d" % (_worlds.size() + 1)
+		clean_name = "Bonefall Realm %d" % (_worlds.size() + 1)
 	var final_seed := world_seed
 	if final_seed == 0:
 		var rng := RandomNumberGenerator.new()
@@ -161,8 +161,8 @@ func create_world(world_name: String, world_seed: int, hero_id: String = "Knight
 
 	var ss := SaveSystem.new()
 	ss.reset_new_world(final_seed)
-	ss.player_data["hero_id"] = hero_id if hero_id != "" else "Knight"
-	ss.player_data["camera_mode"] = "TPP" if camera_mode.to_upper() == "TPP" else "FPP"
+	ss.player_data["hero_id"] = hero_id if hero_id != "" else "Assassin"
+	ss.player_data["camera_mode"] = "FPP" if camera_mode.to_upper() == "FPP" else "TPP"
 	# Mark initial spawn as requiring ground placement on first load
 	ss.player_data["needs_surface_spawn"] = true
 	if not ss.save_world(save_path):

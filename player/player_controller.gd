@@ -13,6 +13,7 @@ signal player_died
 signal sprint_state_changed(active: bool)
 signal rpg_state_changed(level: int, cur_exp: int, next_exp: int, gold: int, potions: int, sp: int)
 signal skill_cooldowns_changed(cd1: float, max1: float, cd2: float, max2: float, cd3: float, max3: float)
+signal lock_on_changed(target_name: String, locked: bool)
 
 const GRAVITY := 22.0
 const WALK_SPEED := 6.0
@@ -170,7 +171,7 @@ const ITEM_CATALOG: Dictionary = {
 	},
 }
 
-var hero_id: String = "Knight"
+var hero_id: String = "Assassin"
 var max_hp: float = 100.0
 var hp: float = 100.0
 var max_stamina: float = 100.0
@@ -208,6 +209,11 @@ var camera_manager: CameraManager = null
 
 var _world_ref: Node = null
 var _character_root: Node3D = null
+var _static_visual: Node3D = null
+var _is_static_model: bool = false
+var _static_base_y: float = 0.0
+var _static_scale: float = 0.94
+var _hand_r_anchor: Node3D = null
 var _anim_player: AnimationPlayer = null
 var _anim_tree: AnimationTree = null
 var _action_anim_node: AnimationNodeAnimation = null
@@ -222,6 +228,15 @@ var _skill1_cd: float = 0.0
 var _skill2_cd: float = 0.0
 var _skill3_cd: float = 0.0
 var _dash_vel: Vector3 = Vector3.ZERO
+var _roll_timer: float = 0.0
+var _roll_duration: float = 0.42
+var _stamina_regen_delay: float = 0.0
+var _proc_phase: float = 0.0
+var _proc_swing_timer: float = 0.0
+var _proc_swing_duration: float = 0.28
+var _proc_swing_heavy: bool = false
+var _proc_hit_timer: float = 0.0
+var _locked_target: Node3D = null
 var _action_anim_lock: float = 0.0
 var _combo_step: int = 0
 var _combo_reset_timer: float = 0.0
@@ -330,8 +345,17 @@ func _on_rpg_leveled_up(new_level: int, total_sp: int) -> void:
 	_play_sfx("upgrade", -1.5, 0.04)
 	if _world_ref != null and _world_ref.has_method("spawn_heal_vfx"):
 		_world_ref.spawn_heal_vfx(global_position)
-	action_message.emit("LEVEL UP! Level %d (+1 Skill Point • Total SP: %d)" % [new_level, total_sp])
+	action_message.emit("LEVEL UP! Level %d (+1 SP, +2 Attr Pts • SP: %d)" % [new_level, total_sp])
 	_emit_all_state()
+
+
+func allocate_rpg_attribute(attr_id: String) -> bool:
+	ensure_rpg_initialized()
+	if not rpg_stats.allocate_attribute(attr_id, rpg_equipment, rpg_skill_tree):
+		return false
+	_sync_rpg_totals(true)
+	_play_sfx("upgrade", -4.0, 0.06)
+	return true
 
 
 func grant_rpg_reward(reward: Dictionary) -> void:
@@ -491,7 +515,7 @@ func setup_player(world_node: Node, saved_data: Dictionary) -> void:
 	is_swimming = false
 	water_ripple_strength = 0.0
 
-	hero_id = String(saved_data.get("hero_id", "Knight"))
+	hero_id = String(saved_data.get("hero_id", "Assassin"))
 	hp = clampf(float(saved_data.get("hp", 100.0)), 10.0, max_hp)
 	stamina = clampf(float(saved_data.get("stamina", 100.0)), 0.0, max_stamina)
 	hunger = clampf(float(saved_data.get("hunger", 100.0)), 10.0, 100.0)
@@ -523,10 +547,13 @@ func setup_player(world_node: Node, saved_data: Dictionary) -> void:
 	var pos := SaveSystem.array_to_vec3(saved_data.get("pos", [0.0, 6.0, 0.0]), Vector3(0.0, 6.0, 0.0))
 	global_position = pos
 	velocity = Vector3.ZERO
+	_roll_timer = 0.0
+	_stamina_regen_delay = 0.0
+	clear_lock_on()
 
 	camera_manager.yaw = float(saved_data.get("yaw", 0.0))
-	camera_manager.pitch = float(saved_data.get("pitch", -0.06))
-	camera_manager.set_camera_mode_by_name(String(saved_data.get("camera_mode", "FPP")))
+	camera_manager.pitch = float(saved_data.get("pitch", -0.14))
+	camera_manager.set_camera_mode_by_name(String(saved_data.get("camera_mode", "TPP")))
 
 	_mount_character_model()
 	_equip_hotbar_item(false)
@@ -537,54 +564,78 @@ func _mount_character_model() -> void:
 	if _character_root != null:
 		_character_root.queue_free()
 		_character_root = null
+	_static_visual = null
 	_hand_r_attach = null
+	_hand_r_anchor = null
+	_is_static_model = false
+	_static_base_y = 0.0
+	_anim_player = null
 	_anim_tree = null
 	_action_anim_node = null
 
 	var gc := get_node_or_null("/root/GameConfig")
-	var model_path := "res://assets/heroes/Knight.glb"
-	var anim_path := "res://assets/anim_generated/Knight.res"
+	var model_path := "res://assets/heroes/hooded-rogue-assassin.glb"
+	var anim_path := ""
+	_static_scale = 0.94
 	if gc != null:
 		var heroes: Dictionary = gc.HEROES as Dictionary
-		var cfg: Dictionary = heroes.get(hero_id, heroes["Knight"]) as Dictionary
-		model_path = String(cfg["model_path"])
-		anim_path = String(cfg["anim_path"])
+		var fallback_cfg: Dictionary = heroes.get("Assassin", heroes["Knight"]) as Dictionary
+		var cfg: Dictionary = heroes.get(hero_id, fallback_cfg) as Dictionary
+		model_path = String(cfg.get("model_path", model_path))
+		anim_path = String(cfg.get("anim_path", anim_path))
+		_static_scale = float(cfg.get("model_scale", 1.0))
 	var packed := load(model_path) as PackedScene
 	if packed == null:
 		return
-	_character_root = packed.instantiate() as Node3D
+
+	_character_root = Node3D.new()
+	_character_root.name = "CharacterPivot"
 	add_child(_character_root)
 
-	_anim_player = AnimationPlayer.new()
-	_anim_player.name = "SurvivalAnimPlayer"
-	_character_root.add_child(_anim_player)
-	_anim_player.root_node = NodePath("..")
-	var lib := load(anim_path) as AnimationLibrary
-	if lib != null:
-		_anim_player.add_animation_library("", lib.duplicate(false))
-		var looping := [
-			"Idle_A", "Idle_B", "Walking_A", "Walking_Backwards",
-			"Running_A", "Running_B", "Running_Strafe_Left", "Running_Strafe_Right",
-			"Jump_Idle"
-		]
-		for anim_name: StringName in _anim_player.get_animation_list():
-			var s := String(anim_name)
-			var anim := _anim_player.get_animation(anim_name)
-			if anim != null:
-				anim.loop_mode = Animation.LOOP_LINEAR if s in looping else Animation.LOOP_NONE
-		_build_animation_tree()
+	var vis := packed.instantiate() as Node3D
+	_character_root.add_child(vis)
 
-	var skel := _find_skeleton(_character_root)
-	if skel != null:
+	var skel := _find_skeleton(vis)
+	if skel != null and anim_path != "" and ResourceLoader.exists(anim_path):
+		_anim_player = AnimationPlayer.new()
+		_anim_player.name = "SurvivalAnimPlayer"
+		vis.add_child(_anim_player)
+		_anim_player.root_node = NodePath("..")
+		var lib := load(anim_path) as AnimationLibrary
+		if lib != null:
+			_anim_player.add_animation_library("", lib.duplicate(false))
+			var looping := [
+				"Idle_A", "Idle_B", "Walking_A", "Walking_Backwards",
+				"Running_A", "Running_B", "Running_Strafe_Left", "Running_Strafe_Right",
+				"Jump_Idle"
+			]
+			for anim_name: StringName in _anim_player.get_animation_list():
+				var s := String(anim_name)
+				var anim := _anim_player.get_animation(anim_name)
+				if anim != null:
+					anim.loop_mode = Animation.LOOP_LINEAR if s in looping else Animation.LOOP_NONE
+			_build_animation_tree(vis)
 		_hand_r_attach = BoneAttachment3D.new()
 		_hand_r_attach.bone_name = "handslot.r"
 		skel.add_child(_hand_r_attach)
+	else:
+		_is_static_model = true
+		_static_visual = vis
+		vis.scale = Vector3.ONE * _static_scale
+		var aabb := _compute_local_aabb(vis)
+		_static_base_y = maxf(0.0, -aabb.position.y) * _static_scale
+		vis.position = Vector3(0.0, _static_base_y, 0.0)
+		_hand_r_anchor = Node3D.new()
+		_hand_r_anchor.name = "HandRAnchor"
+		_hand_r_anchor.position = Vector3(-0.34, aabb.position.y + aabb.size.y * 0.48, 0.22)
+		_hand_r_anchor.rotation_degrees = Vector3(16.0, 0.0, -10.0)
+		vis.add_child(_hand_r_anchor)
 
 	camera_manager.bind_character_visual(_character_root)
 
 
-func _build_animation_tree() -> void:
-	if _anim_player == null or _character_root == null:
+func _build_animation_tree(anim_host: Node3D) -> void:
+	if _anim_player == null or anim_host == null:
 		return
 	var blend_tree := AnimationNodeBlendTree.new()
 
@@ -635,7 +686,7 @@ func _build_animation_tree() -> void:
 
 	_anim_tree = AnimationTree.new()
 	_anim_tree.name = "SurvivalAnimTree"
-	_character_root.add_child(_anim_tree)
+	anim_host.add_child(_anim_tree)
 	_anim_tree.anim_player = _anim_tree.get_path_to(_anim_player)
 	_anim_tree.tree_root = blend_tree
 	_anim_tree.active = true
@@ -811,8 +862,9 @@ func _equip_hotbar_item(emit_hotbar: bool = true) -> void:
 	var kind: String = String(entry["kind"])
 	var slot_id: String = String(entry["id"])
 
-	if _hand_r_attach != null:
-		for ch in _hand_r_attach.get_children():
+	var hand_host: Node3D = _hand_r_attach if _hand_r_attach != null else _hand_r_anchor
+	if hand_host != null:
+		for ch in hand_host.get_children():
 			ch.queue_free()
 
 	if kind == "tool" or kind == "weapon":
@@ -828,10 +880,10 @@ func _equip_hotbar_item(emit_hotbar: bool = true) -> void:
 				var weapons: Dictionary = gc.WEAPONS as Dictionary
 				if weapons.has(weapon_id):
 					wpath = String((weapons[weapon_id] as Dictionary)["model_path"])
-		if _hand_r_attach != null and ResourceLoader.exists(wpath):
+		if hand_host != null and ResourceLoader.exists(wpath):
 			var sc := load(wpath) as PackedScene
 			if sc != null:
-				_hand_r_attach.add_child(sc.instantiate())
+				hand_host.add_child(sc.instantiate())
 		if camera_manager != null and ResourceLoader.exists(wpath):
 			camera_manager.set_fp_weapon_model(wpath)
 		var next_w_idx := (active_slot + 1) % maxi(1, weapon_slots.size())
@@ -839,10 +891,10 @@ func _equip_hotbar_item(emit_hotbar: bool = true) -> void:
 		var other_name: String = String((ITEM_CATALOG.get(other_id, {}) as Dictionary).get("short_name", "Swap"))
 		loadout_changed.emit(String(entry["name"]), other_name)
 	elif kind == "light":
-		if _hand_r_attach != null:
+		if hand_host != null:
 			var t_vis := CameraManager.build_torch_visual(true)
 			t_vis.scale = Vector3.ONE * 1.15
-			_hand_r_attach.add_child(t_vis)
+			hand_host.add_child(t_vis)
 		if camera_manager != null:
 			camera_manager.set_fp_held_prop("torch")
 		loadout_changed.emit(String(entry["name"]), "Tools")
@@ -882,19 +934,27 @@ func _physics_process(delta: float) -> void:
 	if _is_dead or _world_ref == null:
 		return
 
+	_proc_phase += delta
 	_attack_cd = maxf(0.0, _attack_cd - delta)
+	_roll_timer = maxf(0.0, _roll_timer - delta)
+	_proc_swing_timer = maxf(0.0, _proc_swing_timer - delta)
+	_proc_hit_timer = maxf(0.0, _proc_hit_timer - delta)
+	_stamina_regen_delay = maxf(0.0, _stamina_regen_delay - delta)
+
 	var prev_cds := (_skill1_cd > 0.0 or _skill2_cd > 0.0 or _skill3_cd > 0.0)
 	_skill1_cd = maxf(0.0, _skill1_cd - delta)
 	_skill2_cd = maxf(0.0, _skill2_cd - delta)
 	_skill3_cd = maxf(0.0, _skill3_cd - delta)
 	if prev_cds:
-		skill_cooldowns_changed.emit(_skill1_cd, 6.0, _skill2_cd, 14.0, _skill3_cd, 4.5)
+		skill_cooldowns_changed.emit(_skill1_cd, 6.0, _skill2_cd, 14.0, _skill3_cd, 1.8)
 	_action_anim_lock = maxf(0.0, _action_anim_lock - delta)
 	_hurt_iframe = maxf(0.0, _hurt_iframe - delta)
 	if _combo_reset_timer > 0.0:
 		_combo_reset_timer -= delta
 		if _combo_reset_timer <= 0.0:
 			_combo_step = 0
+
+	_validate_lock_on()
 
 	is_grounded = is_on_floor() or (_ground_ray != null and _ground_ray.is_colliding())
 	var sea_y: float = float(_world_ref.get_sea_level())
@@ -946,7 +1006,7 @@ func _physics_process(delta: float) -> void:
 		_:
 			wants_sprint = sprint_toggled or pc_shift
 	var is_moving := move_dir.length_squared() > 0.04
-	var is_sprinting := is_moving and wants_sprint and stamina > 4.0 and not is_in_water
+	var is_sprinting := is_moving and wants_sprint and stamina > 4.0 and not is_in_water and _roll_timer <= 0.0
 	is_sprinting_active = is_sprinting
 	_sync_sprint_signal()
 	var spd := SPRINT_SPEED if is_sprinting else WALK_SPEED
@@ -958,15 +1018,16 @@ func _physics_process(delta: float) -> void:
 	var regen_mult := rpg_stats.stamina_regen_mult if rpg_stats != null else 1.0
 	if is_sprinting:
 		stamina = maxf(0.0, stamina - 16.0 * delta)
-	else:
-		stamina = minf(max_stamina, stamina + 18.0 * regen_mult * delta)
+		_stamina_regen_delay = maxf(_stamina_regen_delay, 0.35)
+	elif _stamina_regen_delay <= 0.0:
+		stamina = minf(max_stamina, stamina + 20.0 * regen_mult * delta)
 
 	_dash_vel = _dash_vel.lerp(Vector3.ZERO, minf(1.0, delta * 9.5))
-	velocity.x = move_dir.x * spd + _dash_vel.x
-	velocity.z = move_dir.z * spd + _dash_vel.z
+	var move_scale := 0.35 if _roll_timer > 0.0 else 1.0
+	velocity.x = move_dir.x * spd * move_scale + _dash_vel.x
+	velocity.z = move_dir.z * spd * move_scale + _dash_vel.z
 
 	if is_swimming:
-		# Smooth swimming buoyancy keeps player afloat near surface without impairing shore exit
 		var target_swim_y := sea_y - 0.98
 		var buoy := clampf((target_swim_y - global_position.y) * 9.0, -3.5, 6.5)
 		velocity.y = lerpf(velocity.y, buoy, minf(1.0, delta * 6.5))
@@ -991,7 +1052,7 @@ func _physics_process(delta: float) -> void:
 		target_ripple = 1.0 if is_moving else 0.36
 	water_ripple_strength = lerpf(water_ripple_strength, target_ripple, minf(1.0, delta * 5.0))
 
-	# Touchdown detection -> Jump_Land animation + spring camera dip + dust/splash VFX + surface landing SFX
+	# Touchdown detection
 	var now_grounded := is_on_floor() or (_ground_ray != null and _ground_ray.is_colliding())
 	if now_grounded and not _was_grounded and _air_fall_speed > 3.5:
 		camera_manager.trigger_land_dip(clampf(_air_fall_speed * 0.018, 0.08, 0.24))
@@ -1009,7 +1070,7 @@ func _physics_process(delta: float) -> void:
 	_was_grounded = now_grounded
 
 	# Footstep dust / water splash & surface-synced audio while walking or swimming
-	if is_moving and (now_grounded or is_swimming):
+	if is_moving and (now_grounded or is_swimming) and _roll_timer <= 0.0:
 		_step_timer -= delta
 		if _step_timer <= 0.0:
 			_step_timer = 0.42 if is_swimming else (0.28 if is_sprinting else 0.46)
@@ -1022,14 +1083,20 @@ func _physics_process(delta: float) -> void:
 	else:
 		_step_timer = 0.12
 
-	# Character facing
+	# Character facing (Lock-On strafes facing enemy; free movement faces travel direction in TPP)
 	if _character_root != null:
 		if camera_manager.mode == CameraManager.CameraMode.THIRD_PERSON:
-			if is_moving and _action_anim_lock <= 0.0:
-				var target_y := atan2(move_dir.x, move_dir.z)
-				_character_root.rotation.y = lerp_angle(_character_root.rotation.y, target_y, minf(1.0, delta * 12.0))
+			if _roll_timer > 0.0 and _dash_vel.length_squared() > 0.2:
+				_character_root.rotation.y = lerp_angle(_character_root.rotation.y, atan2(_dash_vel.x, _dash_vel.z), minf(1.0, delta * 20.0))
+			elif _locked_target != null and is_instance_valid(_locked_target):
+				var to_t := _locked_target.global_position - global_position
+				if to_t.length_squared() > 0.05:
+					_character_root.rotation.y = lerp_angle(_character_root.rotation.y, atan2(to_t.x, to_t.z), minf(1.0, delta * 14.0))
 			elif _action_anim_lock > 0.0:
 				_character_root.rotation.y = lerp_angle(_character_root.rotation.y, atan2(fwd.x, fwd.z), minf(1.0, delta * 18.0))
+			elif is_moving:
+				var target_y := atan2(move_dir.x, move_dir.z)
+				_character_root.rotation.y = lerp_angle(_character_root.rotation.y, target_y, minf(1.0, delta * 12.0))
 		else:
 			_character_root.rotation.y = atan2(fwd.x, fwd.z)
 
@@ -1084,10 +1151,14 @@ func _update_build_preview(fwd: Vector3) -> void:
 
 
 func _update_locomotion_animation(delta: float, grounded: bool, is_moving: bool, is_sprinting: bool, input_vec: Vector2) -> void:
+	if _is_static_model and _static_visual != null:
+		_update_static_character_pose(delta, grounded, is_moving, is_sprinting)
+		return
+
 	if _anim_tree != null and _anim_tree.active:
 		var target_blend := Vector2.ZERO
 		if is_moving:
-			if camera_manager.mode == CameraManager.CameraMode.THIRD_PERSON:
+			if camera_manager.mode == CameraManager.CameraMode.THIRD_PERSON and _locked_target == null:
 				target_blend = Vector2(0.0, 1.0 if is_sprinting else 0.55)
 			else:
 				if is_sprinting:
@@ -1122,6 +1193,59 @@ func _update_locomotion_animation(delta: float, grounded: bool, is_moving: bool,
 		_play_anim("Idle_A", false, 0.20)
 
 
+func _update_static_character_pose(delta: float, grounded: bool, is_moving: bool, is_sprinting: bool) -> void:
+	if _static_visual == null:
+		return
+	var t_pos := Vector3(0.0, _static_base_y, 0.0)
+	var t_rot := Vector3.ZERO
+	var t_scale := Vector3.ONE * _static_scale
+
+	if _is_dead:
+		t_rot.x = 1.48
+		t_pos.y = _static_base_y * 0.35
+	elif _roll_timer > 0.0:
+		var r_t := 1.0 - (_roll_timer / maxf(0.05, _roll_duration))
+		_static_visual.rotation.x = r_t * TAU
+		_static_visual.position = Vector3(0.0, _static_base_y * 0.72 + sin(r_t * PI) * 0.28, 0.0)
+		_static_visual.scale = Vector3(_static_scale * 1.05, _static_scale * 0.78, _static_scale * 1.05)
+		return
+	elif _proc_hit_timer > 0.0:
+		var hit_t := _proc_hit_timer / 0.22
+		t_rot.x = -0.28 * hit_t
+		t_pos.z = -0.14 * hit_t
+	elif _proc_swing_timer > 0.0:
+		var sw_t := 1.0 - (_proc_swing_timer / maxf(0.05, _proc_swing_duration))
+		var arc := sin(sw_t * PI)
+		var heavy_m := 1.45 if _proc_swing_heavy else 1.0
+		t_pos.z = 0.30 * arc * heavy_m
+		t_rot.x = 0.28 * arc * heavy_m
+		t_rot.y = (-0.55 if _combo_step == 2 else 0.55) * arc
+		if _hand_r_anchor != null:
+			_hand_r_anchor.rotation_degrees = Vector3(16.0 + 105.0 * arc * heavy_m, -35.0 * arc, -10.0)
+	elif not grounded:
+		t_rot.x = -0.10
+		t_scale = Vector3(_static_scale * 0.96, _static_scale * 1.05, _static_scale * 0.96)
+	elif is_moving:
+		var freq := 13.5 if is_sprinting else 9.0
+		var stride := _proc_phase * freq
+		t_pos.y = _static_base_y + absf(sin(stride)) * (0.095 if is_sprinting else 0.055)
+		t_rot.x = 0.20 if is_sprinting else 0.10
+		t_rot.z = sin(stride) * (0.075 if is_sprinting else 0.042)
+		if _hand_r_anchor != null:
+			_hand_r_anchor.rotation_degrees = Vector3(16.0 + sin(stride) * 20.0, 0.0, -10.0)
+	else:
+		var breath := _proc_phase * 2.4
+		t_pos.y = _static_base_y + sin(breath) * 0.022
+		t_rot.z = cos(breath * 0.5) * 0.015
+		if _hand_r_anchor != null:
+			_hand_r_anchor.rotation_degrees = Vector3(16.0, 0.0, -10.0)
+
+	var blend := minf(1.0, delta * 15.0)
+	_static_visual.position = _static_visual.position.lerp(t_pos, blend)
+	_static_visual.rotation = _static_visual.rotation.lerp(t_rot, blend)
+	_static_visual.scale = _static_visual.scale.lerp(t_scale, blend)
+
+
 func trigger_jump() -> void:
 	if _is_dead:
 		return
@@ -1137,8 +1261,15 @@ func trigger_jump() -> void:
 			_world_ref.spawn_step_vfx(global_position, is_in_water or is_swimming)
 
 
-# STRICTLY MANUAL PRIMARY ACTION (Hotbar-aware: Axe Chop, Sword Slash, Pickaxe Mine, Torch, Eat, Build!)
 func trigger_manual_attack() -> void:
+	_execute_primary_action(false)
+
+
+func trigger_heavy_attack() -> void:
+	_execute_primary_action(true)
+
+
+func _execute_primary_action(force_heavy: bool) -> void:
 	if _is_dead or _world_ref == null:
 		return
 	if is_inside_tree() and get_tree().paused:
@@ -1148,78 +1279,98 @@ func trigger_manual_attack() -> void:
 	var active_kind: String = String(active_entry["kind"])
 	var active_id: String = String(active_entry["id"])
 
-	if active_kind == "potion":
-		use_health_potion()
-		return
-	if active_kind == "consumable":
-		eat_berry()
-		return
-	if active_kind == "buildable":
-		try_build_structure(active_id)
-		return
-	if active_kind == "material":
-		if not rpg_mode_enabled:
-			if active_id == "wood":
-				try_build_structure("shelter")
-			elif active_id == "stone":
-				try_build_structure("campfire")
-		else:
-			action_message.emit("%s: %d (Bring to Blacksmith Garrick to craft/upgrade gear)" % [String(active_entry["name"]), get_resource_count(active_id)])
-		return
-	if active_kind == "resource":
-		action_message.emit("%s: %d (Bring to Blacksmith Garrick to upgrade gear)" % [String(active_entry["name"]), get_resource_count(active_id)])
-		return
-	if active_kind == "light":
-		_action_anim_lock = 0.30
-		_play_anim("Use_Item", true, 0.08)
-		camera_manager.trigger_fp_use_item()
-		action_message.emit("Torch Lighting Area")
-		return
+	if not force_heavy:
+		if active_kind == "potion":
+			use_health_potion()
+			return
+		if active_kind == "consumable":
+			eat_berry()
+			return
+		if active_kind == "buildable":
+			try_build_structure(active_id)
+			return
+		if active_kind == "material":
+			if not rpg_mode_enabled:
+				if active_id == "wood":
+					try_build_structure("shelter")
+				elif active_id == "stone":
+					try_build_structure("campfire")
+			else:
+				action_message.emit("%s: %d (Bring to Blacksmith Garrick to craft/upgrade gear)" % [String(active_entry["name"]), get_resource_count(active_id)])
+			return
+		if active_kind == "resource":
+			action_message.emit("%s: %d (Bring to Blacksmith Garrick to upgrade gear)" % [String(active_entry["name"]), get_resource_count(active_id)])
+			return
+		if active_kind == "light":
+			_action_anim_lock = 0.30
+			_play_anim("Use_Item", true, 0.08)
+			camera_manager.trigger_fp_use_item()
+			action_message.emit("Torch Lighting Area")
+			return
 
-	if _attack_cd > 0.0:
-		return
-	if stamina < 6.0:
-		action_message.emit("Low Stamina!")
+	if _attack_cd > 0.0 or _roll_timer > 0.08:
 		return
 
 	var specialty: String = String(active_entry.get("specialty", "empty"))
-	_combo_step = (_combo_step % 3) + 1
-	_combo_reset_timer = 1.65
-	var is_heavy := (_combo_step == 3)
+	if force_heavy:
+		_combo_step = 3
+		_combo_reset_timer = 1.65
+	else:
+		_combo_step = (_combo_step % 3) + 1
+		_combo_reset_timer = 1.65
+	var is_heavy := force_heavy or (_combo_step == 3)
+	var stam_cost := 16.0 if force_heavy else (9.5 if is_heavy else 6.5)
+	if stamina < stam_cost:
+		action_message.emit("Low Stamina!")
+		return
 
-	if specialty == "combat":
-		_attack_cd = 0.36 if is_heavy else 0.28
+	if force_heavy:
+		_attack_cd = 0.56
+	elif specialty == "combat":
+		_attack_cd = 0.38 if is_heavy else 0.28
 	elif specialty == "stone":
-		_attack_cd = 0.44 if is_heavy else 0.36
+		_attack_cd = 0.46 if is_heavy else 0.36
 	elif specialty == "empty":
 		_attack_cd = 0.34
 	else:
 		_attack_cd = 0.42 if is_heavy else 0.34
 
-	_action_anim_lock = 0.34 if is_heavy else 0.26
-	stamina = maxf(0.0, stamina - (9.0 if is_heavy else 6.5))
-	camera_manager.trigger_fp_swing(_combo_step)
-	_play_sfx("swing", -3.0 if is_heavy else -4.5, 0.12)
+	_action_anim_lock = 0.40 if force_heavy else (0.34 if is_heavy else 0.26)
+	_proc_swing_duration = 0.38 if force_heavy else 0.26
+	_proc_swing_timer = _proc_swing_duration
+	_proc_swing_heavy = is_heavy
+	stamina = maxf(0.0, stamina - stam_cost)
+	_stamina_regen_delay = 0.68 if force_heavy else 0.52
+
+	camera_manager.trigger_fp_swing(3 if force_heavy else _combo_step)
+	_play_sfx("swing", -1.8 if force_heavy else (-3.0 if is_heavy else -4.5), 0.12)
 
 	var aim_origin := camera_manager.get_aim_origin()
 	var aim_dir := camera_manager.get_aim_direction()
+	if _locked_target != null and is_instance_valid(_locked_target):
+		var to_locked := _locked_target.global_position - global_position
+		if to_locked.length_squared() > 0.05:
+			aim_dir = to_locked.normalized()
 	if _world_ref.has_method("spawn_swing_vfx") and specialty != "empty":
-		_world_ref.spawn_swing_vfx(global_position, aim_dir, is_heavy, _combo_step)
+		_world_ref.spawn_swing_vfx(global_position, aim_dir, is_heavy, 3 if force_heavy else _combo_step)
 
-	# 1. RPG Real-Time Combat Hit Check (Attack + Weapon + Upgrade + Crit + Reach!)
+	# 1. RPG Real-Time Combat Hit Check (Attack + Weapon Scaling + Upgrade + Crit + Reach!)
 	ensure_rpg_initialized()
-	var dmg_roll := rpg_stats.compute_outgoing_damage(is_heavy, 0.65 if specialty == "empty" else 1.0)
+	var skill_m := 0.65 if specialty == "empty" else (1.18 if force_heavy else 1.0)
+	var dmg_roll := rpg_stats.compute_outgoing_damage(is_heavy, skill_m)
 	var dmg: float = float(dmg_roll["amount"])
 	var is_crit: bool = bool(dmg_roll["is_crit"])
-	var reach: float = (2.8 if specialty == "empty" else 3.9) + rpg_stats.reach_bonus
+	var reach: float = (2.8 if specialty == "empty" else 3.9) + rpg_stats.reach_bonus + (0.45 if force_heavy else 0.0)
 	var hit_enemy: bool = _world_ref.try_manual_attack_enemies(global_position, aim_dir, reach, dmg, is_heavy or is_crit)
 	if hit_enemy:
 		var combat_anim := _pick_tool_animation(specialty, is_heavy)
 		_play_anim(combat_anim, true, 0.06)
-		camera_manager.add_shake(0.42 if (is_heavy or is_crit) else 0.22)
+		camera_manager.add_shake(0.48 if force_heavy else (0.38 if (is_heavy or is_crit) else 0.22))
 		hit_confirmed.emit(is_heavy or is_crit)
 		if is_crit:
 			action_message.emit("CRITICAL HIT! %.0f DMG" % dmg)
+		elif force_heavy:
+			action_message.emit("HEAVY STRIKE! %.0f DMG" % dmg)
 		stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
 		return
 
@@ -1269,7 +1420,11 @@ func trigger_skill_1() -> void:
 		return
 	_skill1_cd = 6.0
 	stamina = maxf(0.0, stamina - 18.0)
+	_stamina_regen_delay = 0.65
 	_action_anim_lock = 0.42
+	_proc_swing_duration = 0.38
+	_proc_swing_timer = _proc_swing_duration
+	_proc_swing_heavy = true
 	_play_anim("Melee_1H_Attack_Jump_Chop", true, 0.06)
 	camera_manager.trigger_fp_swing(3)
 	camera_manager.add_shake(0.45)
@@ -1277,7 +1432,7 @@ func trigger_skill_1() -> void:
 	var aim_dir := camera_manager.get_aim_direction()
 	if _world_ref.has_method("spawn_swing_vfx"):
 		_world_ref.spawn_swing_vfx(global_position, aim_dir, true, 3)
-	var dmg_roll := rpg_stats.compute_outgoing_damage(true, 1.55)
+	var dmg_roll := rpg_stats.compute_outgoing_damage(true, 1.55 * rpg_stats.skill_power_mult)
 	var hit := false
 	if _world_ref.has_method("try_skill_cleave_enemies"):
 		hit = bool(_world_ref.call("try_skill_cleave_enemies", global_position, 4.8 + rpg_stats.reach_bonus, float(dmg_roll["amount"])))
@@ -1286,7 +1441,7 @@ func trigger_skill_1() -> void:
 	if hit:
 		hit_confirmed.emit(true)
 	action_message.emit("POWER CLEAVE! (%.0f DMG)" % float(dmg_roll["amount"]))
-	skill_cooldowns_changed.emit(_skill1_cd, 6.0, _skill2_cd, 14.0, _skill3_cd, 4.5)
+	skill_cooldowns_changed.emit(_skill1_cd, 6.0, _skill2_cd, 14.0, _skill3_cd, 1.8)
 	stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
 
 
@@ -1308,7 +1463,7 @@ func trigger_skill_2() -> void:
 		return
 	_skill2_cd = 14.0
 	stamina = minf(max_stamina, stamina - 14.0 + 35.0)
-	var heal_amt := max_hp * 0.38
+	var heal_amt := max_hp * 0.38 * rpg_stats.skill_power_mult
 	hp = minf(max_hp, hp + heal_amt)
 	_action_anim_lock = 0.35
 	_play_anim("Use_Item", true, 0.08)
@@ -1318,40 +1473,115 @@ func trigger_skill_2() -> void:
 		_world_ref.spawn_heal_vfx(global_position)
 	_play_sfx("pickup_chime", -2.5, 0.05)
 	action_message.emit("GROVE MEND! (+%.0f HP, +35 Stamina)" % heal_amt)
-	skill_cooldowns_changed.emit(_skill1_cd, 6.0, _skill2_cd, 14.0, _skill3_cd, 4.5)
+	skill_cooldowns_changed.emit(_skill1_cd, 6.0, _skill2_cd, 14.0, _skill3_cd, 1.8)
 	stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
 
 
+func trigger_dodge_roll() -> void:
+	trigger_skill_3()
+
+
 func trigger_skill_3() -> void:
-	# Active Skill 3: Evade / Shadow Dash (basic dodge always available; Shadow Dash boosts distance + i-frames!)
+	# Core Soulslike Dodge Roll (always available from Lv.1 with i-frames; Shadow Dash upgrades i-frames & stamina!)
 	if _is_dead:
 		return
 	if is_inside_tree() and get_tree().paused:
 		return
 	ensure_rpg_initialized()
-	if _skill3_cd > 0.0:
+	if _skill3_cd > 0.0 or _roll_timer > 0.0:
 		return
 	var upgraded := rpg_skill_tree.is_unlocked("shadow_dash")
-	var cost := 12.0 if upgraded else 16.0
+	var cost := 11.0 if upgraded else 15.0
 	if stamina < cost:
-		action_message.emit("Low Stamina to Dodge!")
+		action_message.emit("Low Stamina to Roll!")
 		return
-	_skill3_cd = 4.5 if upgraded else 2.6
+	_skill3_cd = 1.15 if upgraded else 1.45
 	stamina = maxf(0.0, stamina - cost)
-	_hurt_iframe = 0.50 if upgraded else 0.28
+	_stamina_regen_delay = 0.55
+	_roll_duration = 0.40
+	_roll_timer = _roll_duration
+	_hurt_iframe = 0.52 if upgraded else 0.36
 	var fwd := camera_manager.get_forward_flat()
 	var dash_dir := fwd
 	if move_input.length_squared() > 0.04:
 		var right := camera_manager.get_right_flat()
 		dash_dir = (right * move_input.x - fwd * move_input.y).normalized()
-	_dash_vel = dash_dir * (18.5 if upgraded else 13.5)
+	else:
+		var ix := Input.get_action_strength("move_right") - Input.get_action_strength("move_left") if InputMap.has_action("move_right") else 0.0
+		var iy := Input.get_action_strength("move_back") - Input.get_action_strength("move_forward") if InputMap.has_action("move_back") else 0.0
+		if absf(ix) > 0.05 or absf(iy) > 0.05:
+			var right := camera_manager.get_right_flat()
+			dash_dir = (right * ix - fwd * iy).normalized()
+	_dash_vel = dash_dir * (18.0 if upgraded else 14.5)
+	_play_anim("Jump_Start", true, 0.05)
 	_play_sfx("dodge", -4.0, 0.08)
 	if _world_ref != null and _world_ref.has_method("spawn_step_vfx"):
 		_world_ref.spawn_step_vfx(global_position, is_in_water)
 	if upgraded:
-		action_message.emit("SHADOW DASH!")
-	skill_cooldowns_changed.emit(_skill1_cd, 6.0, _skill2_cd, 14.0, _skill3_cd, 4.5)
+		action_message.emit("SHADOW ROLL!")
+	skill_cooldowns_changed.emit(_skill1_cd, 6.0, _skill2_cd, 14.0, _skill3_cd, 1.8)
 	stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
+
+
+func toggle_lock_on() -> void:
+	if _is_dead or _world_ref == null:
+		return
+	if _locked_target != null and is_instance_valid(_locked_target):
+		clear_lock_on()
+		return
+	var candidates: Array = []
+	if _world_ref.has_method("get_active_enemies"):
+		candidates = _world_ref.call("get_active_enemies") as Array
+	var best: Node3D = null
+	var best_score := 99999.0
+	var cam_fwd := camera_manager.get_forward_flat()
+	for e_v in candidates:
+		if not (e_v is Node3D) or not is_instance_valid(e_v):
+			continue
+		var en := e_v as Node3D
+		if en.get("active") != true or int(en.get("state")) == 4:
+			continue
+		var diff := en.global_position - global_position
+		var dist := diff.length()
+		if dist > 22.0 or dist < 0.2:
+			continue
+		var dir := Vector3(diff.x, 0.0, diff.z).normalized()
+		var align := 1.0 - clampf(cam_fwd.dot(dir), -1.0, 1.0)
+		var score := dist + align * 8.0
+		if score < best_score:
+			best_score = score
+			best = en
+	if best != null:
+		_locked_target = best
+		camera_manager.set_lock_target(best)
+		var tname := String(best.get("display_name")) if best.get("display_name") != null else "Target"
+		lock_on_changed.emit(tname.split(" — ")[0], true)
+		_play_sfx("click", -4.0, 0.05)
+	else:
+		action_message.emit("No Enemy in Lock-On Range")
+
+
+func clear_lock_on() -> void:
+	var was_locked := (_locked_target != null)
+	_locked_target = null
+	if camera_manager != null:
+		camera_manager.set_lock_target(null)
+	if was_locked:
+		lock_on_changed.emit("", false)
+
+
+func _validate_lock_on() -> void:
+	if _locked_target == null:
+		return
+	if not is_instance_valid(_locked_target) or _locked_target.get("active") != true or int(_locked_target.get("state")) == 4:
+		clear_lock_on()
+		return
+	if global_position.distance_to(_locked_target.global_position) > 28.0:
+		clear_lock_on()
+
+
+func get_locked_enemy() -> Node3D:
+	return _locked_target if (_locked_target != null and is_instance_valid(_locked_target)) else null
 
 
 func use_health_potion() -> void:
@@ -1492,11 +1722,13 @@ func take_damage(amount: float) -> void:
 	camera_manager.add_shake(0.50)
 	damaged_flash.emit()
 	_action_anim_lock = 0.20
+	_proc_hit_timer = 0.22
 	_play_anim("Hit_A", true, 0.06)
 	_play_sfx("hurt", -3.0, 0.08)
 	stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
 	if hp <= 0.0:
 		_is_dead = true
+		clear_lock_on()
 		_play_anim("Death_A", true, 0.08)
 		_play_sfx("game_over", -2.0, 0.0)
 		player_died.emit()
@@ -1581,3 +1813,23 @@ func _find_skeleton(node: Node) -> Skeleton3D:
 		if f != null:
 			return f
 	return null
+
+
+func _compute_local_aabb(node: Node) -> AABB:
+	var combined := AABB()
+	var has_box := false
+	var stack: Array[Node] = [node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				var b := mi.mesh.get_aabb()
+				if not has_box:
+					combined = b
+					has_box = true
+				else:
+					combined = combined.merge(b)
+		for ch in cur.get_children():
+			stack.append(ch)
+	return combined if has_box else AABB(Vector3(-0.4, -0.95, -0.4), Vector3(0.8, 1.9, 0.8))

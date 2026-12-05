@@ -198,7 +198,7 @@ func ensure_built() -> void:
 	_hero_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hero_badge.add_theme_font_size_override("font_size", 14)
 	_hero_badge.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
-	_hero_badge.text = "Adventurer: Knight"
+	_hero_badge.text = "Adventurer: Hooded Assassin"
 	hero_tag_panel.add_child(_hero_badge)
 
 	_build_character_customizer(root)
@@ -261,7 +261,7 @@ func _build_character_customizer(parent: Control) -> void:
 	_char_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(_char_grid)
 
-	var hero_order: Array = ["Knight", "Ranger", "Barbarian", "Mage", "Rogue", "Rogue_Hooded"]
+	var hero_order: Array = ["Assassin", "Knight", "Ranger", "Barbarian", "Mage", "Rogue", "Rogue_Hooded"]
 	var gc := get_node_or_null("/root/GameConfig")
 	var heroes_dict: Dictionary = (gc.HEROES as Dictionary) if gc != null else {}
 
@@ -362,7 +362,7 @@ Built with Godot Engine 4.x (Android & Windows PC)
 
 func _refresh_menu_state() -> void:
 	var sess := get_node_or_null("/root/GameSession")
-	var hero_id := "Knight"
+	var hero_id := "Assassin"
 	var selected_world: Dictionary = {}
 	if sess != null:
 		if sess.game_settings != null:

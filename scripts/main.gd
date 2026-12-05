@@ -86,6 +86,8 @@ func _connect_signals() -> void:
 	var cam := p.camera_manager
 
 	_hud.attack_pressed.connect(p.trigger_manual_attack)
+	_hud.heavy_attack_pressed.connect(p.trigger_heavy_attack)
+	_hud.lock_on_pressed.connect(p.toggle_lock_on)
 	_hud.interact_pressed.connect(p.trigger_interact)
 	_hud.jump_pressed.connect(p.trigger_jump)
 	_hud.sprint_held_changed.connect(p.set_mobile_sprint_held)
@@ -159,6 +161,7 @@ func _connect_signals() -> void:
 	p.sprint_state_changed.connect(_hud.set_sprint_active)
 	p.rpg_state_changed.connect(_hud.set_rpg_state)
 	p.skill_cooldowns_changed.connect(_hud.set_skill_cooldowns)
+	p.lock_on_changed.connect(_hud.set_lock_on_state)
 	p.action_message.connect(_hud.show_toast)
 	p.hit_confirmed.connect(_hud.flash_hitmarker)
 	p.damaged_flash.connect(_hud.flash_damage)
@@ -252,7 +255,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.is_action_pressed("rpg_skill_2", false):
 			_world.player.trigger_skill_2()
 		elif event.is_action_pressed("rpg_skill_3", false):
-			_world.player.trigger_skill_3()
+			_world.player.trigger_dodge_roll()
+		elif event.is_action_pressed("lock_on", false):
+			_world.player.toggle_lock_on()
+		elif event.is_action_pressed("heavy_attack", false):
+			_world.player.trigger_heavy_attack()
 		elif event.is_action_pressed("swap_weapon", false):
 			_world.player.swap_weapon()
 		elif event.is_action_pressed("quick_eat", false):
@@ -272,6 +279,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				_world.player.cycle_hotbar(-1)
 			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 				_world.player.cycle_hotbar(1)
+			elif event.is_action_pressed("lock_on", false) or mb.button_index == MOUSE_BUTTON_MIDDLE:
+				_world.player.toggle_lock_on()
+			elif event.is_action_pressed("heavy_attack", false) or mb.button_index == MOUSE_BUTTON_RIGHT:
+				if not (OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("mobile")):
+					_world.player.trigger_heavy_attack()
 			elif event.is_action_pressed("attack", false) or mb.button_index == MOUSE_BUTTON_LEFT:
 				if not (OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("mobile")):
 					if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
@@ -314,9 +326,9 @@ func _build_respawn_ui() -> void:
 	vbox.add_child(title)
 
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(280, 58)
+	btn.custom_minimum_size = Vector2(300, 58)
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	btn.text = "REVIVE AT SANCTUARY"
+	btn.text = "REVIVE AT WAYSTONE"
 	btn.add_theme_font_size_override("font_size", 20)
 	btn.pressed.connect(func():
 		_respawn_layer.visible = false
@@ -327,10 +339,11 @@ func _build_respawn_ui() -> void:
 		_world.player.hp = _world.player.max_hp
 		_world.player.hunger = 100.0
 		_world.player.stamina = _world.player.max_stamina
-		var sx := WorldManager.SANCTUARY_CENTER.x
-		var sz := WorldManager.SANCTUARY_CENTER.y
-		var sy := _world.sample_ground_height(sx, sz)
-		_world.player.global_position = Vector3(sx, maxf(sy, _world.get_sea_level() + 0.5) + 1.5, sz)
+		_world.player.ensure_rpg_initialized()
+		if _world.player.rpg_equipment.potions < 2:
+			_world.player.rpg_equipment.potions = 2
+		var respawn_pos := _world.get_active_waystone_position()
+		_world.player.global_position = respawn_pos
 		_world.player.setup_player(_world, _world.player.serialize_state())
 		if _control_settings != null:
 			_world.player.apply_control_settings(_control_settings)

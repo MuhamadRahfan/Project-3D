@@ -160,32 +160,32 @@ func update_environment(delta: float, focus_pos: Vector3, current_biome: BiomeDa
 	var rain_f := weather_manager.rain_intensity if weather_manager != null else 0.0
 	var fog_boost := weather_manager.fog_boost if weather_manager != null else 0.0
 
-	var day_top := Color(0.22, 0.50, 0.86)
-	var day_hor := Color(0.68, 0.82, 0.90)
-	var sunset_top := Color(0.32, 0.26, 0.48)
-	var sunset_hor := Color(0.98, 0.54, 0.32)
-	var night_top := Color(0.02, 0.04, 0.10)
-	var night_hor := Color(0.08, 0.13, 0.24)
-	var storm_top := Color(0.18, 0.22, 0.28)
-	var storm_hor := Color(0.32, 0.37, 0.42)
+	var day_top := Color(0.16, 0.22, 0.30)
+	var day_hor := Color(0.46, 0.44, 0.40)
+	var sunset_top := Color(0.22, 0.14, 0.24)
+	var sunset_hor := Color(0.84, 0.44, 0.24)
+	var night_top := Color(0.02, 0.03, 0.07)
+	var night_hor := Color(0.07, 0.10, 0.17)
+	var storm_top := Color(0.12, 0.14, 0.18)
+	var storm_hor := Color(0.24, 0.27, 0.31)
 
 	var sky_top := day_top.lerp(sunset_top, sunset_factor * 0.78).lerp(night_top, night_factor * 0.92).lerp(storm_top, rain_f * 0.62)
 	var sky_hor := day_hor.lerp(sunset_hor, sunset_factor * 0.82).lerp(night_hor, night_factor * 0.90).lerp(storm_hor, rain_f * 0.62)
 
-	var biome_fog := current_biome.fog_color if current_biome != null else Color(0.45, 0.58, 0.56)
-	var target_fog := biome_fog.lerp(sky_hor, 0.58)
-	var target_fog_d := (current_biome.fog_density if current_biome != null else 0.0048) + fog_boost
+	var biome_fog := current_biome.fog_color if current_biome != null else Color(0.32, 0.36, 0.36)
+	var target_fog := biome_fog.lerp(sky_hor, 0.62)
+	var target_fog_d := (current_biome.fog_density if current_biome != null else 0.0062) * 1.18 + fog_boost
 	target_fog_d *= lerpf(1.0, 1.32, night_factor)
 	if _is_underwater:
-		target_fog = Color(0.06, 0.34, 0.44).lerp(Color(0.02, 0.12, 0.20), night_factor)
+		target_fog = Color(0.05, 0.26, 0.34).lerp(Color(0.02, 0.10, 0.16), night_factor)
 		target_fog_d = 0.048
 
-	var biome_amb := current_biome.ambient_tint if current_biome != null else Color(0.62, 0.70, 0.66)
-	var target_amb := biome_amb.lerp(Color(0.95, 0.62, 0.42), sunset_factor * 0.35).lerp(Color(0.24, 0.34, 0.54), night_factor * 0.70)
-	var target_amb_e := lerpf(0.96, 0.50, night_factor) * lerpf(1.0, 0.74, rain_f)
+	var biome_amb := current_biome.ambient_tint if current_biome != null else Color(0.48, 0.54, 0.52)
+	var target_amb := biome_amb.lerp(Color(0.86, 0.54, 0.34), sunset_factor * 0.35).lerp(Color(0.20, 0.26, 0.42), night_factor * 0.72)
+	var target_amb_e := lerpf(0.82, 0.44, night_factor) * lerpf(1.0, 0.74, rain_f)
 
-	var target_sun := Color(1.0, 0.95, 0.84).lerp(Color(1.0, 0.54, 0.28), sunset_factor * 0.70).lerp(Color(0.56, 0.74, 1.0), night_factor * 0.84)
-	var target_sun_e := lerpf(1.48, 0.44, night_factor) * lerpf(1.0, 0.52, rain_f)
+	var target_sun := Color(0.98, 0.88, 0.70).lerp(Color(0.98, 0.48, 0.24), sunset_factor * 0.72).lerp(Color(0.50, 0.66, 0.94), night_factor * 0.84)
+	var target_sun_e := lerpf(1.30, 0.40, night_factor) * lerpf(1.0, 0.52, rain_f)
 
 	var lt := minf(1.0, delta * 2.0)
 	_sky_update_accum += delta

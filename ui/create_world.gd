@@ -10,9 +10,9 @@ var _hero_btn: Button = null
 var _status_lbl: Label = null
 var _fade_curtain: ColorRect = null
 
-var _selected_cam: String = "FPP"
-var _selected_hero: String = "Knight"
-var _hero_order: Array[String] = ["Knight", "Ranger", "Barbarian", "Mage", "Rogue", "Rogue_Hooded"]
+var _selected_cam: String = "TPP"
+var _selected_hero: String = "Assassin"
+var _hero_order: Array[String] = ["Assassin", "Knight", "Ranger", "Barbarian", "Mage", "Rogue", "Rogue_Hooded"]
 var _built: bool = false
 var _transitioning: bool = false
 
@@ -66,7 +66,7 @@ func ensure_built() -> void:
 	panel.add_child(v)
 
 	var title := Label.new()
-	title.text = "CREATE NEW SURVIVAL WORLD"
+	title.text = "CREATE NEW REALM — BONEFALL GROVE"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 25)
 	title.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
@@ -123,17 +123,17 @@ func ensure_built() -> void:
 
 	_cam_btn = Button.new()
 	_cam_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_cam_btn.text = "Camera: First Person (FPP)"
+	_cam_btn.text = "Camera: Third Person (TPP)"
 	MenuTheme.style_button(_cam_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 15, 44)
 	_cam_btn.pressed.connect(func():
-		_selected_cam = "TPP" if _selected_cam == "FPP" else "FPP"
+		_selected_cam = "FPP" if _selected_cam == "TPP" else "TPP"
 		_sync_selectors()
 	)
 	opt_row.add_child(_cam_btn)
 
 	_hero_btn = Button.new()
 	_hero_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hero_btn.text = "Hero: Knight"
+	_hero_btn.text = "Adventurer: Hooded Assassin"
 	MenuTheme.style_button(_hero_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 15, 44)
 	_hero_btn.pressed.connect(func():
 		var idx := _hero_order.find(_selected_hero)
@@ -143,7 +143,7 @@ func ensure_built() -> void:
 	opt_row.add_child(_hero_btn)
 
 	_status_lbl = Label.new()
-	_status_lbl.text = "8 Procedural Biomes • Infinite Chunks • Persistent Delta Saves"
+	_status_lbl.text = "Dark Fantasy Open World • 8 Biomes • Persistent Delta Saves"
 	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status_lbl.add_theme_font_size_override("font_size", 13)
 	_status_lbl.add_theme_color_override("font_color", MenuTheme.TEXT_MUTED)
@@ -182,7 +182,11 @@ func _sync_selectors() -> void:
 	if _cam_btn != null:
 		_cam_btn.text = "Camera: " + ("First Person (FPP)" if _selected_cam == "FPP" else "Third Person (TPP)")
 	if _hero_btn != null:
-		_hero_btn.text = "Adventurer: " + _selected_hero
+		var dname := _selected_hero
+		var gc := get_node_or_null("/root/GameConfig")
+		if gc != null and (gc.HEROES as Dictionary).has(_selected_hero):
+			dname = String(((gc.HEROES as Dictionary)[_selected_hero] as Dictionary).get("display_name", _selected_hero))
+		_hero_btn.text = "Adventurer: " + dname
 	if _bg != null:
 		_bg.set_preview_hero(_selected_hero)
 

@@ -25,11 +25,13 @@ const DEFAULT_LAYOUT: Dictionary = {
 	"joystick": [0.135, 0.76],
 	"sprint": [0.235, 0.62],
 	"attack": [0.895, 0.78],
+	"heavy": [0.735, 0.69],
 	"jump": [0.785, 0.80],
 	"interact": [0.815, 0.61],
 	"eat": [0.925, 0.56],
 	"fire": [0.925, 0.43],
 	"wall": [0.855, 0.46],
+	"lock": [0.925, 0.31],
 }
 
 var joystick_sensitivity: float = 1.0
@@ -232,6 +234,8 @@ static func ensure_input_map() -> void:
 		"rpg_skill_1": [KEY_Q],
 		"rpg_skill_2": [KEY_R],
 		"rpg_skill_3": [KEY_C],
+		"lock_on": [KEY_T],
+		"heavy_attack": [KEY_H],
 		"quick_eat": [KEY_F],
 		"quick_campfire": [KEY_B],
 		"quick_shelter": [KEY_G],
@@ -265,6 +269,16 @@ static func ensure_input_map() -> void:
 		var mb := InputEventMouseButton.new()
 		mb.button_index = MOUSE_BUTTON_LEFT
 		InputMap.action_add_event("attack", mb)
+
+	if not _action_has_mouse_button("heavy_attack", MOUSE_BUTTON_RIGHT):
+		var mb_r := InputEventMouseButton.new()
+		mb_r.button_index = MOUSE_BUTTON_RIGHT
+		InputMap.action_add_event("heavy_attack", mb_r)
+
+	if not _action_has_mouse_button("lock_on", MOUSE_BUTTON_MIDDLE):
+		var mb_m := InputEventMouseButton.new()
+		mb_m.button_index = MOUSE_BUTTON_MIDDLE
+		InputMap.action_add_event("lock_on", mb_m)
 
 
 static func _action_has_key(action_name: String, keycode: int) -> bool:

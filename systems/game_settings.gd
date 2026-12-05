@@ -20,8 +20,8 @@ var resolution_index: int = 2
 var render_distance: int = 3
 var sound_volume: float = 0.85
 var music_volume: float = 0.65
-var default_camera_mode: String = "FPP"
-var selected_hero_id: String = "Knight"
+var default_camera_mode: String = "TPP"
+var selected_hero_id: String = "Assassin"
 var fullscreen: bool = false
 
 
@@ -36,8 +36,8 @@ func reset_defaults(emit_change: bool = true) -> void:
 	render_distance = 3 if is_mobile else 4
 	sound_volume = 0.85
 	music_volume = 0.65
-	default_camera_mode = "FPP"
-	selected_hero_id = "Knight"
+	default_camera_mode = "TPP"
+	selected_hero_id = "Assassin"
 	fullscreen = false
 	if emit_change:
 		settings_changed.emit()
@@ -151,11 +151,11 @@ func from_dict(data: Dictionary, emit_change: bool = true) -> void:
 	render_distance = clampi(int(data.get("render_distance", render_distance)), 2, 6)
 	sound_volume = clampf(float(data.get("sound_volume", 0.85)), 0.0, 1.0)
 	music_volume = clampf(float(data.get("music_volume", 0.65)), 0.0, 1.0)
-	var cm := String(data.get("default_camera_mode", "FPP")).to_upper()
-	default_camera_mode = "TPP" if (cm == "TPP" or cm == "THIRD_PERSON") else "FPP"
-	selected_hero_id = String(data.get("selected_hero_id", "Knight"))
+	var cm := String(data.get("default_camera_mode", "TPP")).to_upper()
+	default_camera_mode = "FPP" if (cm == "FPP" or cm == "FIRST_PERSON") else "TPP"
+	selected_hero_id = String(data.get("selected_hero_id", "Assassin"))
 	if selected_hero_id == "":
-		selected_hero_id = "Knight"
+		selected_hero_id = "Assassin"
 	fullscreen = bool(data.get("fullscreen", false))
 	if emit_change:
 		settings_changed.emit()

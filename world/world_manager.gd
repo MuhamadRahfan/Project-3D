@@ -12,6 +12,13 @@ const MAX_SURVIVAL_ENEMIES := 6
 const SANCTUARY_CENTER := Vector2(16.0, 16.0)
 const SANCTUARY_SAFE_RADIUS := 20.0
 
+const WAYSTONE_CATALOG: Dictionary = {
+	"sanctuary": {"id": "sanctuary", "name": "Sanctuary Hearth", "xz": Vector2(16.0, 10.5)},
+	"crypt_outpost": {"id": "crypt_outpost", "name": "Crypt Outpost", "xz": Vector2(40.0, -18.0)},
+	"blighted_gate": {"id": "blighted_gate", "name": "Blighted Gate", "xz": Vector2(-38.0, -34.0)},
+	"highland_keep": {"id": "highland_keep", "name": "Highland Watch", "xz": Vector2(56.0, 44.0)},
+}
+
 var terrain_config: TerrainConfig = null
 var performance_manager: PerformanceManager = null
 var save_system: SaveSystem = null
@@ -26,8 +33,12 @@ var dungeon_manager: DungeonManager = null
 
 var active_world_id: String = ""
 var active_world_name: String = "Bonefall Realm"
+var active_waystone_id: String = "sanctuary"
+var unlocked_waystones: Array[String] = ["sanctuary"]
 
 var _sanctuary_root: Node3D = null
+var _waystones_root: Node3D = null
+var _waystone_nodes: Dictionary = {} # wid -> {"node": Node3D, "pos": Vector3, "label": Label3D, "mat": StandardMaterial3D}
 var _npcs: Array[RPGNPC] = []
 var _current_biome_id: int = -1
 var _enemy_pool: Array[SurvivalEnemy] = []
@@ -121,6 +132,10 @@ func _build_subsystems() -> void:
 	_sanctuary_root.name = "SanctuaryHub"
 	add_child(_sanctuary_root)
 
+	_waystones_root = Node3D.new()
+	_waystones_root.name = "WaystoneNetwork"
+	add_child(_waystones_root)
+
 	performance_manager.preset_changed.connect(_on_preset_changed)
 	_apply_performance_to_all()
 
@@ -155,8 +170,8 @@ func load_registered_world(world_entry: Dictionary, game_settings: GameSettings 
 	if not loaded:
 		var fallback_seed := int(world_entry.get("seed", 20261203))
 		save_system.reset_new_world(fallback_seed, true)
-		save_system.player_data["hero_id"] = String(world_entry.get("hero_id", "Knight"))
-		save_system.player_data["camera_mode"] = String(world_entry.get("camera_mode", "FPP"))
+		save_system.player_data["hero_id"] = String(world_entry.get("hero_id", "Assassin"))
+		save_system.player_data["camera_mode"] = String(world_entry.get("camera_mode", "TPP"))
 		_initialize_from_save_system(true)
 		save_current_world()
 		toast_message.emit("Welcome to %s! Speak to Elder Rowan to begin." % active_world_name)
@@ -182,6 +197,8 @@ func save_current_world() -> bool:
 		rpg_blob["quests"] = quest_system.to_dict() if quest_system != null else {}
 		rpg_blob["dungeons_cleared"] = dungeon_manager.cleared_dungeons.duplicate() if dungeon_manager != null else []
 		rpg_blob["bosses_defeated"] = dungeon_manager.bosses_defeated.duplicate() if dungeon_manager != null else []
+		rpg_blob["active_waystone"] = active_waystone_id
+		rpg_blob["unlocked_waystones"] = unlocked_waystones.duplicate()
 		save_system.rpg_data = rpg_blob
 	if environment_manager != null:
 		save_system.environment_data = environment_manager.serialize_state()
@@ -234,9 +251,22 @@ func _initialize_from_save_system(place_on_surface: bool) -> void:
 			for x in (bd_v as Array):
 				dungeon_manager.bosses_defeated.append(String(x))
 
+	var aw := String(save_system.rpg_data.get("active_waystone", "sanctuary"))
+	active_waystone_id = aw if WAYSTONE_CATALOG.has(aw) else "sanctuary"
+	unlocked_waystones.clear()
+	var uw_v: Variant = save_system.rpg_data.get("unlocked_waystones", ["sanctuary"])
+	if uw_v is Array:
+		for x in (uw_v as Array):
+			var ws := String(x)
+			if WAYSTONE_CATALOG.has(ws) and not unlocked_waystones.has(ws):
+				unlocked_waystones.append(ws)
+	if not unlocked_waystones.has("sanctuary"):
+		unlocked_waystones.insert(0, "sanctuary")
+
 	chunk_manager.ensure_immediate_area(spawn_pos, 0)
 	player.setup_player(self, pdata)
 	_build_sanctuary_hub()
+	_build_waystone_network()
 	_current_biome_id = -1
 	_apply_performance_to_all()
 	_on_quests_updated()
@@ -249,12 +279,7 @@ func _build_sanctuary_hub() -> void:
 		ch.queue_free()
 	_npcs.clear()
 
-	# Place Sanctuary Waystone crystal + 3 RPG NPCs cleanly on terrain near spawn (16, 16)!
-	var way_xz := Vector2(16.0, 10.5)
-	var way_y := maxf(sample_ground_height(way_xz.x, way_xz.y), terrain_config.sea_level + 0.5)
-	var waystone := _build_sanctuary_waystone()
-	waystone.position = Vector3(way_xz.x, way_y, way_xz.y)
-	_sanctuary_root.add_child(waystone)
+	# Place 3 RPG NPCs cleanly on terrain near Sanctuary spawn (16, 16)! (Sanctuary Waystone is built in _build_waystone_network)
 
 	var npc_specs: Array[Dictionary] = [
 		{
@@ -310,7 +335,24 @@ func _build_sanctuary_hub() -> void:
 	_refresh_npc_markers()
 
 
-func _build_sanctuary_waystone() -> Node3D:
+func _build_waystone_network() -> void:
+	if _waystones_root == null:
+		return
+	for ch in _waystones_root.get_children():
+		ch.queue_free()
+	_waystone_nodes.clear()
+
+	for wid_v in WAYSTONE_CATALOG.keys():
+		var wid := String(wid_v)
+		var cfg: Dictionary = WAYSTONE_CATALOG[wid] as Dictionary
+		var xz: Vector2 = cfg["xz"] as Vector2
+		var wy := maxf(sample_ground_height(xz.x, xz.y), terrain_config.sea_level + 0.5)
+		var shrine := _build_waystone_shrine(wid, String(cfg["name"]))
+		shrine.position = Vector3(xz.x, wy, xz.y)
+		_waystones_root.add_child(shrine)
+
+
+func _build_waystone_shrine(wid: String, wname: String) -> Node3D:
 	var root := Node3D.new()
 	var base := MeshInstance3D.new()
 	var bm := CylinderMesh.new()
@@ -320,7 +362,7 @@ func _build_sanctuary_waystone() -> Node3D:
 	bm.radial_segments = 8
 	base.mesh = bm
 	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(0.34, 0.37, 0.40)
+	smat.albedo_color = Color(0.28, 0.30, 0.34)
 	smat.roughness = 0.88
 	base.material_override = smat
 	base.position = Vector3(0.0, 0.22, 0.0)
@@ -331,22 +373,83 @@ func _build_sanctuary_waystone() -> Node3D:
 	cm.size = Vector3(0.75, 1.9, 0.75)
 	crystal.mesh = cm
 	var cmat := StandardMaterial3D.new()
-	cmat.albedo_color = Color(0.32, 0.94, 0.74)
 	cmat.emission_enabled = true
-	cmat.emission = Color(0.24, 0.86, 0.68)
 	cmat.emission_energy_multiplier = 2.0
 	crystal.material_override = cmat
 	crystal.position = Vector3(0.0, 1.45, 0.0)
 	root.add_child(crystal)
 
 	var light := OmniLight3D.new()
-	light.light_color = Color(0.54, 0.96, 0.82)
+	light.light_color = Color(0.98, 0.78, 0.34) if wid == active_waystone_id else Color(0.32, 0.94, 0.74)
 	light.light_energy = 1.4
 	light.omni_range = 14.0
 	light.shadow_enabled = false
 	light.position = Vector3(0.0, 2.2, 0.0)
 	root.add_child(light)
+
+	var lbl := Label3D.new()
+	lbl.font_size = 26
+	lbl.pixel_size = 0.008
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.outline_modulate = Color(0.04, 0.04, 0.05, 0.94)
+	lbl.outline_size = 8
+	lbl.position = Vector3(0.0, 2.75, 0.0)
+	root.add_child(lbl)
+
+	_waystone_nodes[wid] = {
+		"node": root,
+		"name": wname,
+		"mat": cmat,
+		"light": light,
+		"label": lbl,
+	}
+	_refresh_waystone_visuals()
 	return root
+
+
+func _refresh_waystone_visuals() -> void:
+	for wid_v in _waystone_nodes.keys():
+		var wid := String(wid_v)
+		var info: Dictionary = _waystone_nodes[wid] as Dictionary
+		var is_active := (wid == active_waystone_id)
+		var is_unlocked := unlocked_waystones.has(wid)
+		var cmat := info["mat"] as StandardMaterial3D
+		var light := info["light"] as OmniLight3D
+		var lbl := info["label"] as Label3D
+		var wname := String(info["name"])
+		if cmat != null:
+			if is_active:
+				cmat.albedo_color = Color(1.0, 0.84, 0.32)
+				cmat.emission = Color(1.0, 0.72, 0.20)
+			elif is_unlocked:
+				cmat.albedo_color = Color(0.32, 0.94, 0.74)
+				cmat.emission = Color(0.24, 0.86, 0.68)
+			else:
+				cmat.albedo_color = Color(0.45, 0.48, 0.54)
+				cmat.emission = Color(0.24, 0.28, 0.36)
+		if light != null and cmat != null:
+			light.light_color = cmat.albedo_color
+		if lbl != null:
+			var tag := "[ACTIVE CHECKPOINT]" if is_active else ("[WAYSTONE]" if is_unlocked else "[DORMANT WAYSTONE]")
+			lbl.text = "%s\n%s • [E / USE] Rest" % [tag, wname]
+			lbl.modulate = Color(1.0, 0.90, 0.46) if is_active else Color(0.76, 0.94, 0.88)
+
+
+func get_active_waystone_position() -> Vector3:
+	var cfg: Dictionary = WAYSTONE_CATALOG.get(active_waystone_id, WAYSTONE_CATALOG["sanctuary"]) as Dictionary
+	var xz: Vector2 = cfg["xz"] as Vector2
+	var wy := maxf(sample_ground_height(xz.x, xz.y), terrain_config.sea_level + 0.5)
+	return Vector3(xz.x, wy + 1.4, xz.y + 1.8)
+
+
+func get_active_enemies() -> Array[SurvivalEnemy]:
+	if dungeon_manager != null and dungeon_manager.is_in_dungeon:
+		return dungeon_manager.get_dungeon_active_enemies()
+	var out: Array[SurvivalEnemy] = []
+	for e in _enemy_pool:
+		if e != null and e.active and e.state != SurvivalEnemy.State.DYING:
+			out.append(e)
+	return out
 
 
 func _refresh_npc_markers() -> void:
@@ -452,16 +555,24 @@ func _update_rpg_monster_spawns(delta: float, ppos: Vector3, cur_biome: BiomeDat
 	# Scale monster archetype & level by distance from Sanctuary and biome
 	var dist_from_home := Vector2(sx, sz).distance_to(SANCTUARY_CENTER)
 	var enemy_lvl := clampi(1 + int(dist_from_home / 42.0), 1, 10)
-	var arch := "minion"
+	var arch := "goblin"
 	if cur_biome.biome_id == BiomeData.BiomeId.ABANDONED_AREA or cur_biome.biome_id == BiomeData.BiomeId.CAVE:
-		var pool: Array[String] = ["warrior", "mage", "rogue"]
+		var pool: Array[String] = ["goblin_raider", "warrior", "mage", "rogue", "goblin"]
 		arch = pool[_rng.randi_range(0, pool.size() - 1)]
 		enemy_lvl = maxi(enemy_lvl, 3)
 	elif dist_from_home > 55.0:
-		var pool2: Array[String] = ["minion", "warrior", "rogue", "mage"]
+		var pool2: Array[String] = ["goblin", "goblin_raider", "minion", "warrior", "rogue", "mage"]
 		arch = pool2[_rng.randi_range(0, pool2.size() - 1)]
 	else:
-		arch = "minion" if _rng.randf() < 0.72 else "rogue"
+		var r := _rng.randf()
+		if r < 0.45:
+			arch = "goblin"
+		elif r < 0.72:
+			arch = "minion"
+		elif r < 0.88:
+			arch = "goblin_raider"
+		else:
+			arch = "rogue"
 
 	slot.spawn_archetype(self, Vector3(sx, sy + 0.5, sz), arch, enemy_lvl, false)
 
@@ -555,14 +666,37 @@ func try_player_interact(p: PlayerController) -> String:
 		npc_interaction_requested.emit(nearest_npc.npc_id)
 		return ""
 
-	# 3. Sanctuary Waystone or Legacy Campfire Rest
-	if is_in_sanctuary(p.global_position) and Vector2(p.global_position.x, p.global_position.z).distance_to(Vector2(16.0, 10.5)) < 4.2:
-		p.hp = p.max_hp
-		p.stamina = p.max_stamina
-		p.stats_changed.emit(p.hp, p.max_hp, p.stamina, p.max_stamina, p.hunger)
-		spawn_heal_vfx(p.global_position)
-		AudioManager.play_sfx("pickup_chime", -3.0, 0.05)
-		return "Sanctuary Waystone Restored Full HP & Stamina!"
+	# 3. Waystone Checkpoint Network (Activate, Rest, Flask Refill, Respawn Anchor & Save)
+	for wid_v in WAYSTONE_CATALOG.keys():
+		var wid := String(wid_v)
+		var wcfg: Dictionary = WAYSTONE_CATALOG[wid] as Dictionary
+		var wxz: Vector2 = wcfg["xz"] as Vector2
+		if Vector2(p.global_position.x, p.global_position.z).distance_to(wxz) < 4.4:
+			var first_unlock := not unlocked_waystones.has(wid)
+			if first_unlock:
+				unlocked_waystones.append(wid)
+			active_waystone_id = wid
+			_refresh_waystone_visuals()
+			p.hp = p.max_hp
+			p.stamina = p.max_stamina
+			p.ensure_rpg_initialized()
+			if p.rpg_equipment.potions < 2:
+				p.rpg_equipment.potions = 2
+				if not p.hotbar_items.has("potion"):
+					var ei := p.hotbar_items.find("")
+					if ei >= 1:
+						p.hotbar_items[ei] = "potion"
+			for e in _enemy_pool:
+				if e != null and e.active and not e.is_boss:
+					e.deactivate()
+			p._emit_all_state()
+			spawn_heal_vfx(p.global_position)
+			AudioManager.play_sfx("upgrade" if first_unlock else "pickup_chime", -2.5, 0.05)
+			save_current_world()
+			return "%s: %s! Full HP/Stamina & Flasks Restored." % [
+				"WAYSTONE ATTUNED" if first_unlock else "WAYSTONE REST",
+				String(wcfg["name"])
+			]
 
 	if is_near_campfire(p.global_position):
 		p.hp = minf(p.max_hp, p.hp + p.max_hp * 0.35)

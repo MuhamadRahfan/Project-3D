@@ -214,7 +214,13 @@ func generate_chunk_data(
 		})
 	elif dom_biome == BiomeData.BiomeId.ABANDONED_AREA and center_h > sea_level + 1.2:
 		structures.append({
-			"kind": "abandoned_ruin",
+			"kind": "castle_keep" if rng.randf() < 0.45 else "abandoned_ruin",
+			"local_pos": Vector3(size * 0.5, center_h, size * 0.5),
+			"rot_y": rng.randf() * TAU,
+		})
+	elif dom_biome == BiomeData.BiomeId.MOUNTAIN and center_h > sea_level + 4.5 and (absi(cx) + absi(cz)) % 3 == 0:
+		structures.append({
+			"kind": "castle_keep",
 			"local_pos": Vector3(size * 0.5, center_h, size * 0.5),
 			"rot_y": rng.randf() * TAU,
 		})
