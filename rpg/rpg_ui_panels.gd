@@ -127,8 +127,8 @@ func open_npc_dialogue(npc_id: String, world: WorldManager = null) -> void:
 			_dlg_name.text = "Elder Rowan"
 			_dlg_role.text = "Keeper of the Sanctuary • Main Story"
 			if qs.get_state("mq_prologue") == RPGQuestSystem.QuestState.ACTIVE:
-				_dlg_body.text = "\"Welcome, traveler. You arrived at Bonefall Grove with naught but a simple tunic — yet destiny calls. A dark Blight awakens the ancient dead beyond this Sanctuary.\n\nTake this Weathered Shortblade and two Health Potions. Prove your courage against the Risen Skeletons patrolling the outskirts!\""
-				_add_dlg_choice("ACCEPT BLADE & BEGIN ADVENTURE (Complete Prologue)", true, func():
+				_dlg_body.text = "\"Welcome, traveler. You stand in Bonefall Sanctuary with your Weathered Shortblade ready — yet destiny calls. A dark Blight awakens the ancient dead beyond these gates.\n\nTake these supplies and prove your courage against the Risen Skeletons patrolling the outskirts!\""
+				_add_dlg_choice("ACCEPT SUPPLIES & BEGIN ADVENTURE (Complete Prologue)", true, func():
 					qs.on_npc_talked("elder_rowan")
 					close_all()
 				)
@@ -377,7 +377,7 @@ func _populate_character_tab(p: PlayerController) -> void:
 
 	if eq.owned_weapons.is_empty():
 		var none_lbl := Label.new()
-		none_lbl.text = "No weapons yet — speak with Elder Rowan at Sanctuary to receive your starter blade!"
+		none_lbl.text = "No weapons owned — forge or loot a weapon to equip."
 		none_lbl.add_theme_color_override("font_color", MenuTheme.TEXT_MUTED)
 		_hub_content.add_child(none_lbl)
 	else:
@@ -626,6 +626,7 @@ func _populate_forge_tab(p: PlayerController) -> void:
 			var res := eq.craft_armor(aid_c)
 			if bool(res.get("ok", false)):
 				p._sync_rpg_totals(true)
+				p._refresh_character_armor_visual()
 				p._emit_all_state()
 				_play_sfx("upgrade", -2.5, 0.05)
 				if _world_ref != null:
@@ -674,10 +675,6 @@ func _buy_health_potion() -> void:
 		return
 	p.rpg_equipment.add_gold(-25)
 	p.rpg_equipment.add_potions(1)
-	if not p.hotbar_items.has("potion"):
-		var empty_i := p.hotbar_items.find("")
-		if empty_i >= 1:
-			p.hotbar_items[empty_i] = "potion"
 	p._emit_all_state()
 	_play_sfx("pickup_chime", -3.0, 0.06)
 	_world_ref.toast_message.emit("Purchased +1 Health Potion!")

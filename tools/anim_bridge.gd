@@ -238,7 +238,10 @@ func _initialize() -> void:
 	quit(0 if all_ok else 1)
 
 
-const UAL_SOURCE_RIG := "res://assets/animations/UAL1_Standard_RM.glb"
+const UAL_SOURCE_RIGS: Array[String] = [
+	"res://assets/animations/UAL1_Standard_RM.glb",
+	"res://assets/animations/UAL2_Standard_RM.glb",
+]
 const UAL_TARGETS: Dictionary = {
 	"UBC_Male": "res://assets/characters/ubc/Superhero_Male_FullBody.gltf",
 	"UBC_Female": "res://assets/characters/ubc/Superhero_Female_FullBody.gltf",
@@ -249,6 +252,7 @@ const UAL_ALIASES: Dictionary = {
 	"Idle_A": ["Idle_Loop", "Idle"],
 	"Idle_B": ["Idle_Talking_Loop", "Idle_Talking"],
 	"Idle_Loop": ["Idle_Loop", "Idle"],
+	"Sword_Idle": ["Sword_Idle", "Idle_Shield_Loop", "Idle_Shield", "Idle_Loop", "Idle"],
 	"Walking_A": ["Walk_Loop", "Walk"],
 	"Walking_Backwards": ["Walk_Loop", "Walk"],
 	"Running_A": ["Sprint_Loop", "Sprint"],
@@ -256,24 +260,24 @@ const UAL_ALIASES: Dictionary = {
 	"Running_Strafe_Left": ["Jog_Fwd_Loop", "Jog_Fwd"],
 	"Running_Strafe_Right": ["Jog_Fwd_Loop", "Jog_Fwd"],
 	"Dodge_Roll": ["Roll"],
-	"Dodge_Forward": ["Roll"],
+	"Dodge_Forward": ["Sword_Dash", "Roll"],
 	"Dodge_Backward": ["Roll"],
 	"Dodge_Left": ["Roll"],
 	"Dodge_Right": ["Roll"],
-	"Melee_1H_Attack_Slice_Horizontal": ["Sword_Attack"],
-	"Melee_1H_Attack_Slice_Diagonal": ["Punch_Cross"],
-	"Melee_1H_Attack_Chop": ["Sword_Attack"],
-	"Melee_1H_Attack_Jump_Chop": ["Sword_Attack"],
-	"Melee_2H_Attack_Chop": ["Sword_Attack"],
-	"Melee_2H_Attack_Spin": ["Sword_Attack"],
-	"Melee_Dualwield_Attack_Slice": ["Punch_Cross"],
-	"Melee_Unarmed_Attack": ["Punch_Jab"],
-	"Hit_A": ["Hit_Chest"],
-	"Hit_B": ["Hit_Head"],
+	"Melee_1H_Attack_Slice_Horizontal": ["Sword_Regular_A", "Sword_Attack"],
+	"Melee_1H_Attack_Slice_Diagonal": ["Sword_Regular_B", "Sword_Attack", "Punch_Cross"],
+	"Melee_1H_Attack_Chop": ["Sword_Regular_C", "Sword_Attack"],
+	"Melee_1H_Attack_Jump_Chop": ["Sword_Regular_C", "Sword_Attack"],
+	"Melee_2H_Attack_Chop": ["Sword_Heavy_Combo", "Sword_Attack"],
+	"Melee_2H_Attack_Spin": ["Sword_Regular_Combo", "Sword_Attack"],
+	"Melee_Dualwield_Attack_Slice": ["Sword_Regular_B", "Punch_Cross"],
+	"Melee_Unarmed_Attack": ["Melee_Hook", "Punch_Jab"],
+	"Hit_A": ["Hit_Chest", "Hit_Knockback"],
+	"Hit_B": ["Hit_Head", "Hit_Knockback"],
 	"Death_A": ["Death01"],
 	"Death_A_Pose": ["Death01"],
-	"Use_Item": ["Interact"],
-	"PickUp": ["PickUp_Table"],
+	"Use_Item": ["Consume", "Interact"],
+	"PickUp": ["PickUp_Table", "Chest_Open"],
 	"Skeletons_Idle": ["Idle_Loop", "Idle"],
 	"Skeletons_Walking": ["Walk_Loop", "Walk"],
 	"Skeletons_Awaken_Floor": ["Crouch_Idle_Loop", "Crouch_Idle"],
@@ -283,42 +287,60 @@ const UAL_ALIASES: Dictionary = {
 
 
 func _build_ual_native_libraries() -> bool:
-	if not ResourceLoader.exists(UAL_SOURCE_RIG):
-		push_warning("UAL source rig not found, skipping UAL pass: " + UAL_SOURCE_RIG)
-		return true
-	var src_packed := ResourceLoader.load(UAL_SOURCE_RIG) as PackedScene
-	if src_packed == null:
-		push_error("Failed to load UAL source rig: " + UAL_SOURCE_RIG)
-		return false
+	# Load clips & source skeleton rest poses per rig so UAL1 and UAL2 each retarget cleanly
+	var ual_entries: Array[Dictionary] = []
+	var seen_clips: Dictionary = {}
 
-	var src_root := src_packed.instantiate()
-	var src_skel := _find_first_skeleton(src_root)
-	var src_ap := _find_first_anim_player(src_root)
-	if src_skel == null or src_ap == null:
-		push_error("UAL source rig missing Skeleton3D or AnimationPlayer")
+	for rig_path: String in UAL_SOURCE_RIGS:
+		if not ResourceLoader.exists(rig_path):
+			push_warning("UAL source rig not found, skipping: " + rig_path)
+			continue
+		var src_packed := ResourceLoader.load(rig_path) as PackedScene
+		if src_packed == null:
+			push_error("Failed to load UAL source rig: " + rig_path)
+			return false
+
+		var src_root := src_packed.instantiate()
+		var src_skel := _find_first_skeleton(src_root)
+		var src_ap := _find_first_anim_player(src_root)
+		if src_skel == null or src_ap == null:
+			push_error("UAL source rig missing Skeleton3D or AnimationPlayer: " + rig_path)
+			src_root.free()
+			return false
+
+		var src_local_rest: Dictionary = {}
+		var src_global_rest: Dictionary = {}
+		var src_pelvis_y: float = 0.9167
+		for b_i in src_skel.get_bone_count():
+			var bn := src_skel.get_bone_name(b_i)
+			src_local_rest[bn] = src_skel.get_bone_rest(b_i)
+			src_global_rest[bn] = src_skel.get_bone_global_rest(b_i)
+		var pi := src_skel.find_bone("pelvis")
+		if pi != -1:
+			src_pelvis_y = maxf(0.05, src_skel.get_bone_global_rest(pi).origin.y)
+
+		var loaded_from_rig := 0
+		for lib_name: StringName in src_ap.get_animation_library_list():
+			var lib := src_ap.get_animation_library(lib_name)
+			for an: StringName in lib.get_animation_list():
+				var s := String(an)
+				if seen_clips.has(s):
+					continue
+				seen_clips[s] = true
+				ual_entries.append({
+					"name": s,
+					"anim": lib.get_animation(an).duplicate(true),
+					"src_local_rest": src_local_rest,
+					"src_global_rest": src_global_rest,
+					"src_pelvis_y": src_pelvis_y,
+				})
+				loaded_from_rig += 1
 		src_root.free()
-		return false
+		print("\n[UAL PASS] Loaded %d clips from %s (pelvis_y=%.4f)" % [loaded_from_rig, rig_path, src_pelvis_y])
 
-	var src_local_rest: Dictionary = {}
-	var src_global_rest: Dictionary = {}
-	var src_pelvis_y: float = 0.9167
-	for b_i in src_skel.get_bone_count():
-		var bn := src_skel.get_bone_name(b_i)
-		src_local_rest[bn] = src_skel.get_bone_rest(b_i)
-		src_global_rest[bn] = src_skel.get_bone_global_rest(b_i)
-	var pi := src_skel.find_bone("pelvis")
-	if pi != -1:
-		src_pelvis_y = maxf(0.05, src_skel.get_bone_global_rest(pi).origin.y)
-
-	var ual_clips: Dictionary = {}
-	for lib_name: StringName in src_ap.get_animation_library_list():
-		var lib := src_ap.get_animation_library(lib_name)
-		for an: StringName in lib.get_animation_list():
-			var s := String(an)
-			if not ual_clips.has(s):
-				ual_clips[s] = lib.get_animation(an).duplicate(true)
-	src_root.free()
-	print("\n[UAL PASS] Loaded %d clips from %s (pelvis_y=%.4f)" % [ual_clips.size(), UAL_SOURCE_RIG, src_pelvis_y])
+	if ual_entries.is_empty():
+		push_warning("No UAL source clips found, skipping UAL pass.")
+		return true
 
 	var ok := true
 	for char_name_v in UAL_TARGETS.keys():
@@ -343,28 +365,26 @@ func _build_ual_native_libraries() -> bool:
 
 		var rel_skel_path := String(char_root.get_path_to(skel))
 		var dst_pi := skel.find_bone("pelvis")
-		var dst_pelvis_y := maxf(0.05, skel.get_bone_global_rest(dst_pi).origin.y) if dst_pi != -1 else src_pelvis_y
-		var pelvis_ratio := dst_pelvis_y / src_pelvis_y
+		var dst_pelvis_y := maxf(0.05, skel.get_bone_global_rest(dst_pi).origin.y) if dst_pi != -1 else 0.9167
 
 		var dst_local_q: Dictionary = {}
-		var src_local_q: Dictionary = {}
-		var bone_align: Dictionary = {}
+		var dst_global_q: Dictionary = {}
 		for b_i in skel.get_bone_count():
 			var bn := skel.get_bone_name(b_i)
 			dst_local_q[bn] = skel.get_bone_rest(b_i).basis.get_rotation_quaternion()
-			if src_local_rest.has(bn) and src_global_rest.has(bn):
-				var sl := (src_local_rest[bn] as Transform3D).basis.get_rotation_quaternion()
-				var sg := (src_global_rest[bn] as Transform3D).basis.get_rotation_quaternion()
-				var dg := skel.get_bone_global_rest(b_i).basis.get_rotation_quaternion()
-				src_local_q[bn] = sl
-				bone_align[bn] = sg.inverse() * dg
+			dst_global_q[bn] = skel.get_bone_global_rest(b_i).basis.get_rotation_quaternion()
 
 		var out_lib := AnimationLibrary.new()
 		var remapped := 0
 		var stripped := 0
-		for clip_name_v in ual_clips.keys():
-			var clip_name := String(clip_name_v)
-			var dst_anim := (ual_clips[clip_name] as Animation).duplicate(true) as Animation
+		for entry in ual_entries:
+			var clip_name := String(entry["name"])
+			var src_local_rest := entry["src_local_rest"] as Dictionary
+			var src_global_rest := entry["src_global_rest"] as Dictionary
+			var src_pelvis_y: float = float(entry["src_pelvis_y"])
+			var pelvis_ratio := dst_pelvis_y / maxf(0.05, src_pelvis_y)
+
+			var dst_anim := (entry["anim"] as Animation).duplicate(true) as Animation
 			for i in range(dst_anim.get_track_count() - 1, -1, -1):
 				var bone_sub := dst_anim.track_get_path(i).get_concatenated_subnames()
 				if bone_sub == "" or skel.find_bone(bone_sub) == -1:
@@ -383,10 +403,12 @@ func _build_ual_native_libraries() -> bool:
 						stripped += 1
 						dst_anim.remove_track(i)
 						continue
-				elif t_type == Animation.TYPE_ROTATION_3D and bone_align.has(bone_sub):
-					var q_align := bone_align[bone_sub] as Quaternion
+				elif t_type == Animation.TYPE_ROTATION_3D and src_local_rest.has(bone_sub) and src_global_rest.has(bone_sub):
+					var q_src_rest := (src_local_rest[bone_sub] as Transform3D).basis.get_rotation_quaternion()
+					var q_src_g := (src_global_rest[bone_sub] as Transform3D).basis.get_rotation_quaternion()
+					var q_dst_g := dst_global_q[bone_sub] as Quaternion
+					var q_align := q_src_g.inverse() * q_dst_g
 					if not q_align.is_equal_approx(Quaternion.IDENTITY):
-						var q_src_rest := src_local_q[bone_sub] as Quaternion
 						var q_dst_rest := dst_local_q[bone_sub] as Quaternion
 						var q_align_inv := q_align.inverse()
 						var q_src_rest_inv := q_src_rest.inverse()
@@ -422,12 +444,14 @@ func _build_ual_native_libraries() -> bool:
 		else:
 			var vlib := ResourceLoader.load(out_path) as AnimationLibrary
 			var vcnt := vlib.get_animation_list().size() if vlib != null else -1
-			print("  -> [UAL] Saved %s (%d anims incl. aliases, pelvis_ratio=%.3f, remapped=%d, stripped=%d)" % [
-				out_path, vcnt, pelvis_ratio, remapped, stripped
+			print("  -> [UAL] Saved %s (%d anims incl. aliases, remapped=%d, stripped=%d)" % [
+				out_path, vcnt, remapped, stripped
 			])
 			const REQ_CLIPS := [
 				"Idle_A", "Walking_A", "Running_A",
-				"Melee_1H_Attack_Slice_Horizontal", "Dodge_Roll", "Hit_A", "Death_A", "Skeletons_Idle"
+				"Melee_1H_Attack_Slice_Horizontal", "Melee_1H_Attack_Slice_Diagonal",
+				"Melee_2H_Attack_Chop", "Dodge_Roll", "Hit_A", "Death_A",
+				"Skeletons_Idle", "Sword_Regular_A", "Sword_Heavy_Combo", "Consume"
 			]
 			for req_c in REQ_CLIPS:
 				if vlib == null or not vlib.has_animation(req_c):

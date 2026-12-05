@@ -26,7 +26,7 @@ func reset_new_world(new_seed: int = ADVENTURE_WORLD_SEED, rpg_prologue_start: b
 	schema_version = SAVE_SCHEMA_VERSION
 	world_seed = ADVENTURE_WORLD_SEED if new_seed == 0 else new_seed
 	if rpg_prologue_start:
-		# Dark Fantasy Soulslike Prologue start: Hooded Rogue Assassin in Sanctuary with Torch & Crimson Flasks
+		# Dark Fantasy Soulslike start: Assassin with starter sword_A equipped in right hand, no toolbar
 		player_data = {
 			"pos": [16.0, 6.0, 16.0],
 			"yaw": 0.0,
@@ -35,11 +35,9 @@ func reset_new_world(new_seed: int = ADVENTURE_WORLD_SEED, rpg_prologue_start: b
 			"hp": 100.0,
 			"stamina": 100.0,
 			"hunger": 100.0,
-			"weapon_id": "",
+			"weapon_id": "sword_A",
 			"secondary_weapon_id": "",
 			"tertiary_weapon_id": "",
-			"hotbar_slot": 0,
-			"hotbar_items": ["", "torch", "potion", "", "", "", "", "", ""],
 			"hero_id": "Assassin",
 			"needs_surface_spawn": true,
 		}

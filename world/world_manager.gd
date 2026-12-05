@@ -650,10 +650,6 @@ func try_player_interact(p: PlayerController) -> String:
 			p.ensure_rpg_initialized()
 			if p.rpg_equipment.potions < 2:
 				p.rpg_equipment.potions = 2
-				if not p.hotbar_items.has("potion"):
-					var ei := p.hotbar_items.find("")
-					if ei >= 1:
-						p.hotbar_items[ei] = "potion"
 			for e in _enemy_pool:
 				if e != null and e.active and not e.is_boss:
 					e.deactivate()

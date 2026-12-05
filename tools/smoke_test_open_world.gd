@@ -178,28 +178,46 @@ func _initialize() -> void:
 		else:
 			print("[OK] Adventure SaveSystem checkpoint roundtrip verified.")
 
-	# 10. Quick Access Toolbar (9 Slots, Empty Slot, Inventory Sync, Weapon/Flask Switching & Modal) test
+	# 10. Starter Sword, Removed 9-Slot Toolbar, Inventory Catalog & Weapon Switching test
 	var pc := PlayerController.new()
 	root.add_child(pc)
 	pc.ensure_ready()
-	pc.rpg_equipment.grant_weapon("sword_A", true)
-	pc.hotbar_changed.connect(hud.set_hotbar_state)
-	pc.select_hotbar_slot(1, false) # Torch
-	pc.select_hotbar_slot(2, false) # Crimson Flask
-	pc.select_hotbar_slot(8, false) # Empty Slot 9
-	var empty_entry: Dictionary = pc.get_active_hotbar_entry()
-	pc.assign_item_to_hotbar(8, "sword_A")
-	var assigned_entry: Dictionary = pc.get_active_hotbar_entry()
-	pc.cycle_hotbar(1) # Wraps back to slot 0
-	var hb_state: Array = pc.get_hotbar_state()
+	pc.loadout_changed.connect(hud.set_loadout)
+	var starter_ok: bool = (
+		pc.rpg_equipment.owned_weapons == ["sword_A"]
+		and pc.rpg_equipment.equipped_weapon_id == "sword_A"
+		and pc.rpg_equipment.owned_armors == ["adventurer_tunic"]
+		and pc.rpg_equipment.equipped_armor_id == "adventurer_tunic"
+	)
+	var no_toolbar_ok: bool = (
+		hud.get("_hotbar_panel") == null
+		and hud.get("_hotbar_slots") == null
+		and not hud.has_method("set_hotbar_state")
+		and not pc.has_method("select_hotbar_slot")
+	)
+	var inv_catalog: Array = pc.get_inventory_catalog_state()
+	var has_sword_in_inv := false
+	var has_potion_in_inv := false
+	for item_v in inv_catalog:
+		var item_d: Dictionary = item_v as Dictionary
+		if String(item_d.get("id", "")) == "sword_A":
+			has_sword_in_inv = true
+		elif String(item_d.get("id", "")) == "potion":
+			has_potion_in_inv = true
 	hud.open_inventory()
 	var inv_opened := hud.is_inventory_open()
 	hud.close_inventory()
-	if hb_state.size() != 9 or String(empty_entry["kind"]) != "empty" or String(assigned_entry["id"]) != "sword_A" or pc.active_hotbar_slot != 0 or not inv_opened:
-		push_error("Hotbar & Inventory Sync verification FAILED! slots=%d empty=%s assigned=%s active=%d inv=%s" % [hb_state.size(), String(empty_entry["kind"]), String(assigned_entry["id"]), pc.active_hotbar_slot, str(inv_opened)])
+	pc.rpg_equipment.grant_weapon("sword_B", false)
+	pc.swap_weapon()
+	var swap_ok: bool = (pc.rpg_equipment.equipped_weapon_id == "sword_B")
+	pc.equip_rpg_weapon("sword_A")
+	if not (starter_ok and no_toolbar_ok and has_sword_in_inv and has_potion_in_inv and inv_opened and swap_ok):
+		push_error("Starter Weapon / No Toolbar / Inventory test FAILED! starter=%s notoolbar=%s inv_sw=%s inv_pot=%s inv_open=%s swap=%s" % [
+			str(starter_ok), str(no_toolbar_ok), str(has_sword_in_inv), str(has_potion_in_inv), str(inv_opened), str(swap_ok)
+		])
 		ok = false
 	else:
-		print("[OK] 9-Slot Quick Access Toolbar, empty slots, inventory sync, item switching & modal verified.")
+		print("[OK] Starter sword (sword_A), 9-slot toolbar removal, Inventory modal & weapon swap verified.")
 
 	# 11. Water Graphics Overhaul test (Subdivided sparse water mesh, depth/river attributes, flow vectors & Android/PC quality presets)
 	var tg := TerrainGenerator.new(bm_a)
@@ -244,9 +262,9 @@ func _initialize() -> void:
 		"move_forward", "move_back", "move_left", "move_right",
 		"sprint", "jump", "attack", "interact",
 		"inventory", "switch_camera", "pause_menu",
-		"hotbar_1", "hotbar_5", "hotbar_9",
+		"lock_on", "heavy_attack", "swap_weapon",
 	]
-	var input_map_ok := true
+	var input_map_ok := not InputMap.has_action("hotbar_1")
 	for act in required_actions:
 		if not InputMap.has_action(act) or InputMap.action_get_events(act).is_empty():
 			push_error("Missing InputMap action: " + act)
@@ -502,14 +520,16 @@ func _initialize() -> void:
 	var rpg_save_new := SaveSystem.new()
 	rpg_save_new.reset_adventure_prologue()
 	var rpg_new_eq: Dictionary = (rpg_save_new.rpg_data.get("equipment", {}) as Dictionary)
-	var rpg_new_hb: Array = (rpg_save_new.player_data.get("hotbar_items", []) as Array)
 	var prologue_start_ok := (
 		rpg_save_new.world_seed == SaveSystem.ADVENTURE_WORLD_SEED
 		and String(rpg_save_new.player_data.get("hero_id", "")) == "Assassin"
-		and (rpg_new_eq.get("owned_weapons", []) as Array).is_empty()
+		and String(rpg_save_new.player_data.get("weapon_id", "")) == "sword_A"
+		and not rpg_save_new.player_data.has("hotbar_items")
+		and (rpg_new_eq.get("owned_weapons", []) as Array) == ["sword_A"]
+		and String(rpg_new_eq.get("equipped_weapon_id", "")) == "sword_A"
+		and (rpg_new_eq.get("owned_armors", []) as Array) == ["adventurer_tunic"]
 		and String(rpg_new_eq.get("equipped_armor_id", "")) == "adventurer_tunic"
 		and int(rpg_new_eq.get("potions", 0)) == 2
-		and rpg_new_hb.size() == 9 and String(rpg_new_hb[0]) == "" and String(rpg_new_hb[2]) == "potion"
 	)
 
 	var r_stats := RPGStats.new()
@@ -518,14 +538,13 @@ func _initialize() -> void:
 	var r_quests := RPGQuestSystem.new()
 	r_stats.recalculate(r_equip, r_skills)
 
-	# Prologue -> Elder Rowan gives starter sword + potions + EXP + Chapter 1
+	# Prologue -> Elder Rowan gives supplies + EXP + Chapter 1 (player already started with sword_A)
 	var prologue_reward: Dictionary = r_quests.on_npc_talked("elder_rowan")
 	var prologue_done_ok := (
-		String(prologue_reward.get("weapon", "")) == "sword_A"
+		int(prologue_reward.get("exp", 0)) > 0
 		and r_quests.get_state("mq_prologue") == RPGQuestSystem.QuestState.COMPLETED
 		and r_quests.get_state("mq_ch1_outskirts") == RPGQuestSystem.QuestState.ACTIVE
 	)
-	r_equip.grant_weapon(String(prologue_reward.get("weapon", "sword_A")), true)
 	r_equip.add_gold(int(prologue_reward.get("gold", 0)) + 250)
 	r_equip.add_essence(6)
 	r_equip.add_potions(int(prologue_reward.get("potions", 0)))
@@ -654,13 +673,22 @@ func _initialize() -> void:
 	var puglin_exists := ResourceLoader.exists("res://assets/monsters/bestiary/Puglin.glb")
 	var imp_anim_exists := ResourceLoader.exists("res://assets/anim_generated/Imp.res")
 	var puglin_anim_exists := ResourceLoader.exists("res://assets/anim_generated/Puglin.res")
+	var ual2_exists := ResourceLoader.exists("res://assets/animations/UAL2_Standard_RM.glb")
+	var outfits_assets_ok := (
+		ResourceLoader.exists("res://assets/characters/outfits/Male_Ranger.gltf")
+		and ResourceLoader.exists("res://assets/characters/outfits/Female_Ranger.gltf")
+		and ResourceLoader.exists("res://assets/characters/outfits/Male_Peasant.gltf")
+		and ResourceLoader.exists("res://assets/characters/outfits/Female_Peasant.gltf")
+	)
 	var medieval_assets_ok := (
-		ResourceLoader.exists("res://assets/medieval/village/Wall_Plaster_Straight.gltf")
+		ual2_exists
+		and outfits_assets_ok
+		and ResourceLoader.exists("res://assets/medieval/village/Wall_Plaster_Straight.gltf")
 		and ResourceLoader.exists("res://assets/medieval/village/Roof_RoundTiles_4x4.gltf")
 		and ResourceLoader.exists("res://assets/medieval/props/Anvil.gltf")
 	)
 
-	# PlayerController mounts Universal Base Characters (Superhero_Male_FullBody.gltf) with Skeleton3D, AnimationTree & Hand Socket
+	# PlayerController mounts Universal Base Characters + Fantasy Outfit + UAL1/2 AnimationTree + Starter Sword in Hand Socket
 	var p_soul := PlayerController.new()
 	root.add_child(p_soul)
 	p_soul.setup_player(null, {
@@ -669,8 +697,7 @@ func _initialize() -> void:
 		"pos": [16.0, 5.0, 16.0],
 		"hp": 120.0,
 		"stamina": 100.0,
-		"hotbar_items": ["sword_A", "torch", "potion", "", "", "", "", "", ""],
-		"hotbar_slot": 0,
+		"weapon_id": "sword_A",
 	})
 	var p_skel := p_soul._find_skeleton(p_soul._character_root)
 	var p_hero_ok: bool = (p_soul.hero_id == "Assassin")
@@ -681,9 +708,19 @@ func _initialize() -> void:
 	var p_idle_ok: bool = (p_ap_ok and p_soul._anim_player.has_animation("Idle_A"))
 	var p_run_ok: bool = (p_ap_ok and p_soul._anim_player.has_animation("Running_A"))
 	var p_atk_ok: bool = (p_ap_ok and p_soul._anim_player.has_animation("Melee_1H_Attack_Slice_Horizontal"))
+	var p_ual2_ok: bool = (p_ap_ok and p_soul._anim_player.has_animation("Sword_Regular_A") and p_soul._anim_player.has_animation("Sword_Heavy_Combo") and p_soul._anim_player.has_animation("Consume"))
 	var p_dodge_ok: bool = (p_ap_ok and (p_soul._anim_player.has_animation("Dodge_Roll") or p_soul._anim_player.has_animation("Dodge_Forward")))
 	var p_tree_ok: bool = (p_soul._anim_tree != null and p_soul._anim_tree.active)
-	var p_hand_ok: bool = (p_soul._hand_r_attach != null)
+	var p_hand_ok: bool = (p_soul._hand_r_attach != null and p_soul._hand_r_attach.get_child_count() > 0)
+	var p_outfit_ok: bool = false
+	if p_skel != null:
+		for ch in p_skel.get_children():
+			if ch.name.begins_with("Outfit_"):
+				p_outfit_ok = true
+				break
+	p_soul.rpg_equipment.grant_armor("leather_jerkin", false)
+	p_soul.equip_rpg_armor("leather_jerkin")
+	p_soul.equip_rpg_armor("adventurer_tunic")
 	var p_cam_ok: bool = (p_soul.camera_manager.get_mode_name() == "TPP")
 	var p_anim_list_str: String = str(p_soul._anim_player.get_animation_list().slice(0, 12)) if p_ap_ok else "[]"
 	var player_model_ok := (
@@ -695,9 +732,11 @@ func _initialize() -> void:
 		and p_idle_ok
 		and p_run_ok
 		and p_atk_ok
+		and p_ual2_ok
 		and p_dodge_ok
 		and p_tree_ok
 		and p_hand_ok
+		and p_outfit_ok
 		and p_cam_ok
 	)
 
@@ -829,10 +868,10 @@ func _initialize() -> void:
 			str(no_old_dungeon_ok), str(bestiary_enemy_ok), str(lock_ok), str(attr_scaling_ok), str(way_ok)
 		])
 		if not player_model_ok:
-			push_error("  pmodel detail: hero=%s anims=%s skel=%s bone=%s ap=%s idle=%s run=%s atk=%s dodge=%s tree=%s hand=%s cam=%s clips=%s" % [
+			push_error("  pmodel detail: hero=%s anims=%s skel=%s bone=%s ap=%s idle=%s run=%s atk=%s ual2=%s dodge=%s tree=%s hand=%s outfit=%s cam=%s clips=%s" % [
 				str(p_hero_ok), str(p_anims_exist_ok), str(p_skel_ok), str(p_bone_ok),
-				str(p_ap_ok), str(p_idle_ok), str(p_run_ok), str(p_atk_ok),
-				str(p_dodge_ok), str(p_tree_ok), str(p_hand_ok), str(p_cam_ok), p_anim_list_str
+				str(p_ap_ok), str(p_idle_ok), str(p_run_ok), str(p_atk_ok), str(p_ual2_ok),
+				str(p_dodge_ok), str(p_tree_ok), str(p_hand_ok), str(p_outfit_ok), str(p_cam_ok), p_anim_list_str
 			])
 		if not bestiary_enemy_ok:
 			push_error("  imp detail: arch=%s(%s) anims=%s skel=%s bone=%s ap=%s idle=%s tree=%s lock_pt=%s(%.2f>%.2f) dmg=%s exp=%s(%d) gold=%s(%d) def=%s clips=%s" % [

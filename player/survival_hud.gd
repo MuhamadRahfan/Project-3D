@@ -8,8 +8,6 @@ signal sprint_held_changed(is_held: bool)
 signal touch_look_dragged(relative_delta: Vector2)
 signal camera_toggle_pressed
 signal swap_weapon_pressed
-signal hotbar_slot_selected(index: int)
-signal hotbar_item_assigned(slot_index: int, item_id: String)
 signal eat_pressed
 signal save_requested
 signal load_requested
@@ -72,19 +70,10 @@ var _weapon_row: HBoxContainer = null
 var _weapon_label: Label = null
 var _swap_btn: Button = null
 
-var _hotbar_panel: PanelContainer = null
-var _hotbar_slots: Array[Dictionary] = []
-var _hotbar_tooltip: Label = null
-var _hotbar_tooltip_timer: float = 0.0
-var _hotbar_active_idx: int = -1
-var _last_hotbar_state: Array = []
-
 var _inv_overlay: ColorRect = null
 var _inv_panel: PanelContainer = null
 var _inv_tween: Tween = null
-var _inv_target_slot: int = 0
-var _inv_target_label: Label = null
-var _inv_slot_btns: Array[Button] = []
+var _inv_summary_label: Label = null
 var _inv_grid: GridContainer = null
 
 var _ctrl_overlay: ColorRect = null
@@ -307,37 +296,6 @@ func recompute_layout(override_vp_size: Vector2 = Vector2.ZERO) -> void:
 		if _pickup_timer <= 0.0:
 			_pickup_panel.offset_top = _pickup_base_y
 			_pickup_panel.offset_bottom = _pickup_base_y + 34.0
-
-	# Responsive 9-Slot Hotbar centered cleanly inside bottom safe area
-	if _hotbar_panel != null:
-		var max_hb_w := _safe_rect.size.x * 0.44
-		var slot_w := clampf((max_hb_w - 46.0) / 9.0, 42.0, 54.0)
-		var slot_h := clampf(slot_w * 1.04, 44.0, 56.0)
-		for ui in _hotbar_slots:
-			var b: Button = ui["btn"] as Button
-			b.custom_minimum_size = Vector2(slot_w, slot_h)
-		var total_w := slot_w * 9.0 + 4.0 * 8.0 + 16.0
-		var total_h := slot_h + 12.0
-		var hb_left := _safe_rect.position.x + (_safe_rect.size.x - total_w) * 0.5
-		var hb_bottom := _safe_rect.end.y - 6.0
-		_hotbar_panel.anchor_left = 0.0
-		_hotbar_panel.anchor_right = 0.0
-		_hotbar_panel.anchor_top = 0.0
-		_hotbar_panel.anchor_bottom = 0.0
-		_hotbar_panel.offset_left = hb_left
-		_hotbar_panel.offset_right = hb_left + total_w
-		_hotbar_panel.offset_top = hb_bottom - total_h
-		_hotbar_panel.offset_bottom = hb_bottom
-
-		if _hotbar_tooltip != null:
-			_hotbar_tooltip.anchor_left = 0.0
-			_hotbar_tooltip.anchor_right = 0.0
-			_hotbar_tooltip.anchor_top = 0.0
-			_hotbar_tooltip.anchor_bottom = 0.0
-			_hotbar_tooltip.offset_left = hb_left - 20.0
-			_hotbar_tooltip.offset_right = hb_left + total_w + 20.0
-			_hotbar_tooltip.offset_top = hb_bottom - total_h - 30.0
-			_hotbar_tooltip.offset_bottom = hb_bottom - total_h - 4.0
 
 	# Position Joystick & Modern Touch Buttons using normalized safe-area coordinates
 	var eff_btn_scale := (control_settings.button_size if control_settings != null else 1.0) * _ui_scale
@@ -722,85 +680,6 @@ func _build_hud() -> void:
 	_toast_label.visible = false
 	_root.add_child(_toast_label)
 
-	# Bottom-center: 9-Slot Quick Access Toolbar (Hotbar)
-	_hotbar_tooltip = Label.new()
-	_hotbar_tooltip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hotbar_tooltip.add_theme_font_size_override("font_size", 14)
-	_hotbar_tooltip.add_theme_color_override("font_color", Color(0.98, 0.94, 0.72))
-	_hotbar_tooltip.add_theme_color_override("font_outline_color", Color(0.04, 0.06, 0.06, 0.92))
-	_hotbar_tooltip.add_theme_constant_override("outline_size", 4)
-	_hotbar_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hotbar_tooltip.visible = false
-	_root.add_child(_hotbar_tooltip)
-
-	_hotbar_panel = PanelContainer.new()
-	var hb_panel_sb := _panel_style(Color(0.05, 0.08, 0.08, 0.82), Color(0.38, 0.52, 0.42, 0.85))
-	hb_panel_sb.content_margin_left = 7
-	hb_panel_sb.content_margin_right = 7
-	hb_panel_sb.content_margin_top = 5
-	hb_panel_sb.content_margin_bottom = 5
-	_hotbar_panel.add_theme_stylebox_override("panel", hb_panel_sb)
-	_root.add_child(_hotbar_panel)
-
-	var hb_row := HBoxContainer.new()
-	hb_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb_row.add_theme_constant_override("separation", 4)
-	_hotbar_panel.add_child(hb_row)
-
-	_hotbar_slots.clear()
-	for i in range(9):
-		var slot_idx := i
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(54, 56)
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.add_theme_stylebox_override("normal", _hotbar_slot_style(false, Color(0.45, 0.55, 0.48), false))
-		btn.add_theme_stylebox_override("hover", _hotbar_slot_style(false, Color(0.65, 0.76, 0.68), false))
-		btn.add_theme_stylebox_override("pressed", _hotbar_slot_style(true, Color(0.96, 0.82, 0.34), false))
-		btn.pressed.connect(func(): hotbar_slot_selected.emit(slot_idx))
-		_attach_button_anim(btn)
-		hb_row.add_child(btn)
-
-		var icon := HotbarSlotIcon.new()
-		icon.set_anchors_preset(Control.PRESET_FULL_RECT)
-		icon.offset_left = 5
-		icon.offset_top = 6
-		icon.offset_right = -5
-		icon.offset_bottom = -7
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		btn.add_child(icon)
-
-		var key_lbl := Label.new()
-		key_lbl.position = Vector2(4, 1)
-		key_lbl.text = str(i + 1)
-		key_lbl.add_theme_font_size_override("font_size", 10)
-		key_lbl.add_theme_color_override("font_color", Color(0.76, 0.86, 0.80, 0.86))
-		key_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		btn.add_child(key_lbl)
-
-		var count_lbl := Label.new()
-		count_lbl.anchor_left = 0.0
-		count_lbl.anchor_right = 1.0
-		count_lbl.anchor_top = 1.0
-		count_lbl.anchor_bottom = 1.0
-		count_lbl.offset_left = 2
-		count_lbl.offset_right = -4
-		count_lbl.offset_top = -17
-		count_lbl.offset_bottom = -1
-		count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		count_lbl.add_theme_font_size_override("font_size", 11)
-		count_lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.72))
-		count_lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.05, 0.95))
-		count_lbl.add_theme_constant_override("outline_size", 3)
-		count_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		btn.add_child(count_lbl)
-
-		_hotbar_slots.append({
-			"btn": btn,
-			"icon": icon,
-			"key_lbl": key_lbl,
-			"count_lbl": count_lbl,
-		})
-
 	# Register multi-touch exclusion zones so Joystick & LookPad NEVER steal taps from HUD or buttons
 	_register_touch_exclusions()
 
@@ -827,8 +706,6 @@ func _register_touch_exclusions() -> void:
 		common_hud.append(_boss_panel)
 	if _tr_v != null:
 		common_hud.append(_tr_v)
-	if _hotbar_panel != null:
-		common_hud.append(_hotbar_panel)
 
 	var joy_excl: Array[Control] = []
 	joy_excl.append_array(common_hud)
@@ -869,66 +746,38 @@ func _build_inventory_modal() -> void:
 	_inv_panel.add_child(v)
 
 	var title := Label.new()
-	title.text = "EQUIPMENT BELT & HOTBAR ASSIGN"
+	title.text = "INVENTORY & EQUIPMENT"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", Color(0.98, 0.90, 0.48))
 	v.add_child(title)
 
-	_inv_target_label = Label.new()
-	_inv_target_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_inv_target_label.add_theme_font_size_override("font_size", 14)
-	_inv_target_label.add_theme_color_override("font_color", Color(0.78, 0.92, 0.86))
-	_inv_target_label.text = "Select a Hotbar Slot (1-9) below, then tap an Item to assign:"
-	v.add_child(_inv_target_label)
+	_inv_summary_label = Label.new()
+	_inv_summary_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_inv_summary_label.add_theme_font_size_override("font_size", 14)
+	_inv_summary_label.add_theme_color_override("font_color", Color(0.78, 0.92, 0.86))
+	_inv_summary_label.text = "Tap a Weapon or Armor to equip, or tap Crimson Flask to heal:"
+	v.add_child(_inv_summary_label)
 
-	var slot_row := HBoxContainer.new()
-	slot_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	slot_row.add_theme_constant_override("separation", 6)
-	v.add_child(slot_row)
-
-	_inv_slot_btns.clear()
-	for i in range(9):
-		var idx := i
-		var sb := Button.new()
-		sb.custom_minimum_size = Vector2(56, 36)
-		sb.focus_mode = Control.FOCUS_NONE
-		sb.text = "Slot %d" % (i + 1)
-		sb.add_theme_font_size_override("font_size", 12)
-		sb.pressed.connect(func():
-			_inv_target_slot = idx
-			_refresh_inventory_modal()
-		)
-		_attach_button_anim(sb)
-		slot_row.add_child(sb)
-		_inv_slot_btns.append(sb)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
 
 	_inv_grid = GridContainer.new()
-	_inv_grid.columns = 4
+	_inv_grid.columns = 3
+	_inv_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_inv_grid.add_theme_constant_override("h_separation", 8)
 	_inv_grid.add_theme_constant_override("v_separation", 8)
-	_inv_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(_inv_grid)
+	scroll.add_child(_inv_grid)
 
 	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	foot.add_theme_constant_override("separation", 12)
 	v.add_child(foot)
 
-	var clear_btn := Button.new()
-	clear_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	clear_btn.custom_minimum_size = Vector2(0, 42)
-	clear_btn.focus_mode = Control.FOCUS_NONE
-	clear_btn.text = "CLEAR SELECTED SLOT (EMPTY)"
-	clear_btn.add_theme_font_size_override("font_size", 15)
-	clear_btn.pressed.connect(func():
-		hotbar_item_assigned.emit(_inv_target_slot, "")
-		_refresh_inventory_modal()
-	)
-	_attach_button_anim(clear_btn)
-	foot.add_child(clear_btn)
-
 	var close_btn := Button.new()
-	close_btn.custom_minimum_size = Vector2(210, 42)
+	close_btn.custom_minimum_size = Vector2(240, 42)
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.text = "CLOSE [TAB / I]"
 	close_btn.add_theme_font_size_override("font_size", 15)
@@ -940,12 +789,17 @@ func _build_inventory_modal() -> void:
 func _refresh_inventory_modal() -> void:
 	if _inv_grid == null:
 		return
-	for i in _inv_slot_btns.size():
-		var sb: Button = _inv_slot_btns[i]
-		var is_sel := (i == _inv_target_slot)
-		sb.add_theme_stylebox_override("normal", _hotbar_slot_style(is_sel, Color(0.96, 0.82, 0.34) if is_sel else Color(0.45, 0.56, 0.50), false))
-	if _inv_target_label != null:
-		_inv_target_label.text = "Assigning to Hotbar Slot [%d] — Tap any item below:" % (_inv_target_slot + 1)
+	if _inv_summary_label != null:
+		if _world_ref != null and _world_ref.player != null and _world_ref.player.rpg_equipment != null:
+			var eq: RPGEquipment = _world_ref.player.rpg_equipment
+			_inv_summary_label.text = "Gold: %d  •  Essence: %d  •  Active Weapon: %s  •  Armor: %s" % [
+				eq.gold,
+				eq.monster_essence,
+				eq.get_weapon_display_name(eq.equipped_weapon_id),
+				eq.get_armor_display_name(eq.equipped_armor_id),
+			]
+		else:
+			_inv_summary_label.text = "Tap a Weapon or Armor to equip, or tap Crimson Flask to heal:"
 
 	for ch in _inv_grid.get_children():
 		ch.queue_free()
@@ -953,25 +807,34 @@ func _refresh_inventory_modal() -> void:
 	var catalog: Array = []
 	if _world_ref != null and _world_ref.player != null and _world_ref.player.has_method("get_inventory_catalog_state"):
 		catalog = _world_ref.player.get_inventory_catalog_state()
-	elif not _last_hotbar_state.is_empty():
-		catalog = _last_hotbar_state
 
 	for entry_v in catalog:
 		var entry: Dictionary = entry_v as Dictionary
 		var item_id: String = String(entry.get("id", ""))
 		if item_id == "":
 			continue
-		var card := Button.new()
-		card.custom_minimum_size = Vector2(154, 62)
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.focus_mode = Control.FOCUS_NONE
+		var kind: String = String(entry.get("kind", ""))
+		var is_equipped: bool = bool(entry.get("equipped", false))
 		var cnt: int = int(entry.get("count", -1))
 		var avail: bool = bool(entry.get("available", true))
 		var accent: Color = entry.get("accent", Color(0.75, 0.82, 0.85)) as Color
-		card.add_theme_stylebox_override("normal", _hotbar_slot_style(false, accent, not avail))
+
+		var card := Button.new()
+		card.custom_minimum_size = Vector2(190, 68)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.focus_mode = Control.FOCUS_NONE
+		card.add_theme_stylebox_override("normal", _item_card_style(is_equipped, accent, not avail))
+		card.add_theme_stylebox_override("hover", _item_card_style(is_equipped, accent.lightened(0.15), not avail))
 		card.pressed.connect(func():
-			hotbar_item_assigned.emit(_inv_target_slot, item_id)
-			show_toast("Assigned %s -> Slot %d" % [String(entry.get("name", item_id)), _inv_target_slot + 1])
+			if _world_ref == null or _world_ref.player == null:
+				return
+			if kind == "weapon":
+				_world_ref.player.equip_rpg_weapon(item_id)
+				show_toast("Equipped: " + String(entry.get("name", item_id)))
+			elif kind == "armor":
+				_world_ref.player.equip_rpg_armor(item_id)
+			elif kind == "potion":
+				_world_ref.player.use_health_potion()
 			_refresh_inventory_modal()
 		)
 		_attach_button_anim(card)
@@ -979,11 +842,11 @@ func _refresh_inventory_modal() -> void:
 
 		var hb := HBoxContainer.new()
 		hb.set_anchors_preset(Control.PRESET_FULL_RECT)
-		hb.offset_left = 6
-		hb.offset_right = -6
-		hb.offset_top = 4
-		hb.offset_bottom = -4
-		hb.add_theme_constant_override("separation", 6)
+		hb.offset_left = 8
+		hb.offset_right = -8
+		hb.offset_top = 5
+		hb.offset_bottom = -5
+		hb.add_theme_constant_override("separation", 8)
 		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(hb)
 
@@ -1000,14 +863,21 @@ func _refresh_inventory_modal() -> void:
 		hb.add_child(txt_v)
 
 		var n_lbl := Label.new()
-		n_lbl.text = String(entry.get("short_name", item_id))
+		n_lbl.text = ("%s%s" % ["★ " if is_equipped else "", String(entry.get("short_name", item_id))])
+		n_lbl.clip_text = true
 		n_lbl.add_theme_font_size_override("font_size", 14)
-		n_lbl.add_theme_color_override("font_color", Color(0.96, 0.96, 0.88) if avail else Color(0.62, 0.65, 0.65))
+		n_lbl.add_theme_color_override("font_color", Color(0.98, 0.90, 0.46) if is_equipped else (Color(0.96, 0.96, 0.88) if avail else Color(0.62, 0.65, 0.65)))
 		n_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		txt_v.add_child(n_lbl)
 
 		var c_lbl := Label.new()
-		c_lbl.text = ("Qty: %d" % cnt) if cnt >= 0 else "Equipped Tool"
+		if cnt >= 0:
+			c_lbl.text = "Qty: %d • Tap to Heal" % cnt
+		elif is_equipped:
+			c_lbl.text = "EQUIPPED • " + String(entry.get("desc", ""))
+		else:
+			c_lbl.text = String(entry.get("desc", "Tap to Equip"))
+		c_lbl.clip_text = true
 		c_lbl.add_theme_font_size_override("font_size", 11)
 		c_lbl.add_theme_color_override("font_color", Color(0.74, 0.88, 0.78))
 		c_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1025,7 +895,6 @@ func open_inventory() -> void:
 		close_menu()
 	if _inv_tween != null and _inv_tween.is_valid():
 		_inv_tween.kill()
-	_inv_target_slot = clampi(_hotbar_active_idx if _hotbar_active_idx >= 0 else 0, 0, 8)
 	_refresh_inventory_modal()
 	_inv_overlay.visible = true
 	_inv_overlay.modulate.a = 0.0
@@ -1806,77 +1675,13 @@ func set_inventory(_w: int, _s: int, _o: int, _b: int) -> void:
 
 func set_loadout(active_name: String, backup_name: String) -> void:
 	if _weapon_label != null:
-		_weapon_label.text = "Item: " + active_name
+		_weapon_label.text = active_name
 	if _swap_btn != null:
 		_swap_btn.text = "SWAP" if backup_name == "" else backup_name.left(6).to_upper()
 	if _weapon_row != null and is_inside_tree():
 		_weapon_row.modulate = Color(1.0, 1.0, 1.0, 0.45)
 		var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		tw.tween_property(_weapon_row, "modulate", Color.WHITE, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-
-
-func set_hotbar_state(active_index: int, slots_state: Array) -> void:
-	_last_hotbar_state = slots_state
-	var slot_changed := (active_index != _hotbar_active_idx)
-	_hotbar_active_idx = active_index
-
-	for i in mini(_hotbar_slots.size(), slots_state.size()):
-		var ui: Dictionary = _hotbar_slots[i]
-		var entry: Dictionary = slots_state[i] as Dictionary
-		var btn: Button = ui["btn"] as Button
-		var icon: HotbarSlotIcon = ui["icon"] as HotbarSlotIcon
-		var count_lbl: Label = ui["count_lbl"] as Label
-		var key_lbl: Label = ui["key_lbl"] as Label
-
-		var is_active := (i == active_index)
-		var is_empty := (String(entry.get("kind", "empty")) == "empty")
-		var avail: bool = bool(entry.get("available", true))
-		var accent: Color = entry.get("accent", Color(0.60, 0.72, 0.64)) as Color
-		var cnt: int = int(entry.get("count", -1))
-
-		icon.set_icon(String(entry.get("icon", "")), accent, (not avail) or is_empty)
-		if cnt >= 0:
-			count_lbl.text = str(cnt)
-			count_lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.72) if cnt > 0 else Color(0.65, 0.44, 0.44))
-		else:
-			count_lbl.text = ""
-
-		key_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.42) if is_active else Color(0.72, 0.82, 0.76, 0.80))
-		btn.add_theme_stylebox_override("normal", _hotbar_slot_style(is_active, accent, (not avail) or is_empty))
-		btn.add_theme_stylebox_override("hover", _hotbar_slot_style(is_active, accent.lightened(0.15), (not avail) or is_empty))
-
-		if slot_changed and is_active and is_inside_tree():
-			btn.pivot_offset = btn.size * 0.5
-			var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-			tw.tween_property(btn, "scale", Vector2(1.13, 1.13), 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			tw.tween_property(btn, "scale", Vector2(1.05, 1.05), 0.12).set_trans(Tween.TRANS_SINE)
-		elif not is_active:
-			btn.scale = Vector2.ONE
-
-	if active_index >= 0 and active_index < slots_state.size():
-		var active_entry: Dictionary = slots_state[active_index] as Dictionary
-		if _attack_btn != null:
-			var act_lbl: String = String(active_entry.get("action_label", "ATTACK"))
-			var ic_name: String = String(active_entry.get("icon", ""))
-			if ic_name == "":
-				ic_name = "hand"
-			elif ic_name == "wood":
-				ic_name = "wall"
-			elif ic_name == "stone":
-				ic_name = "fire"
-			elif ic_name == "ore":
-				ic_name = "interact"
-			var col: Color = active_entry.get("accent", Color(0.90, 0.30, 0.24)) as Color
-			if ic_name == "sword":
-				col = Color(0.92, 0.30, 0.24)
-			_attack_btn.set_label_and_icon(act_lbl, ic_name, col)
-		if slot_changed and _hotbar_tooltip != null:
-			var nm: String = String(active_entry.get("name", "Empty Slot"))
-			var desc: String = String(active_entry.get("desc", ""))
-			_hotbar_tooltip.text = "%s  •  %s" % [nm, desc] if desc != "" else nm
-			_hotbar_tooltip.visible = true
-			_hotbar_tooltip.modulate.a = 1.0
-			_hotbar_tooltip_timer = 2.2
 
 
 func set_underwater_depth(depth: float) -> void:
@@ -1956,13 +1761,6 @@ func _process(delta: float) -> void:
 		if _toast_timer <= 0.0 and _toast_label != null:
 			_toast_label.visible = false
 
-	if _hotbar_tooltip_timer > 0.0:
-		_hotbar_tooltip_timer -= delta
-		if _hotbar_tooltip_timer < 0.45 and _hotbar_tooltip != null:
-			_hotbar_tooltip.modulate.a = clampf(_hotbar_tooltip_timer / 0.45, 0.0, 1.0)
-		if _hotbar_tooltip_timer <= 0.0 and _hotbar_tooltip != null:
-			_hotbar_tooltip.visible = false
-
 	if _pickup_timer > 0.0:
 		_pickup_timer -= delta
 		if _pickup_timer < 0.40 and _pickup_panel != null:
@@ -2029,7 +1827,7 @@ func _attach_button_anim(btn: Button) -> void:
 	)
 
 
-func _hotbar_slot_style(is_active: bool, accent: Color, dimmed: bool) -> StyleBoxFlat:
+func _item_card_style(is_active: bool, accent: Color, dimmed: bool) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	if is_active:
 		sb.bg_color = Color(0.14, 0.22, 0.18, 0.94)

@@ -3,7 +3,6 @@ extends CharacterBody3D
 
 signal stats_changed(hp: float, max_hp: float, stamina: float, max_stamina: float, hunger: float)
 signal loadout_changed(active_name: String, backup_name: String)
-signal hotbar_changed(active_index: int, slots_state: Array)
 signal action_message(msg: String)
 signal hit_confirmed(heavy: bool)
 signal damaged_flash
@@ -17,41 +16,12 @@ const GRAVITY := 22.0
 const WALK_SPEED := 6.0
 const SPRINT_SPEED := 9.2
 const JUMP_VELOCITY := 8.2
-const HOTBAR_SIZE := 9
-
-const DEFAULT_HOTBAR: Array[String] = [
-	"",
-	"torch",
-	"potion",
-	"",
-	"",
-	"",
-	"",
-	"",
-	"",
-]
-
-const ITEM_ORDER: Array[String] = [
-	"torch", "potion",
-]
 
 const ITEM_CATALOG: Dictionary = {
-	"torch": {
-		"id": "torch",
-		"name": "Adventurer Torch",
-		"short_name": "Torch",
-		"action_label": "TORCH",
-		"icon": "torch",
-		"kind": "light",
-		"specialty": "torch",
-		"weapon_id": "",
-		"desc": "Handheld Flame • Illuminates Crypts & Darkness",
-		"accent": Color(1.0, 0.68, 0.24),
-	},
 	"potion": {
 		"id": "potion",
 		"name": "Crimson Flask",
-		"short_name": "Flask",
+		"short_name": "Crimson Flask",
 		"action_label": "HEAL",
 		"icon": "berries",
 		"kind": "potion",
@@ -68,11 +38,9 @@ var max_stamina: float = 100.0
 var stamina: float = 100.0
 var hunger: float = 100.0
 
-var weapon_slots: Array[String] = ["", "", ""]
-var hotbar_items: Array[String] = []
+var weapon_slots: Array[String] = ["sword_A", "", ""]
 var active_slot: int = 0
-var active_hotbar_slot: int = 0
-var weapon_id: String = ""
+var weapon_id: String = "sword_A"
 
 var rpg_mode_enabled: bool = true
 var rpg_stats: RPGStats = null
@@ -142,9 +110,6 @@ func ensure_ready() -> void:
 	floor_max_angle = deg_to_rad(52.0)
 
 	ensure_rpg_initialized()
-
-	if hotbar_items.is_empty():
-		hotbar_items.assign(DEFAULT_HOTBAR)
 
 	_col_shape = CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
@@ -255,25 +220,13 @@ func grant_rpg_reward(reward: Dictionary) -> void:
 		rpg_equipment.add_essence(ess_amt)
 	if pot_amt > 0:
 		rpg_equipment.add_potions(pot_amt)
-		# Place potion on hotbar if slot 3 or empty slot is free
-		if not hotbar_items.has("potion"):
-			var empty_i := hotbar_items.find("")
-			if empty_i >= 1:
-				hotbar_items[empty_i] = "potion"
 	if w_id != "" and RPGEquipment.WEAPON_CATALOG.has(w_id):
-		var had_any := not rpg_equipment.owned_weapons.is_empty()
 		rpg_equipment.grant_weapon(w_id, true)
-		if not had_any or hotbar_items[0] == "":
-			hotbar_items[0] = w_id
-			active_hotbar_slot = 0
-		elif not hotbar_items.has(w_id):
-			var empty_slot := hotbar_items.find("")
-			if empty_slot >= 0:
-				hotbar_items[empty_slot] = w_id
 		equip_rpg_weapon(w_id)
 	if a_id != "" and RPGEquipment.ARMOR_CATALOG.has(a_id):
 		rpg_equipment.grant_armor(a_id, true)
 		_sync_rpg_totals(true)
+		_refresh_character_armor_visual()
 	if exp_amt > 0:
 		rpg_stats.add_exp(exp_amt, rpg_equipment, rpg_skill_tree)
 	_sync_rpg_totals(false)
@@ -284,15 +237,9 @@ func equip_rpg_weapon(wid: String) -> void:
 	ensure_rpg_initialized()
 	if not rpg_equipment.equip_weapon(wid):
 		return
-	if wid != "":
-		var existing := hotbar_items.find(wid)
-		if existing >= 0:
-			active_hotbar_slot = existing
-		else:
-			hotbar_items[0] = wid
-			active_hotbar_slot = 0
+	weapon_id = rpg_equipment.equipped_weapon_id
 	_sync_rpg_totals(false)
-	_equip_hotbar_item(true)
+	_refresh_equipped_weapon_visual()
 
 
 func equip_rpg_armor(aid: String) -> void:
@@ -300,6 +247,7 @@ func equip_rpg_armor(aid: String) -> void:
 	if not rpg_equipment.equip_armor(aid):
 		return
 	_sync_rpg_totals(true)
+	_refresh_character_armor_visual()
 	action_message.emit("Equipped Armor: " + rpg_equipment.get_armor_display_name(aid))
 
 
@@ -389,25 +337,23 @@ func setup_player(world_node: Node, saved_data: Dictionary) -> void:
 	if w2 == "pickaxe":
 		w2 = "hammer_A"
 	weapon_slots.assign([w0, w1, w2])
+	active_slot = 0
 
-	hotbar_items.clear()
-	var saved_hb: Variant = saved_data.get("hotbar_items", null)
-	if saved_hb is Array and (saved_hb as Array).size() == HOTBAR_SIZE:
-		for item_v in (saved_hb as Array):
+	# Backward compatibility: preserve any weapons from legacy v1/v2/v3 saves without a hotbar
+	var legacy_hb: Variant = saved_data.get("hotbar_items", null)
+	if legacy_hb is Array:
+		for item_v in (legacy_hb as Array):
 			var sid := String(item_v)
 			if sid == "pickaxe":
 				sid = "hammer_A"
-			elif sid == "berries":
-				sid = "potion"
-			if sid == "" or ITEM_CATALOG.has(sid) or RPGEquipment.WEAPON_CATALOG.has(sid):
-				hotbar_items.append(sid)
-			else:
-				hotbar_items.append("")
-	else:
-		hotbar_items.assign(DEFAULT_HOTBAR)
-
-	active_hotbar_slot = clampi(int(saved_data.get("hotbar_slot", 0)), 0, HOTBAR_SIZE - 1)
-	active_slot = clampi(active_hotbar_slot, 0, weapon_slots.size() - 1)
+			if RPGEquipment.WEAPON_CATALOG.has(sid):
+				rpg_equipment.grant_weapon(sid, false)
+	for wk in [w0, w1, w2]:
+		if wk != "" and RPGEquipment.WEAPON_CATALOG.has(wk) and not rpg_equipment.has_weapon(wk):
+			rpg_equipment.grant_weapon(wk, false)
+	if w0 != "" and rpg_equipment.has_weapon(w0) and rpg_equipment.equipped_weapon_id == "":
+		rpg_equipment.equip_weapon(w0)
+	weapon_id = rpg_equipment.equipped_weapon_id
 
 	var pos := SaveSystem.array_to_vec3(saved_data.get("pos", [0.0, 6.0, 0.0]), Vector3(0.0, 6.0, 0.0))
 	if is_inside_tree():
@@ -425,7 +371,7 @@ func setup_player(world_node: Node, saved_data: Dictionary) -> void:
 	camera_manager.set_camera_mode_by_name(String(saved_data.get("camera_mode", "TPP")))
 
 	_mount_character_model()
-	_equip_hotbar_item(false)
+	_refresh_equipped_weapon_visual()
 	_emit_all_state()
 
 
@@ -466,7 +412,8 @@ func _mount_character_model() -> void:
 	var skel := _find_skeleton(vis)
 	if skel != null:
 		if model_path.contains("/ubc/"):
-			_CVH.apply_medieval_ubc_appearance(vis, skel, hero_id)
+			var armor_id := rpg_equipment.equipped_armor_id if rpg_equipment != null else "adventurer_tunic"
+			_CVH.apply_medieval_ubc_appearance(vis, skel, hero_id, armor_id)
 		if anim_path != "" and ResourceLoader.exists(anim_path):
 			_anim_player = AnimationPlayer.new()
 			_anim_player.name = "SurvivalAnimPlayer"
@@ -480,6 +427,20 @@ func _mount_character_model() -> void:
 		_hand_r_attach = _CVH.create_hand_attachment(skel, true)
 
 	camera_manager.bind_character_visual(_character_root)
+
+
+func _refresh_character_armor_visual() -> void:
+	if _character_root == null or _character_root.get_child_count() == 0:
+		return
+	var vis := _character_root.get_child(0) as Node3D
+	if vis == null:
+		return
+	var skel := _find_skeleton(vis)
+	if skel == null:
+		return
+	const _CVH := preload("res://systems/character_visual_helper.gd")
+	var armor_id := rpg_equipment.equipped_armor_id if rpg_equipment != null else "adventurer_tunic"
+	_CVH.apply_medieval_ubc_appearance(vis, skel, hero_id, armor_id)
 
 
 func _build_animation_tree(anim_host: Node3D) -> void:
@@ -567,34 +528,12 @@ func _build_animation_tree(anim_host: Node3D) -> void:
 	_anim_tree.active = true
 
 
-func _make_empty_entry(index: int) -> Dictionary:
-	return {
-		"index": index,
-		"id": "",
-		"name": "Empty Slot",
-		"short_name": "Empty",
-		"action_label": "HAND",
-		"icon": "",
-		"kind": "empty",
-		"specialty": "empty",
-		"desc": "Empty • Press I / INV to Assign",
-		"accent": Color(0.55, 0.62, 0.58),
-		"count": -1,
-		"available": true,
-	}
-
-
-func _build_item_state(item_id: String, slot_index: int = -1) -> Dictionary:
-	if item_id == "":
-		return _make_empty_entry(slot_index)
-
-	# Resolve RPG Weapon Catalog items dynamically (includes upgrade +N & real ATK!)
+func _build_item_state(item_id: String, equipped: bool = false) -> Dictionary:
 	if RPGEquipment.WEAPON_CATALOG.has(item_id):
 		var wcfg: Dictionary = RPGEquipment.WEAPON_CATALOG[item_id] as Dictionary
 		var disp_name := rpg_equipment.get_weapon_display_name(item_id) if rpg_equipment != null else String(wcfg["name"])
 		var atk_val := rpg_equipment.get_weapon_attack(item_id) if rpg_equipment != null else float(wcfg["attack"])
 		return {
-			"index": slot_index,
 			"id": item_id,
 			"name": disp_name,
 			"short_name": String(wcfg["short_name"]),
@@ -608,154 +547,89 @@ func _build_item_state(item_id: String, slot_index: int = -1) -> Dictionary:
 			"accent": wcfg["accent"] as Color,
 			"count": -1,
 			"available": true,
+			"equipped": equipped,
 		}
 
-	if not ITEM_CATALOG.has(item_id):
-		return _make_empty_entry(slot_index)
-	var base: Dictionary = ITEM_CATALOG[item_id] as Dictionary
-	var entry: Dictionary = base.duplicate()
-	var kind: String = String(base["kind"])
-	var cnt: int = -1
-	var available: bool = true
-	if kind == "potion":
-		cnt = rpg_equipment.potions if rpg_equipment != null else 0
-		available = cnt > 0
-	entry["index"] = slot_index
-	entry["count"] = cnt
-	entry["available"] = available
-	return entry
+	if RPGEquipment.ARMOR_CATALOG.has(item_id):
+		var acfg: Dictionary = RPGEquipment.ARMOR_CATALOG[item_id] as Dictionary
+		var a_name := rpg_equipment.get_armor_display_name(item_id) if rpg_equipment != null else String(acfg["name"])
+		var a_def := rpg_equipment.get_armor_defense(item_id) if rpg_equipment != null else float(acfg["defense"])
+		var a_hp := rpg_equipment.get_armor_hp(item_id) if rpg_equipment != null else float(acfg["max_hp"])
+		return {
+			"id": item_id,
+			"name": a_name,
+			"short_name": a_name,
+			"action_label": "EQUIP",
+			"icon": "shield",
+			"kind": "armor",
+			"specialty": "armor",
+			"desc": "DEF +%.0f • HP +%.0f" % [a_def, a_hp],
+			"accent": acfg["accent"] as Color,
+			"count": -1,
+			"available": true,
+			"equipped": equipped,
+		}
 
+	if ITEM_CATALOG.has(item_id):
+		var base: Dictionary = ITEM_CATALOG[item_id] as Dictionary
+		var entry: Dictionary = base.duplicate()
+		var cnt: int = rpg_equipment.potions if (String(base["kind"]) == "potion" and rpg_equipment != null) else -1
+		entry["count"] = cnt
+		entry["available"] = (cnt > 0) if cnt >= 0 else true
+		entry["equipped"] = false
+		return entry
 
-func get_active_hotbar_entry() -> Dictionary:
-	if hotbar_items.size() < HOTBAR_SIZE:
-		hotbar_items.assign(DEFAULT_HOTBAR)
-	var idx := clampi(active_hotbar_slot, 0, HOTBAR_SIZE - 1)
-	return _build_item_state(hotbar_items[idx], idx)
-
-
-func get_hotbar_state() -> Array:
-	if hotbar_items.size() < HOTBAR_SIZE:
-		hotbar_items.assign(DEFAULT_HOTBAR)
-	var out: Array = []
-	for i in HOTBAR_SIZE:
-		out.append(_build_item_state(hotbar_items[i], i))
-	return out
+	return {}
 
 
 func get_inventory_catalog_state() -> Array:
 	var out: Array = []
-	var seen: Dictionary = {}
-	# First list all owned RPG weapons (earned through gameplay!)
 	if rpg_equipment != null:
 		for wid in rpg_equipment.owned_weapons:
-			out.append(_build_item_state(wid, -1))
-			seen[wid] = true
-	# Then Crimson Flasks and Adventurer Torch
-	for item_id in ["potion", "torch"]:
-		if not seen.has(item_id):
-			out.append(_build_item_state(item_id, -1))
-			seen[item_id] = true
+			var we := _build_item_state(wid, wid == rpg_equipment.equipped_weapon_id)
+			if not we.is_empty():
+				out.append(we)
+		for aid in rpg_equipment.owned_armors:
+			var ae := _build_item_state(aid, aid == rpg_equipment.equipped_armor_id)
+			if not ae.is_empty():
+				out.append(ae)
+	var pot_e := _build_item_state("potion", false)
+	if not pot_e.is_empty():
+		out.append(pot_e)
 	return out
 
 
-func assign_item_to_hotbar(slot_index: int, item_id: String) -> void:
-	if hotbar_items.size() < HOTBAR_SIZE:
-		hotbar_items.assign(DEFAULT_HOTBAR)
-	var idx := clampi(slot_index, 0, HOTBAR_SIZE - 1)
-	if item_id != "" and not ITEM_CATALOG.has(item_id) and not RPGEquipment.WEAPON_CATALOG.has(item_id):
-		return
-	hotbar_items[idx] = item_id
-	if idx == active_hotbar_slot:
-		_equip_hotbar_item(true)
-	else:
-		hotbar_changed.emit(active_hotbar_slot, get_hotbar_state())
-	_play_sfx("click", -4.0, 0.08)
-
-
-func select_hotbar_slot(index: int, quick_use_if_same: bool = false) -> void:
-	if _is_dead:
-		return
-	if is_inside_tree() and get_tree().paused:
-		return
-	var clamped := clampi(index, 0, HOTBAR_SIZE - 1)
-	if clamped == active_hotbar_slot:
-		if quick_use_if_same:
-			var cur := get_active_hotbar_entry()
-			if String(cur["kind"]) == "potion":
-				use_health_potion()
-		return
-	active_hotbar_slot = clamped
-	if active_hotbar_slot < weapon_slots.size():
-		active_slot = active_hotbar_slot
-	_equip_hotbar_item(true)
-	_play_sfx("click", -4.0, 0.08)
-
-
-func cycle_hotbar(step: int) -> void:
-	if _is_dead:
-		return
-	if is_inside_tree() and get_tree().paused:
-		return
-	var next_idx := (active_hotbar_slot + step) % HOTBAR_SIZE
-	if next_idx < 0:
-		next_idx += HOTBAR_SIZE
-	select_hotbar_slot(next_idx, false)
-
-
-func _equip_hotbar_item(emit_hotbar: bool = true) -> void:
-	var entry := get_active_hotbar_entry()
-	var kind: String = String(entry["kind"])
-	var slot_id: String = String(entry["id"])
+func _refresh_equipped_weapon_visual() -> void:
+	var active_wid := rpg_equipment.equipped_weapon_id if rpg_equipment != null else weapon_id
+	weapon_id = active_wid
 
 	if _hand_r_attach != null:
 		for ch in _hand_r_attach.get_children():
+			_hand_r_attach.remove_child(ch)
 			ch.queue_free()
 
-	if kind == "tool" or kind == "weapon":
-		var mapped_w: String = String(entry.get("weapon_id", slot_id))
-		weapon_id = mapped_w if mapped_w != "" else "sword_A"
-		if rpg_equipment != null and rpg_equipment.has_weapon(weapon_id):
-			rpg_equipment.equip_weapon(weapon_id)
-			_sync_rpg_totals(false)
-		var wpath := String(entry.get("model_path", "res://assets/weapons/%s.gltf" % weapon_id))
-		if not ResourceLoader.exists(wpath):
-			var gc := get_node_or_null("/root/GameConfig") if is_inside_tree() else null
-			if gc != null:
-				var weapons: Dictionary = gc.WEAPONS as Dictionary
-				if weapons.has(weapon_id):
-					wpath = String((weapons[weapon_id] as Dictionary)["model_path"])
+	if active_wid != "" and RPGEquipment.WEAPON_CATALOG.has(active_wid):
+		var wcfg: Dictionary = RPGEquipment.WEAPON_CATALOG[active_wid] as Dictionary
+		var wpath := String(wcfg.get("model_path", "res://assets/weapons/%s.gltf" % active_wid))
 		if _hand_r_attach != null and ResourceLoader.exists(wpath):
 			var sc := load(wpath) as PackedScene
 			if sc != null:
 				_hand_r_attach.add_child(sc.instantiate())
 		if camera_manager != null and ResourceLoader.exists(wpath):
 			camera_manager.set_fp_weapon_model(wpath)
-		var next_w_idx := (active_slot + 1) % maxi(1, weapon_slots.size())
-		var other_id: String = weapon_slots[next_w_idx] if not weapon_slots.is_empty() else ""
-		var other_name: String = String((ITEM_CATALOG.get(other_id, {}) as Dictionary).get("short_name", "Swap"))
-		loadout_changed.emit(String(entry["name"]), other_name)
-	elif kind == "light":
-		if _hand_r_attach != null:
-			var t_vis := CameraManager.build_torch_visual(true)
-			t_vis.scale = Vector3.ONE * 1.15
-			_hand_r_attach.add_child(t_vis)
-		if camera_manager != null:
-			camera_manager.set_fp_held_prop("torch")
-		loadout_changed.emit(String(entry["name"]), "Gear")
-	elif kind == "empty":
-		if camera_manager != null:
-			camera_manager.set_fp_held_prop("")
-		loadout_changed.emit("Bare Hand", "Gear")
+
+		var disp_name := rpg_equipment.get_weapon_display_name(active_wid) if rpg_equipment != null else String(wcfg["name"])
+		var next_name := "Swap"
+		if rpg_equipment != null and rpg_equipment.owned_weapons.size() > 1:
+			var cur_i := rpg_equipment.owned_weapons.find(active_wid)
+			var next_wid := rpg_equipment.owned_weapons[(cur_i + 1) % rpg_equipment.owned_weapons.size()]
+			if RPGEquipment.WEAPON_CATALOG.has(next_wid):
+				next_name = String((RPGEquipment.WEAPON_CATALOG[next_wid] as Dictionary)["short_name"])
+		loadout_changed.emit(disp_name, next_name)
 	else:
 		if camera_manager != null:
-			var show_prop := "berries" if kind == "potion" else slot_id
-			if not bool(entry.get("available", true)):
-				show_prop = ""
-			camera_manager.set_fp_held_prop(show_prop)
-		loadout_changed.emit(String(entry["name"]), "Gear")
-
-	if emit_hotbar:
-		hotbar_changed.emit(active_hotbar_slot, get_hotbar_state())
+			camera_manager.set_fp_held_prop("")
+		loadout_changed.emit("Bare Hands", "")
 
 
 func swap_weapon() -> void:
@@ -763,11 +637,16 @@ func swap_weapon() -> void:
 		return
 	if is_inside_tree() and get_tree().paused:
 		return
-	if active_hotbar_slot >= weapon_slots.size():
-		select_hotbar_slot(active_slot, false)
-	else:
-		active_slot = (active_slot + 1) % weapon_slots.size()
-		select_hotbar_slot(active_slot, false)
+	ensure_rpg_initialized()
+	if rpg_equipment.owned_weapons.is_empty():
+		return
+	if rpg_equipment.owned_weapons.size() == 1:
+		equip_rpg_weapon(rpg_equipment.owned_weapons[0])
+		return
+	var cur_i := rpg_equipment.owned_weapons.find(rpg_equipment.equipped_weapon_id)
+	var next_i := (cur_i + 1) % rpg_equipment.owned_weapons.size()
+	equip_rpg_weapon(rpg_equipment.owned_weapons[next_i])
+	_play_sfx("click", -4.0, 0.08)
 
 
 func _physics_process(delta: float) -> void:
@@ -1022,24 +901,11 @@ func _execute_primary_action(force_heavy: bool) -> void:
 	if is_inside_tree() and get_tree().paused:
 		return
 
-	var active_entry := get_active_hotbar_entry()
-	var active_kind: String = String(active_entry["kind"])
-
-	if not force_heavy:
-		if active_kind == "potion":
-			use_health_potion()
-			return
-		if active_kind == "light":
-			_action_anim_lock = 0.30
-			_play_anim("Use_Item", true, 0.08, 1.3)
-			camera_manager.trigger_fp_use_item()
-			action_message.emit("Torch Lighting Area")
-			return
-
 	if _attack_cd > 0.0 or _roll_timer > 0.08 or not _active_attack.is_empty():
 		return
 
-	var specialty: String = String(active_entry.get("specialty", "empty"))
+	var active_wid := rpg_equipment.equipped_weapon_id if rpg_equipment != null else weapon_id
+	var specialty: String = "combat" if (active_wid != "" and RPGEquipment.WEAPON_CATALOG.has(active_wid)) else "empty"
 	if force_heavy:
 		_combo_step = 3
 		_combo_reset_timer = 1.65
@@ -1448,8 +1314,6 @@ func serialize_state() -> Dictionary:
 		"weapon_id": rpg_equipment.equipped_weapon_id if rpg_equipment != null else weapon_slots[0],
 		"secondary_weapon_id": weapon_slots[1] if weapon_slots.size() > 1 else "",
 		"tertiary_weapon_id": weapon_slots[2] if weapon_slots.size() > 2 else "",
-		"hotbar_slot": active_hotbar_slot,
-		"hotbar_items": hotbar_items.duplicate(),
 		"hero_id": hero_id,
 	}
 
@@ -1466,7 +1330,6 @@ func serialize_rpg_state() -> Dictionary:
 
 func _emit_all_state() -> void:
 	stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
-	hotbar_changed.emit(active_hotbar_slot, get_hotbar_state())
 	_emit_rpg_state()
 
 

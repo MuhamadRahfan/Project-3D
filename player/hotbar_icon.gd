@@ -31,6 +31,8 @@ func _draw() -> void:
 			_draw_axe(cx, cy, r, alpha)
 		"sword":
 			_draw_sword(cx, cy, r, alpha)
+		"shield":
+			_draw_shield(cx, cy, r, alpha)
 		"pickaxe":
 			_draw_pickaxe(cx, cy, r, alpha)
 		"torch":
@@ -49,6 +51,31 @@ func _draw() -> void:
 			_draw_shelter(cx, cy, r, alpha)
 		_:
 			draw_circle(Vector2(cx, cy), r * 0.45, Color(accent_color.r, accent_color.g, accent_color.b, alpha))
+
+
+func _draw_shield(cx: float, cy: float, r: float, a: float) -> void:
+	var outer := Color(accent_color.r, accent_color.g, accent_color.b, a)
+	var inner := Color(0.22, 0.28, 0.34, a)
+	var rim := Color(0.95, 0.88, 0.62, a)
+	var poly := PackedVector2Array([
+		Vector2(cx - r * 0.72, cy - r * 0.68),
+		Vector2(cx, cy - r * 0.84),
+		Vector2(cx + r * 0.72, cy - r * 0.68),
+		Vector2(cx + r * 0.64, cy + r * 0.16),
+		Vector2(cx, cy + r * 0.88),
+		Vector2(cx - r * 0.64, cy + r * 0.16),
+	])
+	draw_colored_polygon(poly, outer)
+	var inner_poly := PackedVector2Array([
+		Vector2(cx - r * 0.50, cy - r * 0.48),
+		Vector2(cx, cy - r * 0.60),
+		Vector2(cx + r * 0.50, cy - r * 0.48),
+		Vector2(cx + r * 0.44, cy + r * 0.10),
+		Vector2(cx, cy + r * 0.62),
+		Vector2(cx - r * 0.44, cy + r * 0.10),
+	])
+	draw_colored_polygon(inner_poly, inner)
+	draw_polyline(PackedVector2Array([poly[0], poly[1], poly[2], poly[3], poly[4], poly[5], poly[0]]), rim, 2.0, true)
 
 
 func _draw_axe(cx: float, cy: float, r: float, a: float) -> void:

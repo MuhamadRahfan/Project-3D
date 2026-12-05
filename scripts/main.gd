@@ -92,8 +92,6 @@ func _connect_signals() -> void:
 		_hud.show_toast("Camera: " + m)
 	)
 	_hud.swap_weapon_pressed.connect(p.swap_weapon)
-	_hud.hotbar_slot_selected.connect(func(idx: int): p.select_hotbar_slot(idx, true))
-	_hud.hotbar_item_assigned.connect(p.assign_item_to_hotbar)
 	_hud.eat_pressed.connect(p.use_health_potion)
 	_hud.skill_1_pressed.connect(p.trigger_skill_1)
 	_hud.skill_2_pressed.connect(p.trigger_skill_2)
@@ -133,7 +131,6 @@ func _connect_signals() -> void:
 
 	p.stats_changed.connect(_hud.set_stats)
 	p.loadout_changed.connect(_hud.set_loadout)
-	p.hotbar_changed.connect(_hud.set_hotbar_state)
 	p.sprint_state_changed.connect(_hud.set_sprint_active)
 	p.rpg_state_changed.connect(_hud.set_rpg_state)
 	p.skill_cooldowns_changed.connect(_hud.set_skill_cooldowns)
@@ -215,10 +212,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		var kev := event as InputEventKey
 		if not kev.pressed or kev.echo:
 			return
-		for slot_idx in range(9):
-			if event.is_action_pressed("hotbar_%d" % (slot_idx + 1), false):
-				_world.player.select_hotbar_slot(slot_idx, false)
-				return
 		if event.is_action_pressed("jump", false):
 			_world.player.trigger_jump()
 		elif event.is_action_pressed("interact", false):
@@ -247,11 +240,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.pressed:
-			if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-				_world.player.cycle_hotbar(-1)
-			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-				_world.player.cycle_hotbar(1)
-			elif event.is_action_pressed("lock_on", false) or mb.button_index == MOUSE_BUTTON_MIDDLE:
+			if event.is_action_pressed("lock_on", false) or mb.button_index == MOUSE_BUTTON_MIDDLE:
 				_world.player.toggle_lock_on()
 			elif event.is_action_pressed("heavy_attack", false) or mb.button_index == MOUSE_BUTTON_RIGHT:
 				if not (OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("mobile")):

@@ -29,9 +29,9 @@ const QUEST_CATALOG: Dictionary = {
 		"objective_type": "talk_npc",
 		"objective_target": "elder_rowan",
 		"goal": 1,
-		"desc": "Speak with Elder Rowan at the Sanctuary Clearing to learn of the Blight and receive your first blade.",
+		"desc": "Speak with Elder Rowan at the Sanctuary Clearing to learn of the Blight beyond the village.",
 		"next_quest": "mq_ch1_outskirts",
-		"reward": {"exp": 65, "gold": 35, "weapon": "sword_A", "potions": 2},
+		"reward": {"exp": 65, "gold": 35, "potions": 2},
 	},
 	"mq_ch1_outskirts": {
 		"id": "mq_ch1_outskirts",

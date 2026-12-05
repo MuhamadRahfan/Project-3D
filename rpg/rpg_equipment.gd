@@ -289,9 +289,9 @@ const ARMOR_CATALOG: Dictionary = {
 	},
 }
 
-var owned_weapons: Array[String] = []
+var owned_weapons: Array[String] = ["sword_A"]
 var owned_armors: Array[String] = ["adventurer_tunic"]
-var equipped_weapon_id: String = ""
+var equipped_weapon_id: String = "sword_A"
 var equipped_armor_id: String = "adventurer_tunic"
 var weapon_upgrades: Dictionary = {} # weapon_id -> int (0..5)
 var armor_upgrades: Dictionary = {} # armor_id -> int (0..5)
@@ -301,10 +301,10 @@ var potions: int = 2
 
 
 func reset_new_adventurer() -> void:
-	# Authentic Soulslike RPG start: simple traveler tunic & 2 Crimson Flasks, no free weapons yet!
-	owned_weapons.clear()
+	# New world starts with exactly one starter sword (equipped & active) and base traveler tunic
+	owned_weapons.assign(["sword_A"])
 	owned_armors.assign(["adventurer_tunic"])
-	equipped_weapon_id = ""
+	equipped_weapon_id = "sword_A"
 	equipped_armor_id = "adventurer_tunic"
 	weapon_upgrades.clear()
 	armor_upgrades.clear()
