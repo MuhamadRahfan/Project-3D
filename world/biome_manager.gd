@@ -64,83 +64,83 @@ func configure_seed(p_seed: int) -> void:
 func _init_biomes() -> void:
 	biomes[BiomeData.BiomeId.DENSE_FOREST] = BiomeData.create(
 		BiomeData.BiomeId.DENSE_FOREST,
-		"Dense Forest",
-		Color(0.16, 0.34, 0.16),
-		Color(0.32, 0.30, 0.27),
-		Color(0.28, 0.40, 0.34),
-		0.0068,
-		1.0, 0.85, 0.30, 0.90, 0.30, 0.85, false,
-		Color(0.48, 0.58, 0.50)
+		"Elderwood Forest",
+		Color(0.14, 0.28, 0.14),
+		Color(0.28, 0.26, 0.24),
+		Color(0.24, 0.34, 0.30),
+		0.0048,
+		1.15, 0.90, 0.34, 0.95, 0.30, 0.90, false,
+		Color(0.42, 0.50, 0.44)
 	)
 	biomes[BiomeData.BiomeId.GRASSLAND] = BiomeData.create(
 		BiomeData.BiomeId.GRASSLAND,
-		"Grassland",
-		Color(0.29, 0.49, 0.21),
-		Color(0.42, 0.39, 0.32),
-		Color(0.48, 0.62, 0.56),
-		0.0046,
-		0.24, 1.20, 0.18, 0.35, 1.0, 0.15, false,
-		Color(0.66, 0.72, 0.60)
+		"Ashen Meadows",
+		Color(0.24, 0.38, 0.19),
+		Color(0.36, 0.33, 0.28),
+		Color(0.38, 0.48, 0.44),
+		0.0034,
+		0.26, 1.25, 0.22, 0.40, 0.95, 0.16, false,
+		Color(0.56, 0.62, 0.52)
 	)
 	biomes[BiomeData.BiomeId.MOUNTAIN] = BiomeData.create(
 		BiomeData.BiomeId.MOUNTAIN,
-		"Mountain",
-		Color(0.44, 0.45, 0.47),
-		Color(0.34, 0.35, 0.38),
-		Color(0.50, 0.56, 0.64),
-		0.0058,
-		0.32, 0.22, 1.0, 0.18, 0.08, 0.12, false,
-		Color(0.60, 0.66, 0.74)
+		"Cragpeak Highlands",
+		Color(0.36, 0.37, 0.40),
+		Color(0.26, 0.27, 0.31),
+		Color(0.42, 0.48, 0.56),
+		0.0042,
+		0.30, 0.24, 1.15, 0.20, 0.06, 0.14, false,
+		Color(0.52, 0.58, 0.66)
 	)
 	biomes[BiomeData.BiomeId.RIVER] = BiomeData.create(
 		BiomeData.BiomeId.RIVER,
-		"River",
-		Color(0.24, 0.34, 0.22),
-		Color(0.38, 0.34, 0.26),
-		Color(0.40, 0.54, 0.58),
-		0.0054,
-		0.15, 0.60, 0.45, 0.55, 0.25, 0.20, true,
-		Color(0.56, 0.68, 0.70)
+		"Mistbrook River",
+		Color(0.22, 0.30, 0.20),
+		Color(0.34, 0.30, 0.24),
+		Color(0.34, 0.46, 0.50),
+		0.0042,
+		0.14, 0.60, 0.45, 0.55, 0.22, 0.20, true,
+		Color(0.48, 0.58, 0.62)
 	)
 	biomes[BiomeData.BiomeId.LAKE] = BiomeData.create(
 		BiomeData.BiomeId.LAKE,
-		"Lake",
-		Color(0.24, 0.30, 0.24),
-		Color(0.36, 0.33, 0.26),
-		Color(0.36, 0.52, 0.60),
-		0.0056,
+		"Sunken Mere",
+		Color(0.20, 0.26, 0.22),
+		Color(0.32, 0.29, 0.24),
+		Color(0.30, 0.44, 0.52),
+		0.0046,
 		0.0, 0.12, 0.25, 0.20, 0.05, 0.0, true,
-		Color(0.54, 0.66, 0.72)
+		Color(0.46, 0.56, 0.64)
 	)
 	biomes[BiomeData.BiomeId.BEACH] = BiomeData.create(
 		BiomeData.BiomeId.BEACH,
-		"Beach",
-		Color(0.74, 0.66, 0.46),
-		Color(0.60, 0.54, 0.38),
-		Color(0.56, 0.66, 0.68),
-		0.0042,
-		0.05, 0.15, 0.35, 0.12, 0.05, 0.35, false,
-		Color(0.76, 0.74, 0.62)
+		"Gravel Shore",
+		Color(0.54, 0.48, 0.36),
+		Color(0.44, 0.40, 0.31),
+		Color(0.44, 0.52, 0.54),
+		0.0034,
+		0.04, 0.15, 0.38, 0.12, 0.05, 0.35, false,
+		Color(0.62, 0.60, 0.50)
 	)
 	biomes[BiomeData.BiomeId.CAVE] = BiomeData.create(
 		BiomeData.BiomeId.CAVE,
-		"Cave",
-		Color(0.20, 0.21, 0.24),
-		Color(0.26, 0.25, 0.29),
+		"Shadow Hollow",
+		Color(0.18, 0.19, 0.22),
+		Color(0.24, 0.23, 0.27),
 		Color(0.18, 0.22, 0.28),
-		0.0110,
-		0.14, 0.16, 1.10, 0.25, 0.10, 0.25, false,
-		Color(0.38, 0.44, 0.54)
+		0.0075,
+		0.16, 0.18, 1.15, 0.28, 0.08, 0.28, false,
+		Color(0.34, 0.40, 0.48)
 	)
 	biomes[BiomeData.BiomeId.ABANDONED_AREA] = BiomeData.create(
 		BiomeData.BiomeId.ABANDONED_AREA,
-		"Abandoned Area",
-		Color(0.32, 0.33, 0.27),
-		Color(0.36, 0.34, 0.30),
-		Color(0.36, 0.38, 0.36),
-		0.0076,
-		0.26, 0.42, 0.65, 0.32, 0.16, 0.55, false,
-		Color(0.52, 0.52, 0.48)
+		"Forsaken Ruins",
+		Color(0.28, 0.29, 0.24),
+		Color(0.32, 0.30, 0.27),
+		Color(0.32, 0.34, 0.33),
+		0.0054,
+		0.24, 0.40, 0.72, 0.30, 0.14, 0.55, false,
+		Color(0.46, 0.46, 0.44)
 	)
 
 
@@ -148,42 +148,97 @@ func get_biome_data(bid: BiomeData.BiomeId) -> BiomeData:
 	return biomes.get(bid, biomes[BiomeData.BiomeId.GRASSLAND]) as BiomeData
 
 
+const ROAD_SEGMENTS: Array = [
+	[Vector2(16.0, 16.0), Vector2(-46.0, -44.0)],  # Sanctuary Village -> Blighted Castle Keep
+	[Vector2(16.0, 16.0), Vector2(46.0, -24.0)],   # Sanctuary Village -> Ancient Crypt Ruins
+	[Vector2(16.0, 16.0), Vector2(-58.0, -14.0)],  # Sanctuary Village -> Pinewoods Watchtower
+	[Vector2(16.0, 16.0), Vector2(12.0, 62.0)],    # Sanctuary Village -> South Crossroads
+	[Vector2(16.0, 16.0), Vector2(56.0, 18.0)],    # Sanctuary Village -> East Bridge & Hollow
+]
+
+
+func sample_road_factor(wx: float, wz: float) -> float:
+	var p := Vector2(wx, wz)
+	var min_d := 99999.0
+	for seg in ROAD_SEGMENTS:
+		var a: Vector2 = seg[0] as Vector2
+		var b: Vector2 = seg[1] as Vector2
+		var ab := b - a
+		var ab_len2 := ab.length_squared()
+		if ab_len2 < 0.01:
+			continue
+		var t := clampf((p - a).dot(ab) / ab_len2, 0.0, 1.0)
+		var proj := a + ab * t
+		var end_fade := sin(t * PI)
+		var wiggle := _detail_noise.get_noise_2d(proj.x * 0.65, proj.y * 0.65) * 4.2 * end_fade
+		var perp := Vector2(-ab.y, ab.x).normalized()
+		var d := p.distance_to(proj + perp * wiggle)
+		if d < min_d:
+			min_d = d
+	return clampf(1.0 - (min_d - 2.2) / 2.4, 0.0, 1.0)
+
+
 func sample_height(wx: float, wz: float) -> float:
 	var cont := _continental_noise.get_noise_2d(wx, wz)
 	var det := _detail_noise.get_noise_2d(wx, wz)
+	var ridge := 1.0 - absf(_detail_noise.get_noise_2d(wx * 0.55 + 140.0, wz * 0.55 - 90.0))
 
-	# Keep spawn clearing gently above sea level so the player never spawns underwater
-	var spawn_d := sqrt(wx * wx + wz * wz)
-	var spawn_lift := clampf(1.0 - spawn_d / 38.0, 0.0, 1.0) * 0.26
-	var base := cont + spawn_lift
+	# Bias landmass strongly positive (~85%+ solid land, avoiding flooded ocean worlds)
+	var spawn_d := Vector2(wx - 16.0, wz - 16.0).length()
+	var spawn_lift := clampf(1.0 - spawn_d / 55.0, 0.0, 1.0) * 0.24
+	var base := cont + 0.18 + spawn_lift
 
 	var h: float
-	if base < -0.22:
-		# Lake basins below sea level
-		var basin_t := clampf((-0.22 - base) / 0.55, 0.0, 1.0)
-		h = config.sea_level - 0.35 - basin_t * 4.8 + det * 0.5
-	elif base < 0.34:
-		# Beach -> Grassland / Dense Forest rolling terrain
-		var land_t := clampf((base + 0.22) / 0.56, 0.0, 1.0)
-		h = config.sea_level + land_t * 9.8 + det * 2.1
+	if base < -0.34:
+		# Scenic valley lakes (rare, ~10-15% of map)
+		var basin_t := clampf((-0.34 - base) / 0.42, 0.0, 1.0)
+		h = config.sea_level - 0.45 - basin_t * 4.2 + det * 0.45
+	elif base < 0.26:
+		# Rolling hills, valleys, cliffs & forest terrain
+		var land_t := clampf((base + 0.34) / 0.60, 0.0, 1.0)
+		var hill_wave := sin(wx * 0.018) * cos(wz * 0.018) * 1.6
+		h = config.sea_level + 1.2 + land_t * 11.4 + det * 2.7 + hill_wave
 	else:
-		# Mountain ridges & alpine peaks
-		var m_t := clampf((base - 0.34) / 0.52, 0.0, 1.0)
-		h = 9.8 + pow(m_t, 1.45) * (config.max_height - 9.8) + det * 2.8
+		# High rocky Medieval Dark Fantasy mountain ranges & jagged peaks
+		var m_t := clampf((base - 0.26) / 0.56, 0.0, 1.0)
+		h = 12.6 + pow(m_t, 1.38) * (config.max_height - 12.6) + ridge * (4.8 * m_t + 1.2) + det * 2.2
 
-	# Carve sinuous River channels across land
+	# Carve narrower scenic rivers across lowlands
 	var r_abs := absf(_river_noise.get_noise_2d(wx, wz))
-	if r_abs < config.river_threshold and h > config.sea_level - 0.8 and spawn_d > 14.0:
+	if r_abs < config.river_threshold and h > config.sea_level - 0.6 and h < 18.0 and spawn_d > 28.0:
 		var river_t := 1.0 - (r_abs / config.river_threshold)
 		var smooth_t := river_t * river_t * (3.0 - 2.0 * river_t)
-		var river_bed := config.sea_level - 1.55
-		h = lerpf(h, minf(h - config.river_depth, river_bed), smooth_t * 0.92)
+		var river_bed := config.sea_level - 1.45
+		h = lerpf(h, minf(h - config.river_depth, river_bed), smooth_t * 0.90)
 
 	# Slightly flatten Abandoned Area plateaus for clean ruins placement
 	var feat := _feature_noise.get_noise_2d(wx, wz)
 	if feat < -0.52 and h > config.beach_height + 0.8 and h < config.mountain_height - 1.0:
 		var flat_t := clampf((-0.52 - feat) / 0.16, 0.0, 1.0)
 		h = lerpf(h, roundf(h * 0.5) * 2.0, flat_t * 0.45)
+
+	# Level Sanctuary Medieval Village plateau (16, 16) so houses, tavern & smithy sit flush on ground
+	if spawn_d < 34.0:
+		var vil_t := clampf(1.0 - (spawn_d - 22.0) / 12.0, 0.0, 1.0)
+		vil_t = vil_t * vil_t * (3.0 - 2.0 * vil_t)
+		h = lerpf(h, 4.2, vil_t)
+
+	# Level Blighted Castle Keep courtyard (-46, -44) and Ancient Crypt courtyard (46, -24)
+	var keep_d := Vector2(wx + 46.0, wz + 44.0).length()
+	if keep_d < 22.0:
+		var kt := clampf(1.0 - (keep_d - 13.0) / 9.0, 0.0, 1.0)
+		h = lerpf(h, maxf(7.5, roundf(h)), kt * 0.85)
+	var crypt_d := Vector2(wx - 46.0, wz + 24.0).length()
+	if crypt_d < 20.0:
+		var ct := clampf(1.0 - (crypt_d - 12.0) / 8.0, 0.0, 1.0)
+		h = lerpf(h, maxf(5.5, roundf(h)), ct * 0.85)
+
+	# Gentle footpath smoothing above water
+	if h > config.sea_level + 0.35:
+		var rf := sample_road_factor(wx, wz)
+		if rf > 0.01:
+			var smooth_h := clampf(h, config.sea_level + 0.65, config.max_height)
+			h = lerpf(h, smooth_h, rf * 0.25)
 
 	return h
 
@@ -212,7 +267,7 @@ func sample_biome_id(wx: float, wz: float, cached_h: float = INF) -> BiomeData.B
 		return BiomeData.BiomeId.MOUNTAIN
 
 	var moist := _moisture_noise.get_noise_2d(wx, wz)
-	if moist > 0.04:
+	if moist > 0.0:
 		return BiomeData.BiomeId.DENSE_FOREST
 	return BiomeData.BiomeId.GRASSLAND
 
@@ -235,10 +290,16 @@ func sample_surface_color(wx: float, wz: float, h: float, normal: Vector3) -> Co
 		clampf(col.b + micro * 0.7, 0.04, 0.96)
 	)
 
-	# Mountain snow caps on high elevations
-	if bid == BiomeData.BiomeId.MOUNTAIN and h > config.mountain_height + 6.8:
-		var snow_t := clampf((h - (config.mountain_height + 6.8)) / 4.2, 0.0, 1.0)
-		col = col.lerp(Color(0.86, 0.90, 0.94), snow_t * 0.85)
+	# Blend packed earth & worn cobblestone along Medieval Village & footpath roads
+	var rf := sample_road_factor(wx, wz)
+	if rf > 0.05 and h > config.sea_level + 0.25:
+		var road_col := Color(0.34, 0.29, 0.22).lerp(Color(0.40, 0.38, 0.34), clampf(micro * 5.0 + 0.5, 0.0, 1.0))
+		col = col.lerp(road_col, rf * 0.82)
+
+	# Mountain snow caps on tall elevations
+	if bid == BiomeData.BiomeId.MOUNTAIN and h > config.mountain_height + 11.0:
+		var snow_t := clampf((h - (config.mountain_height + 11.0)) / 7.5, 0.0, 1.0)
+		col = col.lerp(Color(0.84, 0.87, 0.92), snow_t * 0.82)
 
 	# Slope-based rock exposure (Stylized Realistic cliffs & riverbanks)
 	var slope := clampf(1.0 - normal.y, 0.0, 1.0)

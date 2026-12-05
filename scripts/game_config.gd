@@ -373,12 +373,12 @@ const BOSS_ALTAR_POS := Vector3(0.0, 0.0, -54.0)
 
 const HEROES := {
 	"Assassin": {
-		"display_name": "Hooded Assassin",
+		"display_name": "Ashen Warden",
 		"role": "Shadow Wanderer",
 		"unlock_level": 0,
-		"model_path": "res://assets/heroes/hooded-rogue-assassin.glb",
-		"anim_path": "res://assets/anim_generated/Assassin.res",
-		"model_scale": 0.94,
+		"model_path": "res://assets/characters/ubc/Superhero_Male_FullBody.gltf",
+		"anim_path": "res://assets/anim_generated/UBC_Male.res",
+		"model_scale": 1.0,
 		"max_hp": 140.0,
 		"move_speed": 7.0,
 		"damage": 26.0,

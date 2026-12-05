@@ -9,6 +9,10 @@ All third-party assets used in this project are licensed under **CC0 1.0 Univers
 - **KayKit Fantasy Weapons Bits 1.0 FREE** — Kay Lousberg (CC0 1.0)
 - **Stylized Nature MegaKit [Standard]** — Quaternius (CC0 1.0)
 - **Universal Animation Library [Standard]** — Quaternius (CC0 1.0)
+- **Universal Base Characters [Standard]** — Quaternius (CC0 1.0)
+- **Medieval Village MegaKit [Standard]** — Quaternius (CC0 1.0)
+- **Fantasy Props MegaKit [Standard]** — Quaternius (CC0 1.0)
+- **Bestiary - Dungeon Monsters Kit [Standard]** — Quaternius (CC0 1.0)
 
 ## Audio / SFX
 - **Action Game SFX Starter (24 CC0 Sounds)** — sfxmint  

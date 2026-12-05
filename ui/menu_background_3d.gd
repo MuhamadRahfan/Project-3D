@@ -460,10 +460,10 @@ func set_preview_hero(hero_id: String) -> void:
 		_hero_model = null
 	_hero_anim_player = null
 
-	var model_path := "res://assets/heroes/hooded-rogue-assassin.glb"
-	var anim_path := "res://assets/anim_generated/Assassin.res"
+	var model_path := "res://assets/characters/ubc/Superhero_Male_FullBody.gltf"
+	var anim_path := "res://assets/anim_generated/UBC_Male.res"
 	var weapon_path := "res://assets/weapons/sword_A.gltf"
-	var model_scale := 0.94
+	var model_scale := 1.0
 
 	var gc := get_node_or_null("/root/GameConfig") if is_inside_tree() else null
 	if gc != null:
@@ -484,31 +484,31 @@ func set_preview_hero(hero_id: String) -> void:
 	if packed == null:
 		return
 	_hero_model = packed.instantiate() as Node3D
-	var final_scale := 1.18 * model_scale
+	var final_scale := 1.15 * model_scale
 	_hero_model.scale = Vector3.ONE * final_scale
 	_hero_anchor.add_child(_hero_model)
 
+	const _CVH := preload("res://systems/character_visual_helper.gd")
 	var skel := _find_skeleton(_hero_model)
-	if skel != null and anim_path != "" and ResourceLoader.exists(anim_path):
-		_hero_anim_player = AnimationPlayer.new()
-		_hero_anim_player.name = "PreviewAnimPlayer"
-		_hero_model.add_child(_hero_anim_player)
-		_hero_anim_player.root_node = NodePath("..")
-		var lib := load(anim_path) as AnimationLibrary
-		if lib != null:
-			_hero_anim_player.add_animation_library("", lib.duplicate(false))
-			var idle_name := "Idle_A" if _hero_anim_player.has_animation("Idle_A") else ""
-			if idle_name != "":
-				var anim := _hero_anim_player.get_animation(idle_name)
-				if anim != null:
-					anim.loop_mode = Animation.LOOP_LINEAR
-				_hero_anim_player.play(idle_name)
+	if skel != null:
+		if model_path.contains("/ubc/"):
+			_CVH.apply_medieval_ubc_appearance(_hero_model, skel, hero_id)
+		if anim_path != "" and ResourceLoader.exists(anim_path):
+			_hero_anim_player = AnimationPlayer.new()
+			_hero_anim_player.name = "PreviewAnimPlayer"
+			_hero_model.add_child(_hero_anim_player)
+			_hero_anim_player.root_node = NodePath("..")
+			var lib := load(anim_path) as AnimationLibrary
+			if lib != null:
+				_hero_anim_player.add_animation_library("", lib.duplicate(false))
+				_CVH.apply_loop_modes(_hero_anim_player)
+				var idle_name := "Idle_Loop" if _hero_anim_player.has_animation("Idle_Loop") else ("Idle_A" if _hero_anim_player.has_animation("Idle_A") else "")
+				if idle_name != "":
+					_hero_anim_player.play(idle_name)
 		if ResourceLoader.exists(weapon_path):
-			var hand := BoneAttachment3D.new()
-			hand.bone_name = "handslot.r"
-			skel.add_child(hand)
+			var hand := _CVH.create_hand_attachment(skel, true)
 			var wsc := load(weapon_path) as PackedScene
-			if wsc != null:
+			if hand != null and wsc != null:
 				hand.add_child(wsc.instantiate())
 
 

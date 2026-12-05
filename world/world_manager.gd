@@ -256,16 +256,18 @@ func _build_sanctuary_hub() -> void:
 		ch.queue_free()
 	_npcs.clear()
 
-	# Place 3 RPG NPCs cleanly on terrain near Sanctuary spawn (16, 16)! (Sanctuary Waystone is built in _build_waystone_network)
+	# Build Medieval Dark Fantasy Village, Tavern, Smithy, Gatehouses, Watchtowers, Castle Keep, Ruins & Stone Bridges
+	const _MB := preload("res://world/medieval_builder.gd")
+	_MB.build_sanctuary_village(_sanctuary_root, self, performance_manager)
 
 	var npc_specs: Array[Dictionary] = [
 		{
 			"id": "elder_rowan",
 			"name": "Elder Rowan",
 			"role": "Story & Main Quests",
-			"xz": Vector2(16.0, 12.2),
-			"model": "res://assets/heroes/Mage.glb",
-			"anim": "res://assets/anim_generated/Mage.res",
+			"xz": Vector2(16.0, 11.4),
+			"model": "res://assets/characters/ubc/Superhero_Male_FullBody.gltf",
+			"anim": "res://assets/anim_generated/UBC_Male.res",
 			"weapon": "res://assets/weapons/staff_A.gltf",
 			"accent": Color(1.0, 0.86, 0.34),
 		},
@@ -273,19 +275,19 @@ func _build_sanctuary_hub() -> void:
 			"id": "blacksmith_garrick",
 			"name": "Blacksmith Garrick",
 			"role": "Forge & Upgrades",
-			"xz": Vector2(21.2, 14.0),
-			"model": "res://assets/heroes/Barbarian.glb",
-			"anim": "res://assets/anim_generated/Barbarian.res",
+			"xz": Vector2(22.2, 13.8),
+			"model": "res://assets/characters/ubc/Superhero_Male_FullBody.gltf",
+			"anim": "res://assets/anim_generated/UBC_Male.res",
 			"weapon": "res://assets/weapons/hammer_A.gltf",
 			"accent": Color(0.98, 0.54, 0.24),
 		},
 		{
 			"id": "scout_lyra",
 			"name": "Scout Lyra",
-			"role": "Side Quests & Dungeons",
-			"xz": Vector2(11.0, 13.8),
-			"model": "res://assets/heroes/Ranger.glb",
-			"anim": "res://assets/anim_generated/Ranger.res",
+			"role": "Side Quests & Wilds",
+			"xz": Vector2(11.4, 15.2),
+			"model": "res://assets/characters/ubc/Superhero_Female_FullBody.gltf",
+			"anim": "res://assets/anim_generated/UBC_Female.res",
 			"weapon": "res://assets/weapons/bow_A_withString.gltf",
 			"accent": Color(0.36, 0.88, 0.64),
 		},
@@ -426,6 +428,8 @@ func get_active_enemies() -> Array[SurvivalEnemy]:
 	for e in _enemy_pool:
 		if e != null and e.active and e.state != SurvivalEnemy.State.DYING:
 			out.append(e)
+	if dungeon_manager != null:
+		out.append_array(dungeon_manager.get_overworld_landmark_enemies())
 	return out
 
 
@@ -501,10 +505,12 @@ func _process(delta: float) -> void:
 
 	if not in_dungeon:
 		_update_rpg_monster_spawns(delta, ppos, cur_biome)
+		if dungeon_manager != null:
+			dungeon_manager.update_overworld_encounters(ppos)
 
 
 func _update_rpg_monster_spawns(delta: float, ppos: Vector3, cur_biome: BiomeData) -> void:
-	# Sanctuary Clearing stays peaceful; outside Sanctuary, RPG monsters roam day & night!
+	# Sanctuary Village stays peaceful; outside Sanctuary, dark fantasy monsters & Bestiary fiends roam!
 	if is_in_sanctuary(ppos):
 		return
 	_threat_spawn_timer -= delta
@@ -535,22 +541,24 @@ func _update_rpg_monster_spawns(delta: float, ppos: Vector3, cur_biome: BiomeDat
 	var enemy_lvl := clampi(1 + int(dist_from_home / 42.0), 1, 10)
 	var arch := "goblin"
 	if cur_biome.biome_id == BiomeData.BiomeId.ABANDONED_AREA or cur_biome.biome_id == BiomeData.BiomeId.CAVE:
-		var pool: Array[String] = ["goblin_raider", "warrior", "mage", "rogue", "goblin"]
+		var pool: Array[String] = ["imp_fiend", "puglin_brute", "goblin_raider", "warrior", "mage", "rogue"]
 		arch = pool[_rng.randi_range(0, pool.size() - 1)]
 		enemy_lvl = maxi(enemy_lvl, 3)
 	elif dist_from_home > 55.0:
-		var pool2: Array[String] = ["goblin", "goblin_raider", "minion", "warrior", "rogue", "mage"]
+		var pool2: Array[String] = ["goblin", "goblin_raider", "imp_fiend", "puglin_brute", "warrior", "rogue", "mage"]
 		arch = pool2[_rng.randi_range(0, pool2.size() - 1)]
 	else:
 		var r := _rng.randf()
-		if r < 0.45:
+		if r < 0.34:
 			arch = "goblin"
-		elif r < 0.72:
+		elif r < 0.56:
+			arch = "imp_fiend"
+		elif r < 0.74:
 			arch = "minion"
 		elif r < 0.88:
 			arch = "goblin_raider"
 		else:
-			arch = "rogue"
+			arch = "puglin_brute"
 
 	slot.spawn_archetype(self, Vector3(sx, sy + 0.5, sz), arch, enemy_lvl, false)
 
@@ -560,7 +568,7 @@ func try_manual_attack_enemies(origin: Vector3, aim_dir: Vector3, reach: float, 
 		return dungeon_manager.try_attack_dungeon_enemies(origin, aim_dir, reach, dmg, is_heavy, false, hit_exclude)
 	var hit_any := false
 	var flat_aim := Vector3(aim_dir.x, 0.0, aim_dir.z).normalized()
-	for e in _enemy_pool:
+	for e in get_active_enemies():
 		if not e.active or e.state == SurvivalEnemy.State.DYING:
 			continue
 		var eid := e.get_instance_id()
@@ -568,9 +576,10 @@ func try_manual_attack_enemies(origin: Vector3, aim_dir: Vector3, reach: float, 
 			continue
 		var diff := e.global_position - origin
 		var d := diff.length()
-		if d <= reach + 0.65:
+		var extra := 1.15 if e.is_boss else 0.65
+		if d <= reach + extra:
 			var dir_to_e := Vector3(diff.x, 0.0, diff.z).normalized() if d > 0.05 else flat_aim
-			if flat_aim.dot(dir_to_e) > 0.25 or d < 1.8:
+			if flat_aim.dot(dir_to_e) > 0.25 or d < 1.9:
 				hit_exclude[eid] = true
 				e.take_damage(dmg, dir_to_e * (11.0 if is_heavy else 7.5))
 				if vfx_manager != null:
@@ -583,11 +592,12 @@ func try_skill_cleave_enemies(origin: Vector3, reach: float, dmg: float) -> bool
 	if dungeon_manager != null and dungeon_manager.is_in_dungeon:
 		return dungeon_manager.try_attack_dungeon_enemies(origin, Vector3.FORWARD, reach, dmg, true, true)
 	var hit_any := false
-	for e in _enemy_pool:
+	for e in get_active_enemies():
 		if not e.active or e.state == SurvivalEnemy.State.DYING:
 			continue
 		var diff := e.global_position - origin
-		if diff.length() <= reach + 0.75:
+		var extra := 1.25 if e.is_boss else 0.75
+		if diff.length() <= reach + extra:
 			var dir_to_e := Vector3(diff.x, 0.0, diff.z).normalized() if diff.length() > 0.05 else Vector3.FORWARD
 			e.take_damage(dmg, dir_to_e * 12.5)
 			if vfx_manager != null:

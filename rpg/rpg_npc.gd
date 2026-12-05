@@ -27,6 +27,10 @@ func setup_npc(p_id: String, p_name: String, p_role: String, model_path: String,
 		if sc != null:
 			_model_root = sc.instantiate() as Node3D
 			add_child(_model_root)
+			const _CVH := preload("res://systems/character_visual_helper.gd")
+			var skel := _find_skeleton(_model_root)
+			if skel != null and model_path.contains("/ubc/"):
+				_CVH.apply_medieval_ubc_appearance(_model_root, skel, npc_id)
 			_anim_player = AnimationPlayer.new()
 			_model_root.add_child(_anim_player)
 			_anim_player.root_node = NodePath("..")
@@ -34,20 +38,15 @@ func setup_npc(p_id: String, p_name: String, p_role: String, model_path: String,
 				var lib := load(anim_path) as AnimationLibrary
 				if lib != null:
 					_anim_player.add_animation_library("", lib.duplicate(false))
-					if _anim_player.has_animation("Idle_A"):
-						var a := _anim_player.get_animation("Idle_A")
-						if a != null:
-							a.loop_mode = Animation.LOOP_LINEAR
-						_anim_player.play("Idle_A")
-			if weapon_path != "" and ResourceLoader.exists(weapon_path):
-				var skel := _find_skeleton(_model_root)
-				if skel != null:
-					var hand := BoneAttachment3D.new()
-					hand.bone_name = "handslot.r"
-					skel.add_child(hand)
-					var wsc := load(weapon_path) as PackedScene
-					if wsc != null:
-						hand.add_child(wsc.instantiate())
+					_CVH.apply_loop_modes(_anim_player)
+					var idle_clip := "Idle_Loop" if _anim_player.has_animation("Idle_Loop") else ("Idle_A" if _anim_player.has_animation("Idle_A") else "")
+					if idle_clip != "":
+						_anim_player.play(idle_clip)
+			if weapon_path != "" and ResourceLoader.exists(weapon_path) and skel != null:
+				var hand := _CVH.create_hand_attachment(skel, true)
+				var wsc := load(weapon_path) as PackedScene
+				if hand != null and wsc != null:
+					hand.add_child(wsc.instantiate())
 
 	# Subtle glowing ground halo
 	var ring := MeshInstance3D.new()

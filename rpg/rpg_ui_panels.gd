@@ -139,16 +139,16 @@ func open_npc_dialogue(npc_id: String, world: WorldManager = null) -> void:
 					close_all()
 				)
 			elif qs.get_state("mq_ch3_crypt") == RPGQuestSystem.QuestState.ACTIVE:
-				_dlg_body.text = "\"The Whispering Crypt Portal lies northeast of Sanctuary (X: 46, Z: -24). Enter it, defeat the Crypt Guardians, and vanquish the Hollow Sentinel!\""
+				_dlg_body.text = "\"The Ancient Crypt Ruins lie northeast of Sanctuary (X: 46, Z: -24). Follow the stone road, cut down the fiends, and vanquish the Hollow Sentinel!\""
 				_add_dlg_choice("OPEN QUEST LOG", false, func(): open_rpg_hub("quests"))
 			elif qs.get_state("mq_ch4_boss") == RPGQuestSystem.QuestState.ACTIVE:
-				_dlg_body.text = "\"The final battle awaits! The Blighted Sanctum Boss Portal pulses northwest of Sanctuary (X: -46, Z: -44). Prepare your best armor, potions, and skills before facing the Necromancer Lord!\""
+				_dlg_body.text = "\"The final battle awaits! The Blighted Castle Keep looms northwest of Sanctuary (X: -46, Z: -44). Prepare your finest blade, armor, and Crimson Flasks before confronting the Necromancer Lord!\""
 				_add_dlg_choice("OPEN CHARACTER & SKILLS", false, func(): open_rpg_hub("skills"))
 			elif qs.get_state("mq_ch4_boss") == RPGQuestSystem.QuestState.COMPLETED:
-				_dlg_body.text = "\"Bonefall Grove sings your name, Champion! The Necromancer Lord is fallen, yet ancient dungeons and stronger blades still await those who seek mastery.\""
+				_dlg_body.text = "\"Bonefall Grove sings your name, Champion! The Necromancer Lord is fallen, and peace returns to the Sanctuary village.\""
 				_add_dlg_choice("OPEN HERO PROFILE", false, func(): open_rpg_hub("character"))
 			else:
-				_dlg_body.text = "\"Stay vigilant beyond the Sanctuary stones. Defeat monsters to gain EXP, unlock Skills in the RPG menu, and return whenever your quest objective is complete.\""
+				_dlg_body.text = "\"Stay vigilant beyond the Sanctuary gates. Defeat monsters to gain EXP, unlock Skills in the RPG menu, and return whenever your quest objective is complete.\""
 				_add_dlg_choice("VIEW QUEST LOG", false, func(): open_rpg_hub("quests"))
 
 		"blacksmith_garrick":
@@ -165,8 +165,8 @@ func open_npc_dialogue(npc_id: String, world: WorldManager = null) -> void:
 
 		"scout_lyra":
 			_dlg_name.text = "Scout Lyra"
-			_dlg_role.text = "Grove Pathfinder • Side Quests & Dungeons"
-			_dlg_body.text = "\"I've mapped the wilds beyond Sanctuary. Whispering Crypt lies at (X: 46, Z: -24) and the Blighted Sanctum at (X: -46, Z: -44). Looking for extra Gold, EXP, and Runed steel?\""
+			_dlg_role.text = "Grove Pathfinder • Side Quests & Roads"
+			_dlg_body.text = "\"I've mapped the roads beyond Sanctuary. The Ancient Crypt Ruins lie east at (X: 46, Z: -24) and the Blighted Castle Keep northwest at (X: -46, Z: -44). Looking for extra Gold, EXP, and Runed steel?\""
 			for sq_id: String in ["sq_bounty_raiders", "sq_waystone_warden", "sq_biome_explorer"]:
 				var st := qs.get_state(sq_id)
 				var cfg: Dictionary = RPGQuestSystem.QUEST_CATALOG[sq_id] as Dictionary

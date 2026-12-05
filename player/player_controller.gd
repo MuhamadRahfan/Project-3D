@@ -94,12 +94,12 @@ var camera_manager: CameraManager = null
 
 var _world_ref: Node = null
 var _character_root: Node3D = null
-var _model_scale: float = 0.94
+var _model_scale: float = 1.0
 var _anim_player: AnimationPlayer = null
 var _anim_tree: AnimationTree = null
 var _action_anim_node: AnimationNodeAnimation = null
 var _dodge_anim_node: AnimationNodeAnimation = null
-var _hand_r_attach: BoneAttachment3D = null
+var _hand_r_attach: Node3D = null
 var _ground_ray: RayCast3D = null
 var _col_shape: CollisionShape3D = null
 
@@ -440,9 +440,9 @@ func _mount_character_model() -> void:
 	_dodge_anim_node = null
 
 	var gc := get_node_or_null("/root/GameConfig") if is_inside_tree() else null
-	var model_path := "res://assets/heroes/hooded-rogue-assassin.glb"
-	var anim_path := "res://assets/anim_generated/Assassin.res"
-	_model_scale = 0.94
+	var model_path := "res://assets/characters/ubc/Superhero_Male_FullBody.gltf"
+	var anim_path := "res://assets/anim_generated/UBC_Male.res"
+	_model_scale = 1.0
 	if gc != null:
 		var heroes: Dictionary = gc.HEROES as Dictionary
 		var fallback_cfg: Dictionary = heroes.get("Assassin", heroes["Knight"]) as Dictionary
@@ -462,29 +462,22 @@ func _mount_character_model() -> void:
 	vis.scale = Vector3.ONE * _model_scale
 	_character_root.add_child(vis)
 
+	const _CVH := preload("res://systems/character_visual_helper.gd")
 	var skel := _find_skeleton(vis)
-	if skel != null and anim_path != "" and ResourceLoader.exists(anim_path):
-		_anim_player = AnimationPlayer.new()
-		_anim_player.name = "SurvivalAnimPlayer"
-		vis.add_child(_anim_player)
-		_anim_player.root_node = NodePath("..")
-		var lib := load(anim_path) as AnimationLibrary
-		if lib != null:
-			_anim_player.add_animation_library("", lib.duplicate(false))
-			var looping := [
-				"Idle_A", "Idle_B", "Walking_A", "Walking_Backwards",
-				"Running_A", "Running_B", "Running_Strafe_Left", "Running_Strafe_Right",
-				"Jump_Idle", "UAL_Walk", "UAL_Sprint", "UAL_Sword_Idle"
-			]
-			for anim_name: StringName in _anim_player.get_animation_list():
-				var s := String(anim_name)
-				var anim := _anim_player.get_animation(anim_name)
-				if anim != null:
-					anim.loop_mode = Animation.LOOP_LINEAR if s in looping else Animation.LOOP_NONE
-			_build_animation_tree(vis)
-		_hand_r_attach = BoneAttachment3D.new()
-		_hand_r_attach.bone_name = "handslot.r"
-		skel.add_child(_hand_r_attach)
+	if skel != null:
+		if model_path.contains("/ubc/"):
+			_CVH.apply_medieval_ubc_appearance(vis, skel, hero_id)
+		if anim_path != "" and ResourceLoader.exists(anim_path):
+			_anim_player = AnimationPlayer.new()
+			_anim_player.name = "SurvivalAnimPlayer"
+			vis.add_child(_anim_player)
+			_anim_player.root_node = NodePath("..")
+			var lib := load(anim_path) as AnimationLibrary
+			if lib != null:
+				_anim_player.add_animation_library("", lib.duplicate(false))
+				_CVH.apply_loop_modes(_anim_player)
+				_build_animation_tree(vis)
+		_hand_r_attach = _CVH.create_hand_attachment(skel, true)
 
 	camera_manager.bind_character_visual(_character_root)
 
@@ -516,7 +509,12 @@ func _build_animation_tree(anim_host: Node3D) -> void:
 			bs2d.add_blend_point(an, pt["pos"] as Vector2)
 
 	var air_anim := AnimationNodeAnimation.new()
-	air_anim.animation = "Jump_Idle" if _anim_player.has_animation("Jump_Idle") else "Idle_A"
+	if _anim_player.has_animation("Jump_Loop"):
+		air_anim.animation = "Jump_Loop"
+	elif _anim_player.has_animation("Jump_Idle"):
+		air_anim.animation = "Jump_Idle"
+	else:
+		air_anim.animation = "Idle_A"
 
 	var air_blend := AnimationNodeBlend2.new()
 

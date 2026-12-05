@@ -37,14 +37,15 @@ func generate_chunk_data(
 	var dom_biome: BiomeData.BiomeId = terrain_data["dominant_biome"] as BiomeData.BiomeId
 	var dom_data := biome_manager.get_biome_data(dom_biome)
 
-	# 1. Trees (environmental forest foliage & solid trunk colliders)
+	# 1. Trees (dense tall medieval forest + Giant Ancient Landmark Trees; clear roads & settlements)
 	var tree_target := int(round(float(veg_config.max_trees_per_chunk) * dom_data.tree_density * veg_density_mult))
+	var giant_placed := false
 	for i in tree_target:
 		var lx := rng.randf_range(1.6, size - 1.6)
 		var lz := rng.randf_range(1.6, size - 1.6)
 		var wx := origin_x + lx
 		var wz := origin_z + lz
-		if absf(wx) < 5.0 and absf(wz) < 5.0:
+		if _is_settlement_or_road(wx, wz):
 			continue
 		var h := biome_manager.sample_height(wx, wz)
 		if h <= sea_level + 0.55:
@@ -52,23 +53,28 @@ func generate_chunk_data(
 		var bid := biome_manager.sample_biome_id(wx, wz, h)
 		if bid == BiomeData.BiomeId.LAKE or bid == BiomeData.BiomeId.RIVER or bid == BiomeData.BiomeId.BEACH:
 			continue
-		if _too_close(used_spots, Vector2(lx, lz), 3.4):
+		if _too_close(used_spots, Vector2(lx, lz), 3.6):
 			continue
 
 		var obj_id := "t_%d_%d_%d" % [cx, cz, i]
 		var tree_path := _pick_tree_for_biome(bid, rng)
-		var scale_v := rng.randf_range(0.85, 1.25)
-		if tree_path.contains("TwistedTree"):
-			scale_v = rng.randf_range(0.48, 0.65)
+		var is_giant := (not giant_placed and i == 0 and (bid == BiomeData.BiomeId.DENSE_FOREST or bid == BiomeData.BiomeId.MOUNTAIN) and ((absi(cx * 7 + cz * 13)) % 5 == 0))
+		var scale_v := rng.randf_range(1.30, 2.15)
+		if is_giant:
+			giant_placed = true
+			tree_path = VegetationConfig.TREES_FOREST[0] if bid == BiomeData.BiomeId.DENSE_FOREST else VegetationConfig.TREES_TWISTED[0]
+			scale_v = rng.randf_range(3.6, 4.6)
+		elif tree_path.contains("TwistedTree"):
+			scale_v = rng.randf_range(0.75, 1.15)
 		if destroyed_set.has(obj_id):
 			continue
 
-		var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * scale_v), Vector3(lx, h - 0.15, lz))
+		var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * scale_v), Vector3(lx, h - 0.18, lz))
 		_append_batch(multimesh_batches, tree_path, "tree", xf, obj_id)
 		solid_items.append({
 			"obj_id": obj_id,
 			"local_pos": Vector3(lx, h, lz),
-			"radius": 0.68 * scale_v,
+			"radius": 0.62 * scale_v,
 			"height": 4.2 * scale_v,
 		})
 		used_spots.append(Vector2(lx, lz))
@@ -80,6 +86,8 @@ func generate_chunk_data(
 		var lz := rng.randf_range(3.0, size - 3.0)
 		var wx := origin_x + lx
 		var wz := origin_z + lz
+		if _is_settlement_or_road(wx, wz):
+			continue
 		var h := biome_manager.sample_height(wx, wz)
 		if h <= sea_level + 0.8:
 			continue
@@ -89,7 +97,7 @@ func generate_chunk_data(
 		if destroyed_set.has(obj_id):
 			continue
 		var f_path := VegetationConfig.TREES_DEAD[rng.randi() % VegetationConfig.TREES_DEAD.size()]
-		var sc := rng.randf_range(0.45, 0.68)
+		var sc := rng.randf_range(0.50, 0.78)
 		var basis := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, deg_to_rad(86.0))
 		basis = basis.scaled(Vector3.ONE * sc)
 		var xf := Transform3D(basis, Vector3(lx, h + 0.32, lz))
@@ -109,6 +117,8 @@ func generate_chunk_data(
 		var lz := rng.randf_range(1.6, size - 1.6)
 		var wx := origin_x + lx
 		var wz := origin_z + lz
+		if _is_settlement_or_road(wx, wz):
+			continue
 		var h := biome_manager.sample_height(wx, wz)
 		if h < sea_level - 0.25:
 			continue
@@ -118,8 +128,8 @@ func generate_chunk_data(
 		if destroyed_set.has(obj_id):
 			continue
 		var r_path := VegetationConfig.ROCKS[rng.randi() % VegetationConfig.ROCKS.size()]
-		var sc := rng.randf_range(0.60, 1.25)
-		var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(lx, h - 0.12, lz))
+		var sc := rng.randf_range(0.70, 1.55)
+		var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(lx, h - 0.14, lz))
 		_append_batch(multimesh_batches, r_path, "prop", xf, obj_id)
 		solid_items.append({
 			"obj_id": obj_id,
@@ -136,11 +146,13 @@ func generate_chunk_data(
 		var lz := rng.randf_range(1.0, size - 1.0)
 		var wx := origin_x + lx
 		var wz := origin_z + lz
+		if _is_settlement_or_road(wx, wz):
+			continue
 		var h := biome_manager.sample_height(wx, wz)
 		if h <= sea_level + 0.35:
 			continue
 		var b_path := VegetationConfig.BUSHES[rng.randi() % VegetationConfig.BUSHES.size()]
-		var sc := rng.randf_range(0.22, 0.32) if b_path.contains("Fern") else rng.randf_range(0.70, 1.05)
+		var sc := rng.randf_range(0.24, 0.35) if b_path.contains("Fern") else rng.randf_range(0.75, 1.15)
 		var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(lx, h - 0.06, lz))
 		_append_batch(multimesh_batches, b_path, "prop", xf, "")
 
@@ -151,6 +163,8 @@ func generate_chunk_data(
 		var lz := rng.randf_range(0.6, size - 0.6)
 		var wx := origin_x + lx
 		var wz := origin_z + lz
+		if biome_manager.sample_road_factor(wx, wz) > 0.45 or Vector2(wx - 16.0, wz - 16.0).length() < 12.0:
+			continue
 		var h := biome_manager.sample_height(wx, wz)
 		if h <= sea_level + 0.65:
 			continue
@@ -170,6 +184,8 @@ func generate_chunk_data(
 		var lz := rng.randf_range(0.8, size - 0.8)
 		var wx := origin_x + lx
 		var wz := origin_z + lz
+		if biome_manager.sample_road_factor(wx, wz) > 0.50:
+			continue
 		var h := biome_manager.sample_height(wx, wz)
 		if h <= sea_level + 0.15:
 			continue
@@ -188,28 +204,29 @@ func generate_chunk_data(
 		var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(lx, h - 0.02, lz))
 		_append_batch(multimesh_batches, d_path, "grass", xf, "")
 
-	# 7. Landmark Structures for Cave & Abandoned Area biomes
+	# 7. Distant Landmark Watchtowers & Ancient Ruins (clear of Sanctuary Village & major roads)
 	var center_wx := origin_x + size * 0.5
 	var center_wz := origin_z + size * 0.5
 	var center_h := biome_manager.sample_height(center_wx, center_wz)
-	if dom_biome == BiomeData.BiomeId.CAVE and center_h > sea_level + 2.5:
-		structures.append({
-			"kind": "cave_arch",
-			"local_pos": Vector3(size * 0.5, center_h, size * 0.5),
-			"rot_y": rng.randf() * TAU,
-		})
-	elif dom_biome == BiomeData.BiomeId.ABANDONED_AREA and center_h > sea_level + 1.2:
-		structures.append({
-			"kind": "castle_keep" if rng.randf() < 0.45 else "abandoned_ruin",
-			"local_pos": Vector3(size * 0.5, center_h, size * 0.5),
-			"rot_y": rng.randf() * TAU,
-		})
-	elif dom_biome == BiomeData.BiomeId.MOUNTAIN and center_h > sea_level + 4.5 and (absi(cx) + absi(cz)) % 3 == 0:
-		structures.append({
-			"kind": "castle_keep",
-			"local_pos": Vector3(size * 0.5, center_h, size * 0.5),
-			"rot_y": rng.randf() * TAU,
-		})
+	if Vector2(center_wx - 16.0, center_wz - 16.0).length() > 54.0 and biome_manager.sample_road_factor(center_wx, center_wz) < 0.20:
+		if dom_biome == BiomeData.BiomeId.CAVE and center_h > sea_level + 2.5:
+			structures.append({
+				"kind": "cave_arch",
+				"local_pos": Vector3(size * 0.5, center_h, size * 0.5),
+				"rot_y": rng.randf() * TAU,
+			})
+		elif dom_biome == BiomeData.BiomeId.ABANDONED_AREA and center_h > sea_level + 1.2:
+			structures.append({
+				"kind": "castle_keep" if rng.randf() < 0.40 else "abandoned_ruin",
+				"local_pos": Vector3(size * 0.5, center_h, size * 0.5),
+				"rot_y": rng.randf() * TAU,
+			})
+		elif dom_biome == BiomeData.BiomeId.MOUNTAIN and center_h > sea_level + 6.5 and (absi(cx) + absi(cz)) % 4 == 0:
+			structures.append({
+				"kind": "castle_keep",
+				"local_pos": Vector3(size * 0.5, center_h, size * 0.5),
+				"rot_y": rng.randf() * TAU,
+			})
 
 	return {
 		"coord": Vector2i(cx, cz),
@@ -237,6 +254,21 @@ func _append_batch(batches: Dictionary, asset_path: String, category: String, xf
 		batches[asset_path] = {"category": category, "items": []}
 	var arr: Array = (batches[asset_path] as Dictionary)["items"]
 	arr.append({"transform": xf, "obj_id": obj_id})
+
+
+func _is_settlement_or_road(wx: float, wz: float) -> bool:
+	var p := Vector2(wx, wz)
+	if p.distance_to(Vector2(16.0, 16.0)) < 28.5:
+		return true
+	if p.distance_to(Vector2(-46.0, -44.0)) < 16.5:
+		return true
+	if p.distance_to(Vector2(46.0, -24.0)) < 14.5:
+		return true
+	if p.distance_to(Vector2(-58.0, -14.0)) < 9.5 or p.distance_to(Vector2(12.0, 62.0)) < 9.5:
+		return true
+	if biome_manager.sample_road_factor(wx, wz) > 0.35:
+		return true
+	return false
 
 
 func _too_close(spots: Array[Vector2], pt: Vector2, min_dist: float) -> bool:

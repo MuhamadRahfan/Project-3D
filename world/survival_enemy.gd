@@ -100,6 +100,36 @@ const ARCHETYPES: Dictionary = {
 		"windup": 0.52,
 		"is_boss": false,
 	},
+	"imp_fiend": {
+		"name": "Blight Imp",
+		"model": "res://assets/monsters/bestiary/Imp.glb",
+		"anim": "res://assets/anim_generated/Imp.res",
+		"weapon": "res://assets/weapons/dagger_B.gltf",
+		"hp": 66.0,
+		"speed": 5.2,
+		"damage": 15.0,
+		"exp": 48,
+		"gold": 20,
+		"scale": 0.96,
+		"reach": 2.25,
+		"windup": 0.28,
+		"is_boss": false,
+	},
+	"puglin_brute": {
+		"name": "Puglin Ravager",
+		"model": "res://assets/monsters/bestiary/Puglin.glb",
+		"anim": "res://assets/anim_generated/Puglin.res",
+		"weapon": "res://assets/weapons/hammer_A.gltf",
+		"hp": 145.0,
+		"speed": 3.4,
+		"damage": 24.0,
+		"exp": 85,
+		"gold": 36,
+		"scale": 1.62,
+		"reach": 2.75,
+		"windup": 0.50,
+		"is_boss": false,
+	},
 	"hollow_sentinel": {
 		"name": "Hollow Sentinel — Crypt Warden",
 		"model": "res://assets/enemies/Skeleton_Warrior.glb",
@@ -245,6 +275,7 @@ func _ensure_model(model_path: String, anim_path: String, weapon_path: String, s
 	_model_root.scale = Vector3.ONE * scale_val
 	add_child(_model_root)
 
+	const _CVH := preload("res://systems/character_visual_helper.gd")
 	var skel := _find_skeleton(_model_root)
 	if skel != null and anim_path != "" and ResourceLoader.exists(anim_path):
 		_anim_player = AnimationPlayer.new()
@@ -254,23 +285,12 @@ func _ensure_model(model_path: String, anim_path: String, weapon_path: String, s
 		var lib := load(anim_path) as AnimationLibrary
 		if lib != null:
 			_anim_player.add_animation_library("", lib.duplicate(false))
-			var loop_clips := [
-				"Skeletons_Idle", "Idle_A", "Idle_B",
-				"Skeletons_Walking", "Walking_A", "Running_A",
-				"UAL_Walk", "UAL_Sprint"
-			]
-			for an: StringName in _anim_player.get_animation_list():
-				var s := String(an)
-				var a := _anim_player.get_animation(an)
-				if a != null:
-					a.loop_mode = Animation.LOOP_LINEAR if s in loop_clips else Animation.LOOP_NONE
+			_CVH.apply_loop_modes(_anim_player)
 			_build_enemy_animation_tree()
 		if weapon_path != "" and ResourceLoader.exists(weapon_path):
-			var hand := BoneAttachment3D.new()
-			hand.bone_name = "handslot.r"
-			skel.add_child(hand)
+			var hand := _CVH.create_hand_attachment(skel, true)
 			var wsc := load(weapon_path) as PackedScene
-			if wsc != null:
+			if hand != null and wsc != null:
 				hand.add_child(wsc.instantiate())
 
 	_collect_meshes(_model_root, _meshes)
@@ -590,7 +610,7 @@ func _physics_process(delta: float) -> void:
 		if _telegraph_mat != null:
 			if _is_aoe_windup:
 				_telegraph_mat.albedo_color = Color(0.76, 0.22, 0.98, 0.78)
-			elif is_boss or archetype_id == "warrior" or archetype_id == "goblin_raider":
+			elif is_boss or archetype_id in ["warrior", "goblin_raider", "puglin_brute"]:
 				_telegraph_mat.albedo_color = Color(0.98, 0.28, 0.18, 0.74)
 			else:
 				_telegraph_mat.albedo_color = Color(0.98, 0.56, 0.18, 0.56)
@@ -599,6 +619,10 @@ func _physics_process(delta: float) -> void:
 func _pick_attack_clip() -> String:
 	var candidates: Array[String] = []
 	match archetype_id:
+		"imp_fiend":
+			candidates = ["Punch_Cross", "Punch_Jab", "Sword_Attack"]
+		"puglin_brute":
+			candidates = ["Sword_Attack", "Punch_Cross"]
 		"goblin":
 			candidates = ["Melee_Dualwield_Attack_Slice", "Melee_1H_Attack_Slice_Horizontal", "Melee_1H_Attack_Chop"]
 		"goblin_raider":

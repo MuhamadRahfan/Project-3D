@@ -81,7 +81,7 @@ func _build_sky_and_lights() -> void:
 	_sun_light.light_energy = 1.45
 	_sun_light.shadow_enabled = false
 	_sun_light.shadow_bias = 0.06
-	_sun_light.directional_shadow_max_distance = 75.0
+	_sun_light.directional_shadow_max_distance = 110.0
 	add_child(_sun_light)
 
 
@@ -174,8 +174,8 @@ func update_environment(delta: float, focus_pos: Vector3, current_biome: BiomeDa
 
 	var biome_fog := current_biome.fog_color if current_biome != null else Color(0.32, 0.36, 0.36)
 	var target_fog := biome_fog.lerp(sky_hor, 0.62)
-	var target_fog_d := (current_biome.fog_density if current_biome != null else 0.0062) * 1.18 + fog_boost
-	target_fog_d *= lerpf(1.0, 1.32, night_factor)
+	var target_fog_d := clampf((current_biome.fog_density if current_biome != null else 0.0042) * 0.92 + fog_boost * 0.72, 0.0018, 0.0085)
+	target_fog_d *= lerpf(1.0, 1.24, night_factor)
 	if _is_underwater:
 		target_fog = Color(0.05, 0.26, 0.34).lerp(Color(0.02, 0.10, 0.16), night_factor)
 		target_fog_d = 0.048

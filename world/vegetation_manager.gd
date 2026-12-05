@@ -205,93 +205,12 @@ func build_landmark_structure(struct_data: Dictionary) -> Node3D:
 		root.add_child(glow_mi)
 
 	elif kind == "abandoned_ruin":
-		# Abandoned stone foundation & weathered ruined walls
-		var floor_mi := MeshInstance3D.new()
-		var floor_mesh := BoxMesh.new()
-		floor_mesh.size = Vector3(8.5, 0.35, 7.5)
-		floor_mi.mesh = floor_mesh
-		floor_mi.position = Vector3(0.0, 0.1, 0.0)
-		floor_mi.material_override = _stone_mat
-		root.add_child(floor_mi)
-
-		var walls: Array[Dictionary] = [
-			{"pos": Vector3(-3.9, 1.5, 0.0), "size": Vector3(0.7, 3.0, 7.2)},
-			{"pos": Vector3(3.9, 1.1, -1.2), "size": Vector3(0.7, 2.2, 4.4)},
-			{"pos": Vector3(0.0, 1.7, -3.5), "size": Vector3(8.2, 3.4, 0.7)},
-		]
-		for w in walls:
-			var w_mi := MeshInstance3D.new()
-			var wm := BoxMesh.new()
-			wm.size = w["size"] as Vector3
-			w_mi.mesh = wm
-			w_mi.position = w["pos"] as Vector3
-			w_mi.material_override = _stone_mat
-			root.add_child(w_mi)
-			var wcs := CollisionShape3D.new()
-			var ws := BoxShape3D.new()
-			ws.size = wm.size
-			wcs.shape = ws
-			wcs.position = w_mi.position
-			body.add_child(wcs)
-
-		# Weathered supply crate inside ruin
-		var crate_mi := MeshInstance3D.new()
-		var cm := BoxMesh.new()
-		cm.size = Vector3(1.1, 0.9, 1.1)
-		crate_mi.mesh = cm
-		crate_mi.position = Vector3(1.4, 0.7, -1.4)
-		crate_mi.material_override = _wood_mat
-		root.add_child(crate_mi)
+		const _MB := preload("res://world/medieval_builder.gd")
+		_MB.build_ancient_ruins_landmark(root, Vector3.ZERO, 0.0, 125.0, 70.0)
 
 	elif kind == "castle_keep":
-		# Dark fantasy medieval watchtower keep & crenellated stone battlements
-		var plinth := MeshInstance3D.new()
-		var pm := BoxMesh.new()
-		pm.size = Vector3(10.0, 0.6, 10.0)
-		plinth.mesh = pm
-		plinth.position = Vector3(0.0, 0.2, 0.0)
-		plinth.material_override = _stone_mat
-		root.add_child(plinth)
-
-		var parts: Array[Dictionary] = [
-			{"pos": Vector3(-3.8, 3.2, -3.8), "size": Vector3(2.2, 6.4, 2.2)},
-			{"pos": Vector3(3.8, 3.2, -3.8), "size": Vector3(2.2, 6.4, 2.2)},
-			{"pos": Vector3(-3.8, 2.4, 3.8), "size": Vector3(2.0, 4.8, 2.0)},
-			{"pos": Vector3(3.8, 2.0, 3.8), "size": Vector3(2.0, 4.0, 2.0)},
-			{"pos": Vector3(0.0, 2.2, -4.1), "size": Vector3(6.2, 4.4, 1.0)},
-			{"pos": Vector3(-4.1, 1.9, 0.0), "size": Vector3(1.0, 3.8, 6.2)},
-			{"pos": Vector3(4.1, 1.5, -0.8), "size": Vector3(1.0, 3.0, 4.4)},
-		]
-		for pt in parts:
-			var mi := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			bm.size = pt["size"] as Vector3
-			mi.mesh = bm
-			mi.position = pt["pos"] as Vector3
-			mi.material_override = _stone_mat
-			root.add_child(mi)
-			var cs := CollisionShape3D.new()
-			var bs := BoxShape3D.new()
-			bs.size = bm.size
-			cs.shape = bs
-			cs.position = mi.position
-			body.add_child(cs)
-
-		var brazier := MeshInstance3D.new()
-		var fm := SphereMesh.new()
-		fm.radius = 0.36
-		fm.height = 0.62
-		fm.radial_segments = 8
-		fm.rings = 5
-		brazier.mesh = fm
-		brazier.position = Vector3(0.0, 1.0, 0.0)
-		var bmat := StandardMaterial3D.new()
-		bmat.albedo_color = Color(1.0, 0.60, 0.18)
-		bmat.emission_enabled = true
-		bmat.emission = Color(1.0, 0.45, 0.12)
-		bmat.emission_energy_multiplier = 2.4
-		brazier.material_override = bmat
-		root.add_child(brazier)
+		const _MB := preload("res://world/medieval_builder.gd")
+		_MB.build_watchtower(root, Vector3.ZERO, 0.0, 145.0, 75.0)
 
 	return root
 

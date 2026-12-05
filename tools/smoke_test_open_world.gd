@@ -645,13 +645,22 @@ func _initialize() -> void:
 	else:
 		print("[OK] Dark Fantasy Soulslike RPG Systems (Prologue, Leveling, Skill Tree, Essence Forge, Waystone Quests, Boss, Dungeons & v1/v2->v3 Save Migration) verified.")
 
-	# 15. Dark Fantasy Soulslike Direction, Skeletal Rigging, AnimationTree & Hitbox Sync Verification
-	var assassin_exists := ResourceLoader.exists("res://assets/heroes/hooded-rogue-assassin.glb")
-	var goblin_exists := ResourceLoader.exists("res://assets/enemies/fantasy-goblin.glb")
-	var assassin_anim_exists := ResourceLoader.exists("res://assets/anim_generated/Assassin.res")
-	var goblin_anim_exists := ResourceLoader.exists("res://assets/anim_generated/Goblin.res")
+	# 15. Medieval Dark Fantasy Overhaul: UBC + UAL, Bestiary Monsters, Medieval Village/Props, Hitbox Sync & Boss Landmarks
+	var ubc_male_exists := ResourceLoader.exists("res://assets/characters/ubc/Superhero_Male_FullBody.gltf")
+	var ubc_female_exists := ResourceLoader.exists("res://assets/characters/ubc/Superhero_Female_FullBody.gltf")
+	var ubc_male_anim_exists := ResourceLoader.exists("res://assets/anim_generated/UBC_Male.res")
+	var ubc_female_anim_exists := ResourceLoader.exists("res://assets/anim_generated/UBC_Female.res")
+	var imp_exists := ResourceLoader.exists("res://assets/monsters/bestiary/Imp.glb")
+	var puglin_exists := ResourceLoader.exists("res://assets/monsters/bestiary/Puglin.glb")
+	var imp_anim_exists := ResourceLoader.exists("res://assets/anim_generated/Imp.res")
+	var puglin_anim_exists := ResourceLoader.exists("res://assets/anim_generated/Puglin.res")
+	var medieval_assets_ok := (
+		ResourceLoader.exists("res://assets/medieval/village/Wall_Plaster_Straight.gltf")
+		and ResourceLoader.exists("res://assets/medieval/village/Roof_RoundTiles_4x4.gltf")
+		and ResourceLoader.exists("res://assets/medieval/props/Anvil.gltf")
+	)
 
-	# PlayerController mounts rigged hooded-rogue-assassin.glb with Skeleton3D, AnimationTree & BoneAttachment3D
+	# PlayerController mounts Universal Base Characters (Superhero_Male_FullBody.gltf) with Skeleton3D, AnimationTree & Hand Socket
 	var p_soul := PlayerController.new()
 	root.add_child(p_soul)
 	p_soul.setup_player(null, {
@@ -666,9 +675,9 @@ func _initialize() -> void:
 	var p_skel := p_soul._find_skeleton(p_soul._character_root)
 	var player_model_ok := (
 		p_soul.hero_id == "Assassin"
-		and assassin_anim_exists
+		and ubc_male_anim_exists and ubc_female_anim_exists
 		and p_skel != null
-		and p_skel.find_bone("handslot.r") != -1
+		and (p_skel.find_bone("hand_r") != -1 or p_skel.find_bone("handslot.r") != -1)
 		and p_soul._anim_player != null
 		and p_soul._anim_player.has_animation("Idle_A")
 		and p_soul._anim_player.has_animation("Running_A")
@@ -690,7 +699,7 @@ func _initialize() -> void:
 	root.add_child(wm_test)
 	var hbox_target := SurvivalEnemy.new()
 	root.add_child(hbox_target)
-	hbox_target.spawn_archetype(wm_test, Vector3(16.0, 5.0, 14.2), "goblin", 1, false)
+	hbox_target.spawn_archetype(wm_test, Vector3(16.0, 5.0, 14.2), "imp_fiend", 1, false)
 	wm_test._enemy_pool.append(hbox_target)
 	var hp_at_start: float = hbox_target.hp
 	p_soul._world_ref = wm_test
@@ -711,41 +720,48 @@ func _initialize() -> void:
 	p_soul.clear_lock_on()
 	p_soul._world_ref = null
 	hbox_target.queue_free()
+
+	# Verify old floating dungeon & portals are removed while Boss landmarks work
+	var dm_ov := DungeonManager.new()
+	root.add_child(dm_ov)
+	dm_ov.setup(wm_test)
+	var no_old_dungeon_ok := (not dm_ov.is_in_dungeon and dm_ov.find_nearby_portal(Vector3(46.0, 5.0, -24.0)) == "")
+	dm_ov.queue_free()
 	wm_test.queue_free()
 
-	# SurvivalEnemy mounts rigged fantasy-goblin.glb with Skeleton3D, AnimationTree & hitbox swing state
-	var gob := SurvivalEnemy.new()
-	root.add_child(gob)
-	var gob_defeated: Array[bool] = [false]
-	gob.defeated.connect(func(_e: SurvivalEnemy, _pos: Vector3): gob_defeated[0] = true)
-	gob.spawn_archetype(null, Vector3(18.0, 5.0, 18.0), "goblin", 2, false)
-	var gob_skel := gob._find_skeleton(gob._model_root)
-	var gob_lock_pt: Vector3 = gob.get_lock_on_point()
-	var gob_hp_before: float = gob.hp
-	gob.take_damage(25.0, Vector3.ZERO)
-	var gob_dmg_ok: bool = gob.hp < gob_hp_before
-	gob.take_damage(gob.max_hp + 50.0, Vector3.ZERO)
-	var goblin_enemy_ok: bool = (
-		gob.archetype_id == "goblin"
-		and goblin_anim_exists
-		and gob_skel != null
-		and gob_skel.find_bone("handslot.r") != -1
-		and gob._anim_player != null
-		and gob._anim_player.has_animation("Skeletons_Idle")
-		and gob._anim_tree != null
-		and gob._anim_tree.active
-		and gob_lock_pt.y > gob.global_position.y
-		and gob_dmg_ok
-		and gob.exp_reward > 0
-		and gob.gold_reward > 0
-		and gob_defeated[0]
+	# SurvivalEnemy mounts Bestiary Imp.glb & Puglin.glb with Skeleton3D, UAL AnimationTree & hitbox swing state
+	var imp := SurvivalEnemy.new()
+	root.add_child(imp)
+	var imp_defeated: Array[bool] = [false]
+	imp.defeated.connect(func(_e: SurvivalEnemy, _pos: Vector3): imp_defeated[0] = true)
+	imp.spawn_archetype(null, Vector3(18.0, 5.0, 18.0), "imp_fiend", 2, false)
+	var imp_skel := imp._find_skeleton(imp._model_root)
+	var imp_lock_pt: Vector3 = imp.get_lock_on_point()
+	var imp_hp_before: float = imp.hp
+	imp.take_damage(25.0, Vector3.ZERO)
+	var imp_dmg_ok: bool = imp.hp < imp_hp_before
+	imp.take_damage(imp.max_hp + 50.0, Vector3.ZERO)
+	var bestiary_enemy_ok: bool = (
+		imp.archetype_id == "imp_fiend"
+		and imp_anim_exists and puglin_anim_exists
+		and imp_skel != null
+		and (imp_skel.find_bone("hand_r") != -1 or imp_skel.find_bone("handslot.r") != -1)
+		and imp._anim_player != null
+		and imp._anim_player.has_animation("Idle_A")
+		and imp._anim_tree != null
+		and imp._anim_tree.active
+		and imp_lock_pt.y > imp.global_position.y
+		and imp_dmg_ok
+		and imp.exp_reward > 0
+		and imp.gold_reward > 0
+		and imp_defeated[0]
 	)
-	gob.queue_free()
+	imp.queue_free()
 
 	# Lock-On camera steering & screen projection API
 	var lock_dummy := SurvivalEnemy.new()
 	root.add_child(lock_dummy)
-	lock_dummy.spawn_archetype(null, Vector3(22.0, 5.0, 16.0), "goblin_raider", 1, false)
+	lock_dummy.spawn_archetype(null, Vector3(22.0, 5.0, 16.0), "puglin_brute", 1, false)
 	p_soul.camera_manager.set_lock_target(lock_dummy)
 	p_soul.camera_manager.update_rig(0.05, true, false, 0.0)
 	var lock_ok := p_soul.camera_manager.is_locked_on()
@@ -779,14 +795,15 @@ func _initialize() -> void:
 		and InputMap.has_action("heavy_attack")
 	)
 
-	if not (assassin_exists and goblin_exists and player_model_ok and roll_ok and hitbox_sync_ok and goblin_enemy_ok and lock_ok and attr_scaling_ok and way_ok):
-		push_error("Dark Fantasy Soulslike & Skeletal Animation test FAILED! assets=%s/%s pmodel=%s roll=%s hbox=%s gob=%s lock=%s scale=%s way=%s" % [
-			str(assassin_exists), str(goblin_exists), str(player_model_ok), str(roll_ok),
-			str(hitbox_sync_ok), str(goblin_enemy_ok), str(lock_ok), str(attr_scaling_ok), str(way_ok)
+	if not (ubc_male_exists and ubc_female_exists and imp_exists and puglin_exists and medieval_assets_ok and player_model_ok and roll_ok and hitbox_sync_ok and no_old_dungeon_ok and bestiary_enemy_ok and lock_ok and attr_scaling_ok and way_ok):
+		push_error("Medieval Dark Fantasy Overhaul test FAILED! ubc=%s/%s best=%s/%s med=%s pmodel=%s roll=%s hbox=%s nodung=%s imp=%s lock=%s scale=%s way=%s" % [
+			str(ubc_male_exists), str(ubc_female_exists), str(imp_exists), str(puglin_exists),
+			str(medieval_assets_ok), str(player_model_ok), str(roll_ok), str(hitbox_sync_ok),
+			str(no_old_dungeon_ok), str(bestiary_enemy_ok), str(lock_ok), str(attr_scaling_ok), str(way_ok)
 		])
 		ok = false
 	else:
-		print("[OK] Dark Fantasy Soulslike & Skeletal Animation System (Rigged Assassin & Goblin, AnimationTree, Hitbox Sync, Dodge Roll, Lock-On, Attributes & Scaling, Waystones) verified.")
+		print("[OK] Medieval Dark Fantasy Overhaul (UBC + UAL, Bestiary Imp/Puglin, Medieval Village/Props, Hitbox Sync, Dodge Roll, Lock-On, No Old Dungeon, Attributes & Scaling, Waystones) verified.")
 
 	cm.unload_all_chunks()
 	print("=== Smoke Test Complete (ok=%s) ===" % str(ok))
