@@ -190,7 +190,7 @@ func _initialize() -> void:
 					if bone_sub == "hips" or bone_sub == "root":
 						if absf(hips_ratio - 1.0) > 0.005:
 							for k in dst_anim.track_get_key_count(i):
-								var p: Vector3 = dst_anim.position_track_get_key_value(i, k)
+								var p: Vector3 = dst_anim.track_get_key_value(i, k) as Vector3
 								dst_anim.track_set_key_value(i, k, p * hips_ratio)
 					else:
 						# Preserve target character bone lengths instead of copying source rig translations
@@ -205,7 +205,7 @@ func _initialize() -> void:
 						var q_align_inv: Quaternion = q_align.inverse()
 						var q_src_rest_inv: Quaternion = q_src_rest.inverse()
 						for k in dst_anim.track_get_key_count(i):
-							var q_src_anim: Quaternion = dst_anim.rotation_track_get_key_value(i, k)
+							var q_src_anim: Quaternion = dst_anim.track_get_key_value(i, k) as Quaternion
 							var q_delta: Quaternion = q_src_rest_inv * q_src_anim
 							var q_dst_anim: Quaternion = (q_dst_rest * (q_align_inv * q_delta * q_align)).normalized()
 							dst_anim.track_set_key_value(i, k, q_dst_anim)
