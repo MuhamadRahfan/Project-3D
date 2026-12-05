@@ -737,7 +737,7 @@ func _initialize() -> void:
 	var hp_before_vig := s_stats.max_hp
 	var str_alloc_ok := s_stats.allocate_attribute("strength", s_equip, null)
 	var vig_alloc_ok := s_stats.allocate_attribute("vigor", s_equip, null)
-	var scaling_ok := (
+	var attr_scaling_ok := (
 		pts_before >= 2
 		and str_alloc_ok and vig_alloc_ok
 		and s_stats.attack > atk_before_str
@@ -753,10 +753,10 @@ func _initialize() -> void:
 		and InputMap.has_action("heavy_attack")
 	)
 
-	if not (assassin_exists and goblin_exists and player_model_ok and roll_ok and goblin_enemy_ok and lock_ok and scaling_ok and way_ok):
+	if not (assassin_exists and goblin_exists and player_model_ok and roll_ok and goblin_enemy_ok and lock_ok and attr_scaling_ok and way_ok):
 		push_error("Dark Fantasy Soulslike & Model Assignment test FAILED! assets=%s/%s pmodel=%s roll=%s gob=%s lock=%s scale=%s way=%s" % [
 			str(assassin_exists), str(goblin_exists), str(player_model_ok), str(roll_ok),
-			str(goblin_enemy_ok), str(lock_ok), str(scaling_ok), str(way_ok)
+			str(goblin_enemy_ok), str(lock_ok), str(attr_scaling_ok), str(way_ok)
 		])
 		ok = false
 	else:
