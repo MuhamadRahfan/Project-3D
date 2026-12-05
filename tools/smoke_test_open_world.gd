@@ -801,6 +801,18 @@ func _initialize() -> void:
 			str(medieval_assets_ok), str(player_model_ok), str(roll_ok), str(hitbox_sync_ok),
 			str(no_old_dungeon_ok), str(bestiary_enemy_ok), str(lock_ok), str(attr_scaling_ok), str(way_ok)
 		])
+		if not player_model_ok:
+			push_error("  pmodel detail: anims=%s/%s skel=%s ap=%s tree=%s hand=%s" % [
+				str(ubc_male_anim_exists), str(ubc_female_anim_exists), str(p_skel != null),
+				str(p_soul._anim_player != null if is_instance_valid(p_soul) else false),
+				str(p_soul._anim_tree != null and p_soul._anim_tree.active if is_instance_valid(p_soul) else false),
+				str(p_soul._hand_r_attach != null if is_instance_valid(p_soul) else false)
+			])
+		if not bestiary_enemy_ok:
+			push_error("  imp detail: anims=%s/%s skel=%s pt_y=%.2f dmg=%s def=%s" % [
+				str(imp_anim_exists), str(puglin_anim_exists), str(imp_skel != null),
+				imp_lock_pt.y, str(imp_dmg_ok), str(imp_defeated[0])
+			])
 		ok = false
 	else:
 		print("[OK] Medieval Dark Fantasy Overhaul (UBC + UAL, Bestiary Imp/Puglin, Medieval Village/Props, Hitbox Sync, Dodge Roll, Lock-On, No Old Dungeon, Attributes & Scaling, Waystones) verified.")

@@ -1118,9 +1118,11 @@ func _process_active_attack(delta: float) -> void:
 		var specialty: String = String(_active_attack["specialty"])
 		var dmg: float = float(_active_attack["dmg"])
 		var reach: float = float(_active_attack["reach"])
+		var self_pos: Vector3 = global_position if is_inside_tree() else position
 		var aim_dir: Vector3 = camera_manager.get_aim_direction()
 		if _locked_target != null and is_instance_valid(_locked_target):
-			var to_locked := _locked_target.global_position - global_position
+			var tgt_pos: Vector3 = (_locked_target as Node3D).global_position if _locked_target.is_inside_tree() else (_locked_target as Node3D).position
+			var to_locked := tgt_pos - self_pos
 			if to_locked.length_squared() > 0.05:
 				aim_dir = to_locked.normalized()
 
@@ -1128,19 +1130,19 @@ func _process_active_attack(delta: float) -> void:
 			_active_attack["vfx_fired"] = true
 			_play_sfx("swing", -1.6 if force_heavy else (-3.0 if is_heavy else -4.5), 0.12)
 			if _world_ref.has_method("spawn_swing_vfx") and specialty != "empty":
-				_world_ref.spawn_swing_vfx(global_position, aim_dir, is_heavy, 3 if force_heavy else int(_active_attack["combo_step"]))
+				_world_ref.spawn_swing_vfx(self_pos, aim_dir, is_heavy, 3 if force_heavy else int(_active_attack["combo_step"]))
 
 		var hit_targets: Dictionary = _active_attack["hit_targets"] as Dictionary
 		var hit_enemy := false
 		if bool(_active_attack["skill_cleave"]):
 			if _world_ref.has_method("try_attack_dungeon_enemies") and _world_ref.get("dungeon_manager") != null and _world_ref.dungeon_manager.is_in_dungeon:
-				hit_enemy = bool(_world_ref.dungeon_manager.try_attack_dungeon_enemies(global_position, Vector3.FORWARD, reach, dmg, true, true, hit_targets))
+				hit_enemy = bool(_world_ref.dungeon_manager.try_attack_dungeon_enemies(self_pos, Vector3.FORWARD, reach, dmg, true, true, hit_targets))
 			elif _world_ref.has_method("try_skill_cleave_enemies") and hit_targets.is_empty():
-				hit_enemy = bool(_world_ref.call("try_skill_cleave_enemies", global_position, reach, dmg))
+				hit_enemy = bool(_world_ref.call("try_skill_cleave_enemies", self_pos, reach, dmg))
 				if hit_enemy:
 					hit_targets[-1] = true
 		else:
-			hit_enemy = bool(_world_ref.try_manual_attack_enemies(global_position, aim_dir, reach, dmg, is_heavy or is_crit, hit_targets))
+			hit_enemy = bool(_world_ref.try_manual_attack_enemies(self_pos, aim_dir, reach, dmg, is_heavy or is_crit, hit_targets))
 
 		if hit_enemy:
 			if not bool(_active_attack["any_hit"]):

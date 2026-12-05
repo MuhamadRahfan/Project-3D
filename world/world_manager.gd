@@ -574,7 +574,8 @@ func try_manual_attack_enemies(origin: Vector3, aim_dir: Vector3, reach: float, 
 		var eid := e.get_instance_id()
 		if hit_exclude.has(eid):
 			continue
-		var diff := e.global_position - origin
+		var e_pos: Vector3 = e.global_position if e.is_inside_tree() else e.position
+		var diff := e_pos - origin
 		var d := diff.length()
 		var extra := 1.15 if e.is_boss else 0.65
 		if d <= reach + extra:
@@ -583,7 +584,7 @@ func try_manual_attack_enemies(origin: Vector3, aim_dir: Vector3, reach: float, 
 				hit_exclude[eid] = true
 				e.take_damage(dmg, dir_to_e * (11.0 if is_heavy else 7.5))
 				if vfx_manager != null:
-					vfx_manager.spawn_combat_hit(e.global_position, is_heavy)
+					vfx_manager.spawn_combat_hit(e_pos, is_heavy)
 				hit_any = true
 	return hit_any
 

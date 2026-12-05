@@ -195,6 +195,8 @@ func update_environment(delta: float, focus_pos: Vector3, current_biome: BiomeDa
 		_sky_mat.sky_top_color = _sky_mat.sky_top_color.lerp(sky_top, st)
 		_sky_mat.sky_horizon_color = _sky_mat.sky_horizon_color.lerp(sky_hor, st)
 		_sky_mat.ground_horizon_color = _sky_mat.ground_horizon_color.lerp(target_fog, st)
+	if _world_env == null or _sun_light == null:
+		return
 	_world_env.fog_light_color = _world_env.fog_light_color.lerp(target_fog, lt)
 	_world_env.fog_density = lerpf(_world_env.fog_density, target_fog_d, lt)
 	_world_env.ambient_light_color = _world_env.ambient_light_color.lerp(target_amb, lt)
