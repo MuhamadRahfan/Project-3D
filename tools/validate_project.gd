@@ -10,7 +10,6 @@ const SCRIPTS_TO_CHECK: Array[String] = [
 	"res://systems/vfx_manager.gd",
 	"res://systems/control_settings.gd",
 	"res://systems/game_settings.gd",
-	"res://systems/world_registry.gd",
 	"res://systems/game_session.gd",
 	"res://world/biome_manager.gd",
 	"res://world/terrain_generator.gd",
@@ -38,8 +37,6 @@ const SCRIPTS_TO_CHECK: Array[String] = [
 	"res://ui/menu_theme.gd",
 	"res://ui/menu_background_3d.gd",
 	"res://ui/MainMenu.gd",
-	"res://ui/world_select.gd",
-	"res://ui/create_world.gd",
 	"res://ui/settings_menu.gd",
 	"res://ui/loading_screen.gd",
 	"res://scripts/game_config.gd",
@@ -57,8 +54,6 @@ const SHADERS_TO_CHECK: Array[String] = [
 
 const SCENES_TO_CHECK: Array[String] = [
 	"res://scenes/MainMenu.tscn",
-	"res://scenes/WorldSelect.tscn",
-	"res://scenes/CreateWorld.tscn",
 	"res://scenes/Settings.tscn",
 	"res://scenes/LoadingScreen.tscn",
 	"res://scenes/Main.tscn",

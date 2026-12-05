@@ -237,8 +237,6 @@ static func ensure_input_map() -> void:
 		"lock_on": [KEY_T],
 		"heavy_attack": [KEY_H],
 		"quick_eat": [KEY_F],
-		"quick_campfire": [KEY_B],
-		"quick_shelter": [KEY_G],
 		"quick_save": [KEY_F5],
 		"hotbar_1": [KEY_1],
 		"hotbar_2": [KEY_2],

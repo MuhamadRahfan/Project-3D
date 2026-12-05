@@ -37,7 +37,7 @@ func generate_chunk_data(
 	var dom_biome: BiomeData.BiomeId = terrain_data["dominant_biome"] as BiomeData.BiomeId
 	var dom_data := biome_manager.get_biome_data(dom_biome)
 
-	# 1. Trees (multi-tree variation, harvestable wood)
+	# 1. Trees (environmental forest foliage & solid trunk colliders)
 	var tree_target := int(round(float(veg_config.max_trees_per_chunk) * dom_data.tree_density * veg_density_mult))
 	for i in tree_target:
 		var lx := rng.randf_range(1.6, size - 1.6)
@@ -67,13 +67,9 @@ func generate_chunk_data(
 		_append_batch(multimesh_batches, tree_path, "tree", xf, obj_id)
 		solid_items.append({
 			"obj_id": obj_id,
-			"asset_path": tree_path,
-			"batch_idx": (multimesh_batches[tree_path]["items"] as Array).size() - 1,
 			"local_pos": Vector3(lx, h, lz),
 			"radius": 0.68 * scale_v,
 			"height": 4.2 * scale_v,
-			"resource_kind": "wood",
-			"hp": 3,
 		})
 		used_spots.append(Vector2(lx, lz))
 
@@ -100,17 +96,13 @@ func generate_chunk_data(
 		_append_batch(multimesh_batches, f_path, "prop", xf, obj_id)
 		solid_items.append({
 			"obj_id": obj_id,
-			"asset_path": f_path,
-			"batch_idx": (multimesh_batches[f_path]["items"] as Array).size() - 1,
 			"local_pos": Vector3(lx, h, lz),
 			"radius": 1.15,
 			"height": 1.1,
-			"resource_kind": "wood",
-			"hp": 2,
 		})
 		used_spots.append(Vector2(lx, lz))
 
-	# 3. Rocks (harvestable stone / ore in Cave & Mountain)
+	# 3. Rocks & Boulders (environmental terrain detail & solid colliders)
 	var rock_target := int(round(float(veg_config.max_rocks_per_chunk) * dom_data.rock_density * veg_density_mult))
 	for i in rock_target:
 		var lx := rng.randf_range(1.6, size - 1.6)
@@ -125,21 +117,15 @@ func generate_chunk_data(
 		var obj_id := "r_%d_%d_%d" % [cx, cz, i]
 		if destroyed_set.has(obj_id):
 			continue
-		var bid := biome_manager.sample_biome_id(wx, wz, h)
 		var r_path := VegetationConfig.ROCKS[rng.randi() % VegetationConfig.ROCKS.size()]
 		var sc := rng.randf_range(0.60, 1.25)
 		var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(lx, h - 0.12, lz))
 		_append_batch(multimesh_batches, r_path, "prop", xf, obj_id)
-		var res_k := "ore" if (bid == BiomeData.BiomeId.CAVE or bid == BiomeData.BiomeId.MOUNTAIN) else "stone"
 		solid_items.append({
 			"obj_id": obj_id,
-			"asset_path": r_path,
-			"batch_idx": (multimesh_batches[r_path]["items"] as Array).size() - 1,
 			"local_pos": Vector3(lx, h, lz),
 			"radius": 1.15 * sc,
 			"height": 1.8 * sc,
-			"resource_kind": res_k,
-			"hp": 3,
 		})
 		used_spots.append(Vector2(lx, lz))
 

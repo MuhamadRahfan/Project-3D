@@ -25,8 +25,7 @@ const WEAPON_CATALOG: Dictionary = {
 		"crit": 0.02,
 		"reach": 0.15,
 		"craft_gold": 35,
-		"craft_ore": 1,
-		"craft_wood": 1,
+		"craft_essence": 0,
 		"desc": "Starter adventurer blade given in Bonefall Sanctuary.",
 		"accent": Color(0.80, 0.85, 0.90),
 	},
@@ -42,43 +41,40 @@ const WEAPON_CATALOG: Dictionary = {
 		"crit": 0.08,
 		"reach": -0.1,
 		"craft_gold": 45,
-		"craft_ore": 1,
-		"craft_wood": 1,
+		"craft_essence": 0,
 		"desc": "Swift iron dagger with elevated critical strike chance.",
 		"accent": Color(0.76, 0.86, 0.88),
 	},
 	"axe_A": {
 		"id": "axe_A",
-		"name": "Woodsman Hatchet",
+		"name": "Raider Hatchet",
 		"short_name": "Hatchet",
 		"rarity": "Common",
 		"icon": "axe",
-		"specialty": "wood",
+		"specialty": "combat",
 		"model_path": "res://assets/weapons/axe_A.gltf",
 		"attack": 16.0,
 		"crit": 0.02,
 		"reach": 0.2,
 		"craft_gold": 50,
-		"craft_ore": 1,
-		"craft_wood": 2,
-		"desc": "Heavy cleaving hatchet; bonus hardwood material drops.",
+		"craft_essence": 1,
+		"desc": "Heavy cleaving battle hatchet favored by Grove raiders.",
 		"accent": Color(0.88, 0.72, 0.44),
 	},
 	"hammer_A": {
 		"id": "hammer_A",
-		"name": "Iron Pickaxe",
-		"short_name": "Pickaxe",
+		"name": "Iron Warhammer",
+		"short_name": "Warhammer",
 		"rarity": "Common",
-		"icon": "pickaxe",
-		"specialty": "stone",
+		"icon": "axe",
+		"specialty": "combat",
 		"model_path": "res://assets/weapons/hammer_A.gltf",
-		"attack": 15.0,
-		"crit": 0.02,
-		"reach": 0.2,
+		"attack": 17.0,
+		"crit": 0.03,
+		"reach": 0.25,
 		"craft_gold": 55,
-		"craft_ore": 2,
-		"craft_wood": 2,
-		"desc": "Sturdy mining warpick; bonus Iron Ore & Runestone drops.",
+		"craft_essence": 1,
+		"desc": "Crushing iron warhammer built to shatter shields and bones.",
 		"accent": Color(0.74, 0.80, 0.88),
 	},
 	"sword_B": {
@@ -93,8 +89,7 @@ const WEAPON_CATALOG: Dictionary = {
 		"crit": 0.05,
 		"reach": 0.3,
 		"craft_gold": 95,
-		"craft_ore": 3,
-		"craft_wood": 2,
+		"craft_essence": 2,
 		"desc": "Balanced steel broadsword forged for frontline combat.",
 		"accent": Color(0.38, 0.76, 1.0),
 	},
@@ -104,14 +99,13 @@ const WEAPON_CATALOG: Dictionary = {
 		"short_name": "War Axe",
 		"rarity": "Rare",
 		"icon": "axe",
-		"specialty": "wood",
+		"specialty": "combat",
 		"model_path": "res://assets/weapons/axe_B.gltf",
 		"attack": 24.0,
 		"crit": 0.04,
 		"reach": 0.35,
 		"craft_gold": 110,
-		"craft_ore": 3,
-		"craft_wood": 3,
+		"craft_essence": 2,
 		"desc": "Brutal twin-edge waraxe prized by Grove vanguard fighters.",
 		"accent": Color(0.92, 0.68, 0.34),
 	},
@@ -127,8 +121,7 @@ const WEAPON_CATALOG: Dictionary = {
 		"crit": 0.06,
 		"reach": 0.75,
 		"craft_gold": 115,
-		"craft_ore": 3,
-		"craft_wood": 4,
+		"craft_essence": 2,
 		"desc": "Extended polearm keeping undead foes at safe distance.",
 		"accent": Color(0.42, 0.84, 0.68),
 	},
@@ -144,8 +137,7 @@ const WEAPON_CATALOG: Dictionary = {
 		"crit": 0.14,
 		"reach": 0.1,
 		"craft_gold": 120,
-		"craft_ore": 4,
-		"craft_wood": 1,
+		"craft_essence": 2,
 		"desc": "Razor-edged assassin blade with lethal critical precision.",
 		"accent": Color(0.58, 0.76, 1.0),
 	},
@@ -161,8 +153,7 @@ const WEAPON_CATALOG: Dictionary = {
 		"crit": 0.07,
 		"reach": 0.4,
 		"craft_gold": 150,
-		"craft_ore": 5,
-		"craft_wood": 2,
+		"craft_essence": 3,
 		"desc": "Ancient steel etched with glowing Sanctuary runes.",
 		"accent": Color(0.42, 0.82, 1.0),
 	},
@@ -178,8 +169,7 @@ const WEAPON_CATALOG: Dictionary = {
 		"crit": 0.09,
 		"reach": 0.55,
 		"craft_gold": 240,
-		"craft_ore": 7,
-		"craft_wood": 3,
+		"craft_essence": 4,
 		"desc": "Radiant greatsword tempered to purge Crypt guardians.",
 		"accent": Color(0.82, 0.48, 1.0),
 	},
@@ -189,14 +179,13 @@ const WEAPON_CATALOG: Dictionary = {
 		"short_name": "Titan Axe",
 		"rarity": "Epic",
 		"icon": "axe",
-		"specialty": "wood",
+		"specialty": "combat",
 		"model_path": "res://assets/weapons/axe_C.gltf",
 		"attack": 36.0,
 		"crit": 0.06,
 		"reach": 0.55,
 		"craft_gold": 255,
-		"craft_ore": 8,
-		"craft_wood": 4,
+		"craft_essence": 4,
 		"desc": "Colossal dungeon-forged greataxe with shattering cleave.",
 		"accent": Color(0.84, 0.46, 0.98),
 	},
@@ -212,8 +201,7 @@ const WEAPON_CATALOG: Dictionary = {
 		"crit": 0.14,
 		"reach": 0.7,
 		"craft_gold": 420,
-		"craft_ore": 12,
-		"craft_wood": 6,
+		"craft_essence": 6,
 		"desc": "Legendary relic blade of Bonefall Grove's ancient wardens.",
 		"accent": Color(1.0, 0.80, 0.24),
 	},
@@ -229,8 +217,7 @@ const WEAPON_CATALOG: Dictionary = {
 		"crit": 0.10,
 		"reach": 0.85,
 		"craft_gold": 440,
-		"craft_ore": 12,
-		"craft_wood": 8,
+		"craft_essence": 6,
 		"desc": "Masterwork boss-slaying halberd of unmatched reach and force.",
 		"accent": Color(1.0, 0.76, 0.22),
 	},
@@ -252,8 +239,7 @@ const ARMOR_CATALOG: Dictionary = {
 		"defense": 1.0,
 		"max_hp": 0.0,
 		"craft_gold": 0,
-		"craft_ore": 0,
-		"craft_wood": 0,
+		"craft_essence": 0,
 		"desc": "Humble traveler attire worn at the start of the journey.",
 		"accent": Color(0.76, 0.78, 0.74),
 	},
@@ -264,8 +250,7 @@ const ARMOR_CATALOG: Dictionary = {
 		"defense": 5.0,
 		"max_hp": 25.0,
 		"craft_gold": 55,
-		"craft_ore": 1,
-		"craft_wood": 2,
+		"craft_essence": 1,
 		"desc": "Reinforced scout leather offering nimble protection.",
 		"accent": Color(0.76, 0.56, 0.34),
 	},
@@ -276,9 +261,8 @@ const ARMOR_CATALOG: Dictionary = {
 		"defense": 11.0,
 		"max_hp": 60.0,
 		"craft_gold": 125,
-		"craft_ore": 4,
-		"craft_wood": 3,
-		"desc": "Interlocking iron rings braced with hardwood plates.",
+		"craft_essence": 2,
+		"desc": "Interlocking iron rings forged for dark forest skirmishes.",
 		"accent": Color(0.42, 0.78, 0.96),
 	},
 	"knight_plate": {
@@ -288,8 +272,7 @@ const ARMOR_CATALOG: Dictionary = {
 		"defense": 18.0,
 		"max_hp": 110.0,
 		"craft_gold": 230,
-		"craft_ore": 7,
-		"craft_wood": 3,
+		"craft_essence": 4,
 		"desc": "Heavy dungeon-tempered steel forged for boss encounters.",
 		"accent": Color(0.80, 0.46, 1.0),
 	},
@@ -300,8 +283,7 @@ const ARMOR_CATALOG: Dictionary = {
 		"defense": 28.0,
 		"max_hp": 180.0,
 		"craft_gold": 390,
-		"craft_ore": 11,
-		"craft_wood": 6,
+		"craft_essence": 6,
 		"desc": "Mythic enchanted armor blessed by the Ancient Sanctuary.",
 		"accent": Color(1.0, 0.80, 0.24),
 	},
@@ -313,22 +295,22 @@ var equipped_weapon_id: String = ""
 var equipped_armor_id: String = "adventurer_tunic"
 var weapon_upgrades: Dictionary = {} # weapon_id -> int (0..5)
 var armor_upgrades: Dictionary = {} # armor_id -> int (0..5)
-var gold: int = 15
+var gold: int = 25
 var monster_essence: int = 0
-var potions: int = 0
+var potions: int = 2
 
 
 func reset_new_adventurer() -> void:
-	# Authentic RPG start: simple traveler tunic, no free weapons yet!
+	# Authentic Soulslike RPG start: simple traveler tunic & 2 Crimson Flasks, no free weapons yet!
 	owned_weapons.clear()
 	owned_armors.assign(["adventurer_tunic"])
 	equipped_weapon_id = ""
 	equipped_armor_id = "adventurer_tunic"
 	weapon_upgrades.clear()
 	armor_upgrades.clear()
-	gold = 15
+	gold = 25
 	monster_essence = 0
-	potions = 0
+	potions = 2
 	equipment_changed.emit()
 	currency_changed.emit(gold, monster_essence, potions)
 
@@ -522,12 +504,11 @@ func get_armor_display_name(armor_id: String) -> String:
 func get_upgrade_cost(current_lvl: int) -> Dictionary:
 	return {
 		"gold": 40 + current_lvl * 35,
-		"ore": 1 + current_lvl,
 		"essence": current_lvl,
 	}
 
 
-func upgrade_weapon(weapon_id: String, avail_ore: int) -> Dictionary:
+func upgrade_weapon(weapon_id: String, _legacy_ore: int = 0) -> Dictionary:
 	if not has_weapon(weapon_id):
 		return {"ok": false, "msg": "Weapon not owned!"}
 	var cur := get_weapon_upgrade_level(weapon_id)
@@ -535,10 +516,9 @@ func upgrade_weapon(weapon_id: String, avail_ore: int) -> Dictionary:
 		return {"ok": false, "msg": "Weapon is already at Max (+5)!"}
 	var cost := get_upgrade_cost(cur)
 	var need_g: int = int(cost["gold"])
-	var need_ore: int = int(cost["ore"])
 	var need_ess: int = int(cost["essence"])
-	if gold < need_g or avail_ore < need_ore or monster_essence < need_ess:
-		return {"ok": false, "msg": "Need %dG, %d Ore%s" % [need_g, need_ore, (", %d Essence" % need_ess) if need_ess > 0 else ""]}
+	if gold < need_g or monster_essence < need_ess:
+		return {"ok": false, "msg": "Need %dG%s" % [need_g, (", %d Essence" % need_ess) if need_ess > 0 else ""]}
 	gold -= need_g
 	monster_essence -= need_ess
 	weapon_upgrades[weapon_id] = cur + 1
@@ -546,13 +526,13 @@ func upgrade_weapon(weapon_id: String, avail_ore: int) -> Dictionary:
 	currency_changed.emit(gold, monster_essence, potions)
 	return {
 		"ok": true,
-		"spent_ore": need_ore,
+		"spent_essence": need_ess,
 		"new_level": cur + 1,
 		"msg": "Tempered %s!" % get_weapon_display_name(weapon_id),
 	}
 
 
-func upgrade_armor(armor_id: String, avail_ore: int) -> Dictionary:
+func upgrade_armor(armor_id: String, _legacy_ore: int = 0) -> Dictionary:
 	if not has_armor(armor_id):
 		return {"ok": false, "msg": "Armor not owned!"}
 	var cur := get_armor_upgrade_level(armor_id)
@@ -560,10 +540,9 @@ func upgrade_armor(armor_id: String, avail_ore: int) -> Dictionary:
 		return {"ok": false, "msg": "Armor is already at Max (+5)!"}
 	var cost := get_upgrade_cost(cur)
 	var need_g: int = int(cost["gold"])
-	var need_ore: int = int(cost["ore"])
 	var need_ess: int = int(cost["essence"])
-	if gold < need_g or avail_ore < need_ore or monster_essence < need_ess:
-		return {"ok": false, "msg": "Need %dG, %d Ore%s" % [need_g, need_ore, (", %d Essence" % need_ess) if need_ess > 0 else ""]}
+	if gold < need_g or monster_essence < need_ess:
+		return {"ok": false, "msg": "Need %dG%s" % [need_g, (", %d Essence" % need_ess) if need_ess > 0 else ""]}
 	gold -= need_g
 	monster_essence -= need_ess
 	armor_upgrades[armor_id] = cur + 1
@@ -571,44 +550,44 @@ func upgrade_armor(armor_id: String, avail_ore: int) -> Dictionary:
 	currency_changed.emit(gold, monster_essence, potions)
 	return {
 		"ok": true,
-		"spent_ore": need_ore,
+		"spent_essence": need_ess,
 		"new_level": cur + 1,
 		"msg": "Reinforced %s!" % get_armor_display_name(armor_id),
 	}
 
 
-func craft_weapon(weapon_id: String, avail_ore: int, avail_wood: int) -> Dictionary:
+func craft_weapon(weapon_id: String, _legacy_ore: int = 0, _legacy_wood: int = 0) -> Dictionary:
 	if not WEAPON_CATALOG.has(weapon_id):
 		return {"ok": false, "msg": "Unknown weapon"}
 	if has_weapon(weapon_id):
 		return {"ok": false, "msg": "Already owned!"}
 	var cfg: Dictionary = WEAPON_CATALOG[weapon_id] as Dictionary
 	var ng: int = int(cfg["craft_gold"])
-	var no: int = int(cfg["craft_ore"])
-	var nw: int = int(cfg["craft_wood"])
-	if gold < ng or avail_ore < no or avail_wood < nw:
-		return {"ok": false, "msg": "Need %dG, %d Ore, %d Wood" % [ng, no, nw]}
+	var ness: int = int(cfg.get("craft_essence", 0))
+	if gold < ng or monster_essence < ness:
+		return {"ok": false, "msg": "Need %dG%s" % [ng, (", %d Essence" % ness) if ness > 0 else ""]}
 	gold -= ng
+	monster_essence -= ness
 	grant_weapon(weapon_id, true)
 	currency_changed.emit(gold, monster_essence, potions)
-	return {"ok": true, "spent_ore": no, "spent_wood": nw, "msg": "Forged %s!" % String(cfg["name"])}
+	return {"ok": true, "spent_essence": ness, "msg": "Forged %s!" % String(cfg["name"])}
 
 
-func craft_armor(armor_id: String, avail_ore: int, avail_wood: int) -> Dictionary:
+func craft_armor(armor_id: String, _legacy_ore: int = 0, _legacy_wood: int = 0) -> Dictionary:
 	if not ARMOR_CATALOG.has(armor_id):
 		return {"ok": false, "msg": "Unknown armor"}
 	if has_armor(armor_id):
 		return {"ok": false, "msg": "Already owned!"}
 	var cfg: Dictionary = ARMOR_CATALOG[armor_id] as Dictionary
 	var ng: int = int(cfg["craft_gold"])
-	var no: int = int(cfg["craft_ore"])
-	var nw: int = int(cfg["craft_wood"])
-	if gold < ng or avail_ore < no or avail_wood < nw:
-		return {"ok": false, "msg": "Need %dG, %d Ore, %d Wood" % [ng, no, nw]}
+	var ness: int = int(cfg.get("craft_essence", 0))
+	if gold < ng or monster_essence < ness:
+		return {"ok": false, "msg": "Need %dG%s" % [ng, (", %d Essence" % ness) if ness > 0 else ""]}
 	gold -= ng
+	monster_essence -= ness
 	grant_armor(armor_id, true)
 	currency_changed.emit(gold, monster_essence, potions)
-	return {"ok": true, "spent_ore": no, "spent_wood": nw, "msg": "Forged & Equipped %s!" % String(cfg["name"])}
+	return {"ok": true, "spent_essence": ness, "msg": "Forged & Equipped %s!" % String(cfg["name"])}
 
 
 func add_gold(amount: int) -> void:

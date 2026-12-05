@@ -11,11 +11,8 @@ signal swap_weapon_pressed
 signal hotbar_slot_selected(index: int)
 signal hotbar_item_assigned(slot_index: int, item_id: String)
 signal eat_pressed
-signal build_campfire_pressed
-signal build_shelter_pressed
 signal save_requested
 signal load_requested
-signal new_seed_requested(new_seed: int)
 signal preset_selected(preset_name: String)
 signal weather_cycle_requested
 signal control_settings_changed(settings: ControlSettings)
@@ -68,7 +65,7 @@ var _rpg_level: int = 1
 var _rpg_gold: int = 0
 var _rpg_potions: int = 0
 var _rpg_sp: int = 0
-var _last_inv_counts: Vector4i = Vector4i(0, 0, 0, 0)
+var _rpg_essence: int = 0
 var _level_badge: Label = null
 var _rpg_btn: Button = null
 var _weapon_row: HBoxContainer = null
@@ -117,7 +114,6 @@ var _env_label: Label = null
 var _coords_label: Label = null
 var _res_panel: PanelContainer = null
 var _res_label: Label = null
-var _last_res_total: int = -1
 var _cam_btn: Button = null
 var _toast_label: Label = null
 var _toast_timer: float = 0.0
@@ -136,7 +132,6 @@ var _underwater_phase: float = 0.0
 var _menu_overlay: ColorRect = null
 var _menu_panel: PanelContainer = null
 var _menu_tween: Tween = null
-var _seed_input: LineEdit = null
 var _preset_label: Label = null
 var _weather_btn: Button = null
 var _mute_btn: Button = null
@@ -173,8 +168,6 @@ func ensure_built() -> void:
 
 func bind_world(world: Node) -> void:
 	_world_ref = world
-	if _seed_input != null and world != null and world.save_system != null:
-		_seed_input.text = str(world.save_system.world_seed)
 	if _preset_label != null and world != null and world.performance_manager != null:
 		_preset_label.text = "Graphics Preset: " + world.performance_manager.get_preset_name()
 
@@ -652,7 +645,7 @@ func _build_hud() -> void:
 	_res_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_res_label.add_theme_font_size_override("font_size", 13)
 	_res_label.add_theme_color_override("font_color", Color(0.95, 0.88, 0.62))
-	_res_label.text = "Gold: 0  Potions: 0\nOre: 0  Herbs: 1"
+	_res_label.text = "Gold: 0  •  Essence: 0\nCrimson Flasks: 0"
 	_res_panel.add_child(_res_label)
 
 	var top_btns := HBoxContainer.new()
@@ -712,7 +705,7 @@ func _build_hud() -> void:
 	_pickup_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pickup_label.add_theme_font_size_override("font_size", 15)
 	_pickup_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.56))
-	_pickup_label.text = "+2 Wood"
+	_pickup_label.text = "+1 Monster Essence"
 	_pickup_panel.add_child(_pickup_label)
 
 	# Transient notification toast
@@ -876,7 +869,7 @@ func _build_inventory_modal() -> void:
 	_inv_panel.add_child(v)
 
 	var title := Label.new()
-	title.text = "SURVIVAL INVENTORY & HOTBAR ASSIGN"
+	title.text = "EQUIPMENT BELT & HOTBAR ASSIGN"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", Color(0.98, 0.90, 0.48))
@@ -1096,8 +1089,8 @@ func _build_pause_menu() -> void:
 	_menu_overlay.add_child(center)
 
 	_menu_panel = PanelContainer.new()
-	_menu_panel.custom_minimum_size = Vector2(580, 520)
-	_menu_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.12, 0.11, 0.98), Color(0.36, 0.56, 0.42, 0.90)))
+	_menu_panel.custom_minimum_size = Vector2(580, 470)
+	_menu_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.11, 0.10, 0.98), Color(0.36, 0.56, 0.42, 0.90)))
 	center.add_child(_menu_panel)
 
 	var v := VBoxContainer.new()
@@ -1112,14 +1105,14 @@ func _build_pause_menu() -> void:
 	v.add_child(title)
 
 	var hint := Label.new()
-	hint.text = "PC: WASD Move • Shift Sprint • Space Jump • LMB Attack • E Interact/NPC • Q Cleave • R Mend • C Dash • F Potion • K RPG Codex • Tab Inv • V Cam\nMobile: Left Joystick + Sprint • Right Swipe Camera + Circular Attack/Skill/Potion Buttons • Customize in Control Settings"
+	hint.text = "PC: WASD Move • Shift Sprint • Space Jump • LMB/H Attack & Heavy • T/MMB Lock-On • C Roll • E Interact/Waystone • Q Cleave • R Mend • F Flask • K RPG • Tab Inv • V Cam\nMobile: Left Joystick + Sprint • Right Swipe Camera + Attack/Heavy/Roll/Lock/Flask/Skill Buttons • Customize in Control Settings"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", Color(0.74, 0.84, 0.78))
 	v.add_child(hint)
 
-	# World Save / Load
+	# Checkpoint Save / Load
 	var sl_row := HBoxContainer.new()
 	sl_row.add_theme_constant_override("separation", 10)
 	v.add_child(sl_row)
@@ -1127,7 +1120,7 @@ func _build_pause_menu() -> void:
 	var save_btn := Button.new()
 	save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	save_btn.custom_minimum_size = Vector2(0, 42)
-	save_btn.text = "SAVE WORLD"
+	save_btn.text = "SAVE PROGRESS"
 	save_btn.add_theme_font_size_override("font_size", 16)
 	save_btn.pressed.connect(func(): save_requested.emit())
 	_attach_button_anim(save_btn)
@@ -1136,7 +1129,7 @@ func _build_pause_menu() -> void:
 	var load_btn := Button.new()
 	load_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	load_btn.custom_minimum_size = Vector2(0, 42)
-	load_btn.text = "LOAD WORLD"
+	load_btn.text = "LOAD LAST SAVE"
 	load_btn.add_theme_font_size_override("font_size", 16)
 	load_btn.pressed.connect(func():
 		close_menu()
@@ -1154,35 +1147,6 @@ func _build_pause_menu() -> void:
 	ctrl_btn.pressed.connect(open_control_settings)
 	_attach_button_anim(ctrl_btn)
 	v.add_child(ctrl_btn)
-
-	# Seed selector
-	var seed_row := HBoxContainer.new()
-	seed_row.add_theme_constant_override("separation", 10)
-	v.add_child(seed_row)
-
-	var seed_lbl := Label.new()
-	seed_lbl.text = "World Seed:"
-	seed_lbl.add_theme_font_size_override("font_size", 15)
-	seed_row.add_child(seed_lbl)
-
-	_seed_input = LineEdit.new()
-	_seed_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_seed_input.text = "20261203"
-	seed_row.add_child(_seed_input)
-
-	var new_w_btn := Button.new()
-	new_w_btn.custom_minimum_size = Vector2(142, 38)
-	new_w_btn.text = "NEW WORLD"
-	new_w_btn.pressed.connect(func():
-		var parsed := int(_seed_input.text.strip_edges())
-		if parsed == 0:
-			parsed = randi()
-			_seed_input.text = str(parsed)
-		close_menu()
-		new_seed_requested.emit(parsed)
-	)
-	_attach_button_anim(new_w_btn)
-	seed_row.add_child(new_w_btn)
 
 	# Performance Preset Selector
 	_preset_label = Label.new()
@@ -1758,12 +1722,13 @@ func set_stats(hp: float, max_hp: float, stam: float, max_stam: float, hung: flo
 			_hunger_bar.value = _target_hunger
 
 
-func set_rpg_state(level: int, cur_exp: int, next_exp: int, gold: int, potions: int, sp: int) -> void:
+func set_rpg_state(level: int, cur_exp: int, next_exp: int, gold: int, potions: int, sp: int, essence: int = 0) -> void:
 	_rpg_mode_bars = true
 	_rpg_level = level
 	_rpg_gold = gold
 	_rpg_potions = potions
 	_rpg_sp = sp
+	_rpg_essence = essence
 	if _level_badge != null:
 		_level_badge.text = "Lv.%d" % level
 	if _hunger_bar != null:
@@ -1832,24 +1797,11 @@ func set_lock_on_state(target_name: String, locked: bool) -> void:
 func _refresh_resource_label() -> void:
 	if _res_label == null:
 		return
-	if _rpg_mode_bars:
-		_res_label.text = "Gold: %d  Potions: %d\nOre: %d  Herbs: %d" % [_rpg_gold, _rpg_potions, _last_inv_counts.z, _last_inv_counts.w]
-	else:
-		_res_label.text = "Wood: %d  Stone: %d\nOre: %d  Berries: %d" % [_last_inv_counts.x, _last_inv_counts.y, _last_inv_counts.z, _last_inv_counts.w]
+	_res_label.text = "Gold: %d  •  Essence: %d\nCrimson Flasks: %d" % [_rpg_gold, _rpg_essence, _rpg_potions]
 
 
-func set_inventory(w: int, s: int, o: int, b: int) -> void:
-	_last_inv_counts = Vector4i(w, s, o, b)
+func set_inventory(_w: int, _s: int, _o: int, _b: int) -> void:
 	_refresh_resource_label()
-	var total := w + s + o + b
-	if _last_res_total >= 0 and total != _last_res_total and _res_panel != null and is_inside_tree():
-		_res_panel.pivot_offset = _res_panel.size * 0.5
-		var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-		tw.tween_property(_res_panel, "scale", Vector2(1.09, 1.09), 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(_res_panel, "modulate", Color(1.22, 1.15, 0.85, 1.0), 0.09)
-		tw.tween_property(_res_panel, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_SINE)
-		tw.parallel().tween_property(_res_panel, "modulate", Color.WHITE, 0.16)
-	_last_res_total = total
 
 
 func set_loadout(active_name: String, backup_name: String) -> void:

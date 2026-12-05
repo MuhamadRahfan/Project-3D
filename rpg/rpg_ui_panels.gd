@@ -133,7 +133,7 @@ func open_npc_dialogue(npc_id: String, world: WorldManager = null) -> void:
 					close_all()
 				)
 			elif qs.get_state("mq_ch1_outskirts") == RPGQuestSystem.QuestState.READY_TURNIN:
-				_dlg_body.text = "\"Well fought, young adventurer! The outskirts breathe easier tonight. Take this Stitched Leather Jerkin — and speak with Blacksmith Garrick to temper your steel with Iron Ore!\""
+				_dlg_body.text = "\"Well fought, young adventurer! The outskirts breathe easier tonight. Take this Stitched Leather Jerkin — and speak with Blacksmith Garrick to temper your steel with Gold!\""
 				_add_dlg_choice("CLAIM REWARD & CONTINUE STORY (Chapter 2)", true, func():
 					qs.on_npc_talked("elder_rowan")
 					close_all()
@@ -154,11 +154,11 @@ func open_npc_dialogue(npc_id: String, world: WorldManager = null) -> void:
 		"blacksmith_garrick":
 			_dlg_name.text = "Blacksmith Garrick"
 			_dlg_role.text = "Master Forgesmith • Weapon & Armor Upgrades"
-			_dlg_body.text = "\"Steel wins battles where courage alone falters! Bring me Gold, Iron Ore, Timber, and Monster Essence — I'll temper your weapons & armor up to +5, or forge legendary new gear.\""
+			_dlg_body.text = "\"Steel wins battles where courage alone falters! Bring me Gold and Monster Essence — I'll temper your weapons & armor up to +5, or forge legendary new gear.\""
 			_add_dlg_choice("OPEN BLACKSMITH FORGE & UPGRADES", true, func():
 				open_rpg_hub("forge")
 			)
-			_add_dlg_choice("BUY HEALTH POTION (25 Gold)", false, func():
+			_add_dlg_choice("BUY CRIMSON FLASK (25 Gold)", false, func():
 				_buy_health_potion()
 				open_npc_dialogue("blacksmith_garrick")
 			)
@@ -167,7 +167,7 @@ func open_npc_dialogue(npc_id: String, world: WorldManager = null) -> void:
 			_dlg_name.text = "Scout Lyra"
 			_dlg_role.text = "Grove Pathfinder • Side Quests & Dungeons"
 			_dlg_body.text = "\"I've mapped the wilds beyond Sanctuary. Whispering Crypt lies at (X: 46, Z: -24) and the Blighted Sanctum at (X: -46, Z: -44). Looking for extra Gold, EXP, and Runed steel?\""
-			for sq_id: String in ["sq_bounty_raiders", "sq_herbal_remedy", "sq_biome_explorer"]:
+			for sq_id: String in ["sq_bounty_raiders", "sq_waystone_warden", "sq_biome_explorer"]:
 				var st := qs.get_state(sq_id)
 				var cfg: Dictionary = RPGQuestSystem.QUEST_CATALOG[sq_id] as Dictionary
 				if st == RPGQuestSystem.QuestState.AVAILABLE:
@@ -299,8 +299,8 @@ func _refresh_hub() -> void:
 
 	var st := p.rpg_stats
 	var eq := p.rpg_equipment
-	_hub_header_lbl.text = "Lv.%d %s  •  EXP %d/%d  •  Gold: %dG  •  Ore: %d  •  SP: %d  •  Attr Pts: %d" % [
-		st.level, p.hero_id, st.current_exp, st.get_exp_to_next_level(), eq.gold, p.ore, st.skill_points, st.attribute_points
+	_hub_header_lbl.text = "Lv.%d %s  •  EXP %d/%d  •  Gold: %dG  •  Essence: %d  •  SP: %d  •  Attr Pts: %d" % [
+		st.level, p.hero_id, st.current_exp, st.get_exp_to_next_level(), eq.gold, eq.monster_essence, st.skill_points, st.attribute_points
 	]
 
 	for ch in _hub_content.get_children():
@@ -536,17 +536,16 @@ func _populate_forge_tab(p: PlayerController) -> void:
 	up_w.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var w_lvl := eq.get_weapon_upgrade_level(eq.equipped_weapon_id)
 	var w_cost := eq.get_upgrade_cost(w_lvl)
-	up_w.text = "UPGRADE WEAPON (%s)\nCost: %dG, %d Ore%s" % [
+	up_w.text = "UPGRADE WEAPON (%s)\nCost: %dG%s" % [
 		eq.get_weapon_display_name(eq.equipped_weapon_id),
-		int(w_cost["gold"]), int(w_cost["ore"]),
+		int(w_cost["gold"]),
 		(", %d Ess" % int(w_cost["essence"])) if int(w_cost["essence"]) > 0 else ""
 	]
 	up_w.disabled = (eq.equipped_weapon_id == "" or w_lvl >= RPGEquipment.MAX_UPGRADE_LEVEL)
 	MenuTheme.style_primary_button(up_w, 13, 54)
 	up_w.pressed.connect(func():
-		var res := eq.upgrade_weapon(eq.equipped_weapon_id, p.ore)
+		var res := eq.upgrade_weapon(eq.equipped_weapon_id)
 		if bool(res.get("ok", false)):
-			p.ore = maxi(0, p.ore - int(res.get("spent_ore", 0)))
 			p._sync_rpg_totals(false)
 			p._emit_all_state()
 			_play_sfx("upgrade", -2.5, 0.05)
@@ -564,17 +563,16 @@ func _populate_forge_tab(p: PlayerController) -> void:
 	up_a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var a_lvl := eq.get_armor_upgrade_level(eq.equipped_armor_id)
 	var a_cost := eq.get_upgrade_cost(a_lvl)
-	up_a.text = "UPGRADE ARMOR (%s)\nCost: %dG, %d Ore%s" % [
+	up_a.text = "UPGRADE ARMOR (%s)\nCost: %dG%s" % [
 		eq.get_armor_display_name(eq.equipped_armor_id),
-		int(a_cost["gold"]), int(a_cost["ore"]),
+		int(a_cost["gold"]),
 		(", %d Ess" % int(a_cost["essence"])) if int(a_cost["essence"]) > 0 else ""
 	]
 	up_a.disabled = (a_lvl >= RPGEquipment.MAX_UPGRADE_LEVEL)
 	MenuTheme.style_primary_button(up_a, 13, 54)
 	up_a.pressed.connect(func():
-		var res := eq.upgrade_armor(eq.equipped_armor_id, p.ore)
+		var res := eq.upgrade_armor(eq.equipped_armor_id)
 		if bool(res.get("ok", false)):
-			p.ore = maxi(0, p.ore - int(res.get("spent_ore", 0)))
 			p._sync_rpg_totals(true)
 			p._emit_all_state()
 			_play_sfx("upgrade", -2.5, 0.05)
@@ -590,7 +588,7 @@ func _populate_forge_tab(p: PlayerController) -> void:
 
 	var pot_btn := Button.new()
 	pot_btn.custom_minimum_size = Vector2(180, 54)
-	pot_btn.text = "BUY POTION (25G)\nOwned: %d" % eq.potions
+	pot_btn.text = "BUY FLASK (25G)\nOwned: %d" % eq.potions
 	MenuTheme.style_button(pot_btn, Color(0.28, 0.12, 0.18, 0.94), Color(0.96, 0.36, 0.50, 0.90), 13, 54)
 	pot_btn.pressed.connect(func():
 		_buy_health_potion()
@@ -617,24 +615,23 @@ func _populate_forge_tab(p: PlayerController) -> void:
 		var acfg: Dictionary = RPGEquipment.ARMOR_CATALOG[aid] as Dictionary
 		var cb := Button.new()
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cb.text = "FORGE ARMOR: %s (DEF+%.0f, HP+%.0f)\n%dG • %d Ore • %d Wood" % [
+		var a_ess := int(acfg.get("craft_essence", 0))
+		cb.text = "FORGE ARMOR: %s (DEF+%.0f, HP+%.0f)\n%dG%s" % [
 			String(acfg["name"]), float(acfg["defense"]), float(acfg["max_hp"]),
-			int(acfg["craft_gold"]), int(acfg["craft_ore"]), int(acfg["craft_wood"])
+			int(acfg["craft_gold"]), (", %d Essence" % a_ess) if a_ess > 0 else ""
 		]
 		MenuTheme.style_button(cb, MenuTheme.BG_CARD, acfg["accent"] as Color, 12, 48)
 		var aid_c := aid
 		cb.pressed.connect(func():
-			var res := eq.craft_armor(aid_c, p.ore, p.wood)
+			var res := eq.craft_armor(aid_c)
 			if bool(res.get("ok", false)):
-				p.ore = maxi(0, p.ore - int(res.get("spent_ore", 0)))
-				p.wood = maxi(0, p.wood - int(res.get("spent_wood", 0)))
 				p._sync_rpg_totals(true)
 				p._emit_all_state()
 				_play_sfx("upgrade", -2.5, 0.05)
 				if _world_ref != null:
 					_world_ref.toast_message.emit(String(res["msg"]))
 			elif _world_ref != null:
-				_world_ref.toast_message.emit(String(res.get("msg", "Insufficient materials")))
+				_world_ref.toast_message.emit(String(res.get("msg", "Insufficient Gold or Essence")))
 			_refresh_hub()
 		)
 		grid.add_child(cb)
@@ -645,24 +642,23 @@ func _populate_forge_tab(p: PlayerController) -> void:
 		var wcfg: Dictionary = RPGEquipment.WEAPON_CATALOG[wid] as Dictionary
 		var cb := Button.new()
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cb.text = "FORGE WEAPON: %s (ATK %.0f)\n%dG • %d Ore • %d Wood" % [
+		var w_ess := int(wcfg.get("craft_essence", 0))
+		cb.text = "FORGE WEAPON: %s (ATK %.0f)\n%dG%s" % [
 			String(wcfg["name"]), float(wcfg["attack"]),
-			int(wcfg["craft_gold"]), int(wcfg["craft_ore"]), int(wcfg["craft_wood"])
+			int(wcfg["craft_gold"]), (", %d Essence" % w_ess) if w_ess > 0 else ""
 		]
 		MenuTheme.style_button(cb, MenuTheme.BG_CARD, wcfg["accent"] as Color, 12, 48)
 		var wid_c: String = wid
 		cb.pressed.connect(func():
-			var res := eq.craft_weapon(wid_c, p.ore, p.wood)
+			var res := eq.craft_weapon(wid_c)
 			if bool(res.get("ok", false)):
-				p.ore = maxi(0, p.ore - int(res.get("spent_ore", 0)))
-				p.wood = maxi(0, p.wood - int(res.get("spent_wood", 0)))
 				p.equip_rpg_weapon(wid_c)
 				p._emit_all_state()
 				_play_sfx("upgrade", -2.5, 0.05)
 				if _world_ref != null:
 					_world_ref.toast_message.emit(String(res["msg"]))
 			elif _world_ref != null:
-				_world_ref.toast_message.emit(String(res.get("msg", "Insufficient materials")))
+				_world_ref.toast_message.emit(String(res.get("msg", "Insufficient Gold or Essence")))
 			_refresh_hub()
 		)
 		grid.add_child(cb)

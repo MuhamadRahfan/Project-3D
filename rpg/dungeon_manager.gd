@@ -20,7 +20,7 @@ const DUNGEON_CATALOG: Dictionary = {
 		"guardian_types": ["goblin", "minion", "warrior"],
 		"accent": Color(0.32, 0.86, 1.0),
 		"chest_gold": 90,
-		"chest_ore": 3,
+		"chest_essence": 3,
 		"chest_potions": 2,
 	},
 	"blighted_sanctum": {
@@ -33,7 +33,7 @@ const DUNGEON_CATALOG: Dictionary = {
 		"guardian_types": ["goblin_raider", "warrior", "mage", "rogue"],
 		"accent": Color(0.84, 0.30, 1.0),
 		"chest_gold": 180,
-		"chest_ore": 5,
+		"chest_essence": 5,
 		"chest_potions": 3,
 	},
 }
@@ -340,14 +340,15 @@ func open_dungeon_chest(player: PlayerController) -> String:
 		_chest_mesh.visible = false
 	var cfg: Dictionary = DUNGEON_CATALOG[active_dungeon_id] as Dictionary
 	var g := int(cfg["chest_gold"])
-	var o := int(cfg["chest_ore"])
+	var ess := int(cfg.get("chest_essence", 3))
 	var p := int(cfg["chest_potions"])
 	if player.rpg_equipment != null:
 		player.rpg_equipment.add_gold(g)
+		player.rpg_equipment.add_essence(ess)
 		player.rpg_equipment.add_potions(p)
-	player.add_resource("ore", o)
+		player._emit_all_state()
 	_play_sfx("pickup_chime", -2.0, 0.05)
-	return "Dungeon Chest: +%d Gold, +%d Ore, +%d Health Potions!" % [g, o, p]
+	return "Dungeon Chest: +%d Gold, +%d Essence, +%d Crimson Flasks!" % [g, ess, p]
 
 
 func exit_dungeon(player: PlayerController) -> void:
@@ -379,7 +380,7 @@ func get_dungeon_active_enemies() -> Array[SurvivalEnemy]:
 	return out
 
 
-func try_attack_dungeon_enemies(origin: Vector3, aim_dir: Vector3, reach: float, dmg: float, is_heavy: bool, full_360: bool = false) -> bool:
+func try_attack_dungeon_enemies(origin: Vector3, aim_dir: Vector3, reach: float, dmg: float, is_heavy: bool, full_360: bool = false, hit_exclude: Dictionary = {}) -> bool:
 	if not is_in_dungeon:
 		return false
 	var hit_any := false
@@ -391,12 +392,16 @@ func try_attack_dungeon_enemies(origin: Vector3, aim_dir: Vector3, reach: float,
 	for e in targets:
 		if not e.active or e.state == SurvivalEnemy.State.DYING:
 			continue
+		var eid := e.get_instance_id()
+		if hit_exclude.has(eid):
+			continue
 		var diff := e.global_position - origin
 		var d := diff.length()
 		var extra := 1.15 if e.is_boss else 0.65
 		if d <= reach + extra:
 			var dir_to_e := Vector3(diff.x, 0.0, diff.z).normalized() if d > 0.05 else flat_aim
 			if full_360 or flat_aim.dot(dir_to_e) > 0.22 or d < 2.2:
+				hit_exclude[eid] = true
 				e.take_damage(dmg, dir_to_e * (11.0 if is_heavy else 7.5))
 				if _world_ref != null and _world_ref.vfx_manager != null:
 					_world_ref.vfx_manager.spawn_combat_hit(e.global_position, is_heavy)

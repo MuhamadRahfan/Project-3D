@@ -176,36 +176,6 @@ func get_chunk(coord: Vector2i) -> WorldChunk:
 	return _active_chunks.get(coord, null) as WorldChunk
 
 
-func try_harvest_at(world_pos: Vector3, reach: float, dmg: int = 1) -> Dictionary:
-	var center := world_to_chunk_coord(world_pos)
-	for dz in range(-1, 2):
-		for dx in range(-1, 2):
-			var ch := get_chunk(Vector2i(center.x + dx, center.y + dz))
-			if ch == null:
-				continue
-			var res := ch.try_harvest_at(world_pos, reach, dmg)
-			if not res.is_empty():
-				return res
-	return {}
-
-
-func add_built_structure_to_chunk(world_pos: Vector3, entry: Dictionary) -> void:
-	var coord := world_to_chunk_coord(world_pos)
-	var ch := get_chunk(coord)
-	if ch != null:
-		ch.add_built_structure(entry, vegetation_manager)
-
-
-func is_near_campfire(world_pos: Vector3, radius: float = 5.5) -> bool:
-	var center := world_to_chunk_coord(world_pos)
-	for dz in range(-1, 2):
-		for dx in range(-1, 2):
-			var ch := get_chunk(Vector2i(center.x + dx, center.y + dz))
-			if ch != null and ch.has_nearby_campfire(world_pos, radius):
-				return true
-	return false
-
-
 func _refresh_chunk_queues(center: Vector2i) -> void:
 	var render_dist := performance_manager.get_int("render_distance", 3) if performance_manager != null else 3
 	var unload_dist := render_dist + (performance_manager.get_int("unload_margin", 1) if performance_manager != null else 1)

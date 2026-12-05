@@ -14,15 +14,18 @@ const RIG_FILES: Array[String] = [
 	"Rig_Medium_Simulation.glb",
 	"Rig_Medium_Special.glb",
 	"Rig_Medium_Tools.glb",
+	"Rig_Medium_QuaterniusUAL.glb",
 ]
 
 const TARGET_CHARACTERS: Dictionary = {
+	"Assassin": HERO_DIR + "hooded-rogue-assassin.glb",
 	"Knight": HERO_DIR + "Knight.glb",
 	"Ranger": HERO_DIR + "Ranger.glb",
 	"Mage": HERO_DIR + "Mage.glb",
 	"Barbarian": HERO_DIR + "Barbarian.glb",
 	"Rogue": HERO_DIR + "Rogue.glb",
 	"Rogue_Hooded": HERO_DIR + "Rogue_Hooded.glb",
+	"Goblin": ENEMY_DIR + "fantasy-goblin.glb",
 	"Skeleton_Minion": ENEMY_DIR + "Skeleton_Minion.glb",
 	"Skeleton_Warrior": ENEMY_DIR + "Skeleton_Warrior.glb",
 	"Skeleton_Rogue": ENEMY_DIR + "Skeleton_Rogue.glb",
@@ -36,10 +39,16 @@ func _initialize() -> void:
 
 	var rig_animations: Dictionary = {}
 	var rig_bones_ref := PackedStringArray()
+	var ref_bone_local_rest: Dictionary = {}
+	var ref_bone_global_rest: Dictionary = {}
+	var ref_hips_y: float = 0.4057
 	var total_clips_found := 0
 
 	for rig_file: String in RIG_FILES:
 		var rig_path: String = RIG_DIR + rig_file
+		if not ResourceLoader.exists(rig_path):
+			push_warning("Optional/missing rig skipped: " + rig_path)
+			continue
 		var packed := ResourceLoader.load(rig_path) as PackedScene
 		if packed == null:
 			push_error("Failed to load rig: " + rig_path)
@@ -55,10 +64,18 @@ func _initialize() -> void:
 
 		if rig_bones_ref.is_empty():
 			rig_bones_ref = _get_bone_names(skel)
-			print("\n[REF RIG] %s Skeleton3D path='%s' bones(%d): %s" % [
+			for b_i in skel.get_bone_count():
+				var b_name: String = skel.get_bone_name(b_i)
+				ref_bone_local_rest[b_name] = skel.get_bone_rest(b_i)
+				ref_bone_global_rest[b_name] = skel.get_bone_global_rest(b_i)
+			var hips_i := skel.find_bone("hips")
+			if hips_i != -1:
+				ref_hips_y = maxf(0.05, skel.get_bone_global_rest(hips_i).origin.y)
+			print("\n[REF RIG] %s Skeleton3D path='%s' bones(%d) hips_y=%.4f: %s" % [
 				rig_file,
 				String(rig_root.get_path_to(skel)),
 				rig_bones_ref.size(),
+				ref_hips_y,
 				", ".join(rig_bones_ref)
 			])
 
@@ -111,14 +128,41 @@ func _initialize() -> void:
 		var rel_skel_path: String = String(char_root.get_path_to(skel))
 		var target_bones: PackedStringArray = _get_bone_names(skel)
 		var missing_from_target: PackedStringArray = _diff_bones(rig_bones_ref, target_bones)
-		print("\n[TARGET] %-18s Skeleton3D='%s' bones(%d) missing_vs_rig=%s" % [
+		var has_slots: bool = (skel.find_bone("handslot.r") != -1 and skel.find_bone("handslot.l") != -1)
+		var dst_hips_i: int = skel.find_bone("hips")
+		var dst_hips_y: float = maxf(0.05, skel.get_bone_global_rest(dst_hips_i).origin.y) if dst_hips_i != -1 else ref_hips_y
+		var hips_ratio: float = dst_hips_y / ref_hips_y
+
+		print("\n[TARGET] %-18s Skeleton3D='%s' bones(%d) hips_y=%.4f ratio=%.3f slots=%s missing_vs_rig=%s" % [
 			char_name,
 			rel_skel_path,
 			target_bones.size(),
+			dst_hips_y,
+			hips_ratio,
+			str(has_slots),
 			"NONE" if missing_from_target.is_empty() else ", ".join(missing_from_target)
 		])
-		if char_name == "Knight" or char_name == "Skeleton_Warrior":
-			print("  -> %s bone order: %s" % [char_name, ", ".join(target_bones)])
+		if not has_slots:
+			push_error("Missing handslot.r or handslot.l on " + char_name)
+			all_ok = false
+
+		# Precompute per-bone local & global rest retargeting transforms
+		var dst_local_rest_q: Dictionary = {}
+		var src_local_rest_q: Dictionary = {}
+		var bone_rest_align: Dictionary = {}
+		for b_i in skel.get_bone_count():
+			var b_name: String = skel.get_bone_name(b_i)
+			var dst_local_r: Transform3D = skel.get_bone_rest(b_i)
+			var dst_global_r: Transform3D = skel.get_bone_global_rest(b_i)
+			dst_local_rest_q[b_name] = dst_local_r.basis.get_rotation_quaternion()
+			if ref_bone_local_rest.has(b_name) and ref_bone_global_rest.has(b_name):
+				var src_local_r: Transform3D = ref_bone_local_rest[b_name] as Transform3D
+				var src_global_r: Transform3D = ref_bone_global_rest[b_name] as Transform3D
+				var q_src_loc: Quaternion = src_local_r.basis.get_rotation_quaternion()
+				var q_src_glb: Quaternion = src_global_r.basis.get_rotation_quaternion()
+				var q_dst_glb: Quaternion = dst_global_r.basis.get_rotation_quaternion()
+				src_local_rest_q[b_name] = q_src_loc
+				bone_rest_align[b_name] = q_src_glb.inverse() * q_dst_glb
 
 		var out_lib := AnimationLibrary.new()
 		var unmatched_bones: Dictionary = {}
@@ -140,6 +184,32 @@ func _initialize() -> void:
 					unmatched_bones[bone_sub] = true
 					dst_anim.remove_track(i)
 					continue
+
+				var t_type := dst_anim.track_get_type(i)
+				if t_type == Animation.TYPE_POSITION_3D:
+					if bone_sub == "hips" or bone_sub == "root":
+						if absf(hips_ratio - 1.0) > 0.005:
+							for k in dst_anim.track_get_key_count(i):
+								var p: Vector3 = dst_anim.position_track_get_key_value(i, k)
+								dst_anim.track_set_key_value(i, k, p * hips_ratio)
+					else:
+						# Preserve target character bone lengths instead of copying source rig translations
+						skipped_tracks += 1
+						dst_anim.remove_track(i)
+						continue
+				elif t_type == Animation.TYPE_ROTATION_3D and bone_rest_align.has(bone_sub):
+					var q_align: Quaternion = bone_rest_align[bone_sub] as Quaternion
+					if not q_align.is_equal_approx(Quaternion.IDENTITY):
+						var q_src_rest: Quaternion = src_local_rest_q[bone_sub] as Quaternion
+						var q_dst_rest: Quaternion = dst_local_rest_q[bone_sub] as Quaternion
+						var q_align_inv: Quaternion = q_align.inverse()
+						var q_src_rest_inv: Quaternion = q_src_rest.inverse()
+						for k in dst_anim.track_get_key_count(i):
+							var q_src_anim: Quaternion = dst_anim.rotation_track_get_key_value(i, k)
+							var q_delta: Quaternion = q_src_rest_inv * q_src_anim
+							var q_dst_anim: Quaternion = (q_dst_rest * (q_align_inv * q_delta * q_align)).normalized()
+							dst_anim.track_set_key_value(i, k, q_dst_anim)
+
 				dst_anim.track_set_path(i, NodePath(rel_skel_path + ":" + bone_sub))
 				remapped_tracks += 1
 			out_lib.add_animation(anim_key, dst_anim)
@@ -152,7 +222,7 @@ func _initialize() -> void:
 		else:
 			var verify_lib := ResourceLoader.load(out_path) as AnimationLibrary
 			var v_count: int = verify_lib.get_animation_list().size() if verify_lib != null else -1
-			print("  -> Saved %s (%d anims, %d remapped tracks, %d non-bone tracks stripped, unmatched_bones=%d)" % [
+			print("  -> Saved %s (%d anims, %d remapped tracks, %d stripped tracks, unmatched_bones=%d)" % [
 				out_path, v_count, remapped_tracks, skipped_tracks, unmatched_bones.size()
 			])
 			if not unmatched_bones.is_empty():

@@ -7,13 +7,13 @@ signal boss_summon_requested(origin: Vector3)
 
 const GRAVITY := 22.0
 
-enum State { INACTIVE, AWAKENING, ACTIVE, WINDUP, DYING }
+enum State { INACTIVE, AWAKENING, ACTIVE, WINDUP, DYING, ATTACK_SWING }
 
 const ARCHETYPES: Dictionary = {
 	"goblin": {
 		"name": "Grove Goblin",
 		"model": "res://assets/enemies/fantasy-goblin.glb",
-		"anim": "",
+		"anim": "res://assets/anim_generated/Goblin.res",
 		"weapon": "res://assets/weapons/dagger_A.gltf",
 		"hp": 58.0,
 		"speed": 4.4,
@@ -28,7 +28,7 @@ const ARCHETYPES: Dictionary = {
 	"goblin_raider": {
 		"name": "Goblin Marauder",
 		"model": "res://assets/enemies/fantasy-goblin.glb",
-		"anim": "",
+		"anim": "res://assets/anim_generated/Goblin.res",
 		"weapon": "res://assets/weapons/axe_A.gltf",
 		"hp": 94.0,
 		"speed": 4.7,
@@ -152,18 +152,17 @@ var _world_ref: Node = null
 var _model_root: Node3D = null
 var _loaded_model_path: String = ""
 var _anim_player: AnimationPlayer = null
+var _anim_tree: AnimationTree = null
+var _action_anim_node: AnimationNodeAnimation = null
 var _col_shape: CollisionShape3D = null
 var _telegraph_ring: MeshInstance3D = null
 var _telegraph_mat: StandardMaterial3D = null
 var _hp_label: Label3D = null
 
-var _is_static_mesh: bool = false
-var _static_base_y: float = 0.0
-var _static_scale: float = 1.0
-var _hand_r_anchor: Node3D = null
-var _proc_phase: float = 0.0
-var _proc_attack_timer: float = 0.0
-var _proc_hit_timer: float = 0.0
+var _model_scale: float = 1.0
+var _loco_blend: float = 0.0
+var _swing_hit_done: bool = false
+var _active_attack_clip: String = "Melee_1H_Attack_Chop"
 
 var _attack_cd: float = 0.0
 var _state_timer: float = 0.0
@@ -225,22 +224,16 @@ func _ready() -> void:
 func _ensure_model(model_path: String, anim_path: String, weapon_path: String, scale_val: float) -> void:
 	if _model_root != null and _loaded_model_path == model_path:
 		_model_root.scale = Vector3.ONE * scale_val
-		_static_scale = scale_val
-		if _is_static_mesh:
-			var aabb := _compute_local_aabb(_model_root)
-			_static_base_y = maxf(0.0, -aabb.position.y) * scale_val
-			_model_root.position = Vector3(0.0, _static_base_y, 0.0)
-			_model_root.rotation = Vector3.ZERO
+		_model_scale = scale_val
 		return
 	if _model_root != null:
 		_model_root.queue_free()
 		_model_root = null
 	_meshes.clear()
 	_anim_player = null
-	_hand_r_anchor = null
-	_is_static_mesh = false
-	_static_base_y = 0.0
-	_static_scale = scale_val
+	_anim_tree = null
+	_action_anim_node = null
+	_model_scale = scale_val
 	_loaded_model_path = model_path
 
 	if not ResourceLoader.exists(model_path):
@@ -261,11 +254,17 @@ func _ensure_model(model_path: String, anim_path: String, weapon_path: String, s
 		var lib := load(anim_path) as AnimationLibrary
 		if lib != null:
 			_anim_player.add_animation_library("", lib.duplicate(false))
+			var loop_clips := [
+				"Skeletons_Idle", "Idle_A", "Idle_B",
+				"Skeletons_Walking", "Walking_A", "Running_A",
+				"UAL_Walk", "UAL_Sprint"
+			]
 			for an: StringName in _anim_player.get_animation_list():
 				var s := String(an)
 				var a := _anim_player.get_animation(an)
 				if a != null:
-					a.loop_mode = Animation.LOOP_LINEAR if s in ["Skeletons_Idle", "Skeletons_Walking", "Running_A"] else Animation.LOOP_NONE
+					a.loop_mode = Animation.LOOP_LINEAR if s in loop_clips else Animation.LOOP_NONE
+			_build_enemy_animation_tree()
 		if weapon_path != "" and ResourceLoader.exists(weapon_path):
 			var hand := BoneAttachment3D.new()
 			hand.bone_name = "handslot.r"
@@ -273,22 +272,56 @@ func _ensure_model(model_path: String, anim_path: String, weapon_path: String, s
 			var wsc := load(weapon_path) as PackedScene
 			if wsc != null:
 				hand.add_child(wsc.instantiate())
-	else:
-		_is_static_mesh = true
-		var aabb := _compute_local_aabb(_model_root)
-		_static_base_y = maxf(0.0, -aabb.position.y) * scale_val
-		_model_root.position = Vector3(0.0, _static_base_y, 0.0)
-		if weapon_path != "" and ResourceLoader.exists(weapon_path):
-			_hand_r_anchor = Node3D.new()
-			_hand_r_anchor.name = "HandRAnchor"
-			_hand_r_anchor.position = Vector3(-0.34, aabb.position.y + aabb.size.y * 0.44, 0.24)
-			_hand_r_anchor.rotation_degrees = Vector3(18.0, 0.0, -12.0)
-			_model_root.add_child(_hand_r_anchor)
-			var wsc := load(weapon_path) as PackedScene
-			if wsc != null:
-				_hand_r_anchor.add_child(wsc.instantiate())
 
 	_collect_meshes(_model_root, _meshes)
+
+
+func _build_enemy_animation_tree() -> void:
+	if _anim_player == null or _model_root == null:
+		return
+	var bt := AnimationNodeBlendTree.new()
+
+	var bs1d := AnimationNodeBlendSpace1D.new()
+	bs1d.min_space = 0.0
+	bs1d.max_space = 1.0
+	bs1d.blend_mode = AnimationNodeBlendSpace1D.BLEND_MODE_INTERPOLATED
+
+	var idle_clip := "Skeletons_Idle" if _anim_player.has_animation("Skeletons_Idle") else "Idle_A"
+	var walk_clip := "Skeletons_Walking" if _anim_player.has_animation("Skeletons_Walking") else "Walking_A"
+	var run_clip := "Running_A" if _anim_player.has_animation("Running_A") else walk_clip
+
+	for pt_pair in [[idle_clip, 0.0], [walk_clip, 0.5], [run_clip, 1.0]]:
+		var cname: String = String(pt_pair[0])
+		var pos_x: float = float(pt_pair[1])
+		if _anim_player.has_animation(cname):
+			var an := AnimationNodeAnimation.new()
+			an.animation = cname
+			bs1d.add_blend_point(an, pos_x)
+
+	_action_anim_node = AnimationNodeAnimation.new()
+	_action_anim_node.animation = "Melee_1H_Attack_Chop" if _anim_player.has_animation("Melee_1H_Attack_Chop") else idle_clip
+
+	var act_scale := AnimationNodeTimeScale.new()
+	var oneshot := AnimationNodeOneShot.new()
+	oneshot.fadein_time = 0.08
+	oneshot.fadeout_time = 0.14
+
+	bt.add_node("Locomotion", bs1d)
+	bt.add_node("ActionAnim", _action_anim_node)
+	bt.add_node("ActionTimeScale", act_scale)
+	bt.add_node("ActionOneShot", oneshot)
+
+	bt.connect_node("ActionTimeScale", 0, "ActionAnim")
+	bt.connect_node("ActionOneShot", 0, "Locomotion")
+	bt.connect_node("ActionOneShot", 1, "ActionTimeScale")
+	bt.connect_node("output", 0, "ActionOneShot")
+
+	_anim_tree = AnimationTree.new()
+	_anim_tree.name = "SurvEnemyAnimTree"
+	_model_root.add_child(_anim_tree)
+	_anim_tree.anim_player = _anim_tree.get_path_to(_anim_player)
+	_anim_tree.tree_root = bt
+	_anim_tree.active = true
 
 
 func spawn_at(world_node: Node, pos: Vector3) -> void:
@@ -318,7 +351,7 @@ func spawn_archetype(world_node: Node, pos: Vector3, p_archetype: String = "mini
 
 	_ensure_model(String(cfg["model"]), String(cfg["anim"]), String(cfg["weapon"]), sc)
 	if _hp_label != null:
-		_hp_label.position.y = (1.95 if _is_static_mesh else 2.15) * sc + 0.25
+		_hp_label.position.y = 2.15 * sc + 0.25
 		_refresh_overhead_label()
 	if _telegraph_ring != null:
 		_telegraph_ring.visible = false
@@ -328,9 +361,8 @@ func spawn_archetype(world_node: Node, pos: Vector3, p_archetype: String = "mini
 	_summon_cd = 10.0
 	_flinch_timer = 0.0
 	_flash_timer = 0.0
-	_proc_attack_timer = 0.0
-	_proc_hit_timer = 0.0
-	_proc_phase = randf() * TAU
+	_loco_blend = 0.0
+	_swing_hit_done = false
 	_is_aoe_windup = false
 	if is_inside_tree():
 		global_position = pos
@@ -339,13 +371,13 @@ func spawn_archetype(world_node: Node, pos: Vector3, p_archetype: String = "mini
 	velocity = Vector3.ZERO
 	active = true
 	state = State.AWAKENING
-	_state_timer = 0.55 if _is_static_mesh else 0.80
+	_state_timer = 0.85
 	visible = true
 	if _col_shape != null:
 		_col_shape.disabled = false
 	set_physics_process(true)
 	_clear_flash()
-	_play_anim("Skeletons_Awaken_Floor", true)
+	_play_anim("Skeletons_Awaken_Floor", true, 1.8)
 
 	if is_boss:
 		boss_hp_changed.emit(display_name, hp, max_hp, boss_phase, true)
@@ -366,7 +398,7 @@ func deactivate() -> void:
 
 func get_lock_on_point() -> Vector3:
 	var base := global_position if is_inside_tree() else position
-	return base + Vector3(0.0, 1.08 * _static_scale, 0.0)
+	return base + Vector3(0.0, 1.08 * _model_scale, 0.0)
 
 
 func take_damage(amount: float, push_vel: Vector3) -> void:
@@ -377,9 +409,8 @@ func take_damage(amount: float, push_vel: Vector3) -> void:
 	velocity.x += push_vel.x * kb_mult
 	velocity.z += push_vel.z * kb_mult
 	_flash_timer = 0.12
-	if not is_boss or state != State.WINDUP:
+	if not is_boss or (state != State.WINDUP and state != State.ATTACK_SWING):
 		_flinch_timer = 0.10 if is_boss else 0.22
-		_proc_hit_timer = 0.20
 	for m in _meshes:
 		m.material_override = _flash_mat
 	_play_sfx("hit", -5.0, 0.12)
@@ -401,15 +432,15 @@ func take_damage(amount: float, push_vel: Vector3) -> void:
 	if hp <= 0.0:
 		_play_sfx("enemy_die", -4.0, 0.10)
 		state = State.DYING
-		_state_timer = 0.90
+		_state_timer = 1.25
 		if _telegraph_ring != null:
 			_telegraph_ring.visible = false
 		if _col_shape != null:
 			_col_shape.set_deferred("disabled", true)
-		_play_anim("Skeletons_Death", true)
+		_play_anim("Skeletons_Death" if _anim_player != null and _anim_player.has_animation("Skeletons_Death") else "Death_A", true, 1.15)
 		defeated.emit(self, global_position if is_inside_tree() else position)
-	elif not is_boss:
-		_play_anim("Hit_A", true)
+	elif not is_boss and state != State.WINDUP and state != State.ATTACK_SWING:
+		_play_anim("Hit_A", true, 1.3)
 
 
 func _play_sfx(sfx_name: String, vol_db: float = -4.0, pitch_var: float = 0.10) -> void:
@@ -433,10 +464,6 @@ func _physics_process(delta: float) -> void:
 	if not active or _world_ref == null:
 		return
 
-	_proc_phase += delta
-	_proc_attack_timer = maxf(0.0, _proc_attack_timer - delta)
-	_proc_hit_timer = maxf(0.0, _proc_hit_timer - delta)
-
 	if _flash_timer > 0.0:
 		_flash_timer -= delta
 		if _flash_timer <= 0.0:
@@ -444,16 +471,12 @@ func _physics_process(delta: float) -> void:
 
 	if state == State.AWAKENING:
 		_state_timer -= delta
-		if _is_static_mesh:
-			_update_static_pose(delta, false, false, true)
 		if _state_timer <= 0.0:
 			state = State.ACTIVE
 		return
 
 	if state == State.DYING:
 		_state_timer -= delta
-		if _is_static_mesh:
-			_update_static_pose(delta, false, false, false)
 		if _state_timer <= 0.0:
 			deactivate()
 		return
@@ -477,7 +500,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y = -0.2
 
-	# Telegraphed Soulslike windup state (ALL enemies & bosses telegraph before strike!)
+	# Telegraphed Soulslike windup state (weapon raises during telegraph ring)
 	if state == State.WINDUP:
 		velocity.x = lerpf(velocity.x, 0.0, minf(1.0, delta * 10.0))
 		velocity.z = lerpf(velocity.z, 0.0, minf(1.0, delta * 10.0))
@@ -491,21 +514,33 @@ func _physics_process(delta: float) -> void:
 			var pulse := 1.0 + sin(_state_timer * 18.0) * 0.08
 			var base_sc := (2.4 if _is_aoe_windup else 1.0) if is_boss else 0.62
 			_telegraph_ring.scale = Vector3.ONE * base_sc * pulse
-		if _is_static_mesh:
-			_update_static_pose(delta, false, true, false)
 		if _state_timer <= 0.0:
-			state = State.ACTIVE
+			state = State.ATTACK_SWING
+			_state_timer = 0.26
+			_swing_hit_done = false
 			if _telegraph_ring != null:
 				_telegraph_ring.visible = false
+			if _anim_tree != null and _anim_tree.active:
+				_anim_tree.set("parameters/ActionTimeScale/scale", 1.55)
+		return
+
+	# Active strike swing window: hitbox triggers mid-swing when blade crosses target
+	if state == State.ATTACK_SWING:
+		velocity.x = lerpf(velocity.x, 0.0, minf(1.0, delta * 10.0))
+		velocity.z = lerpf(velocity.z, 0.0, minf(1.0, delta * 10.0))
+		move_and_slide()
+		_state_timer -= delta
+		if not _swing_hit_done and _state_timer <= 0.16:
+			_swing_hit_done = true
 			var hit_range := (4.8 if _is_aoe_windup else attack_reach + 0.55)
 			var dmg := attack_damage * (1.35 if _is_aoe_windup else 1.0)
 			if flat_dist <= hit_range and absf(to_p.y) < 2.8:
 				if player.has_method("take_damage"):
 					player.take_damage(dmg)
-			_proc_attack_timer = 0.28
-			_play_anim("Melee_1H_Attack_Chop", true)
 			if _is_aoe_windup and _world_ref.has_method("spawn_combat_vfx"):
 				_world_ref.call("spawn_combat_vfx", global_position, true)
+		if _state_timer <= 0.0:
+			state = State.ACTIVE
 			_attack_cd = (1.55 if boss_phase == 2 else 1.95) if is_boss else 1.35
 		return
 
@@ -518,24 +553,29 @@ func _physics_process(delta: float) -> void:
 
 	var chase_dist := 34.0 if (is_boss or stay_in_arena) else 24.0
 	var stop_dist := maxf(1.7, attack_reach * 0.85)
-	var is_chasing := false
 	if _flinch_timer <= 0.0 and flat_dist < chase_dist and flat_dist > stop_dist:
-		is_chasing = true
 		var dir := Vector3(to_p.x, 0.0, to_p.z).normalized()
 		rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), minf(1.0, delta * 8.0))
 		var spd := move_speed * (1.25 if flat_dist > 8.0 else 1.0)
 		velocity.x = lerpf(velocity.x, dir.x * spd, minf(1.0, delta * 6.0))
 		velocity.z = lerpf(velocity.z, dir.z * spd, minf(1.0, delta * 6.0))
-		_play_anim("Running_A" if flat_dist > 7.5 else "Skeletons_Walking")
 	else:
 		velocity.x = lerpf(velocity.x, 0.0, minf(1.0, delta * 8.0))
 		velocity.z = lerpf(velocity.z, 0.0, minf(1.0, delta * 8.0))
-		if _flinch_timer <= 0.0:
-			_play_anim("Skeletons_Idle")
 
 	move_and_slide()
-	if _is_static_mesh:
-		_update_static_pose(delta, is_chasing, false, false)
+	var planar_spd := Vector2(velocity.x, velocity.z).length()
+	var target_loco := clampf(planar_spd / maxf(1.0, move_speed), 0.0, 1.0)
+	_loco_blend = lerpf(_loco_blend, target_loco, minf(1.0, delta * 10.0))
+	if _anim_tree != null and _anim_tree.active:
+		_anim_tree.set("parameters/Locomotion/blend_position", _loco_blend)
+	elif _flinch_timer <= 0.0:
+		if planar_spd > move_speed * 0.75:
+			_play_anim("Running_A")
+		elif planar_spd > 0.35:
+			_play_anim("Skeletons_Walking")
+		else:
+			_play_anim("Skeletons_Idle")
 
 	if _flinch_timer <= 0.0 and flat_dist <= attack_reach + 0.25 and absf(to_p.y) < 2.4 and _attack_cd <= 0.0:
 		var dir := Vector3(to_p.x, 0.0, to_p.z).normalized()
@@ -544,6 +584,9 @@ func _physics_process(delta: float) -> void:
 		state = State.WINDUP
 		_is_aoe_windup = is_boss and (boss_phase == 2 or randf() < 0.45)
 		_state_timer = _windup_duration * ((0.85 if boss_phase == 2 else 1.0) if is_boss else 1.0)
+		_active_attack_clip = _pick_attack_clip()
+		var windup_speed := clampf(0.40 / maxf(0.18, _state_timer), 0.65, 1.35)
+		_play_anim(_active_attack_clip, true, windup_speed)
 		if _telegraph_mat != null:
 			if _is_aoe_windup:
 				_telegraph_mat.albedo_color = Color(0.76, 0.22, 0.98, 0.78)
@@ -553,56 +596,24 @@ func _physics_process(delta: float) -> void:
 				_telegraph_mat.albedo_color = Color(0.98, 0.56, 0.18, 0.56)
 
 
-func _update_static_pose(delta: float, is_chasing: bool, is_windup: bool, is_awakening: bool) -> void:
-	if _model_root == null:
-		return
-	var t_pos := Vector3(0.0, _static_base_y, 0.0)
-	var t_rot := Vector3.ZERO
-	var t_scale := Vector3.ONE * _static_scale
-
-	if state == State.DYING:
-		var fall_t := clampf(1.0 - _state_timer / 0.90, 0.0, 1.0)
-		t_rot.x = lerpf(0.0, 1.48, fall_t)
-		t_pos.y = _static_base_y * (1.0 - 0.65 * fall_t)
-	elif is_awakening:
-		var rise_t := clampf(1.0 - _state_timer / 0.55, 0.0, 1.0)
-		t_pos.y = _static_base_y - (1.0 - rise_t) * 0.75
-		t_scale = Vector3.ONE * (_static_scale * lerpf(0.55, 1.0, rise_t))
-	elif _proc_hit_timer > 0.0:
-		var hit_t := _proc_hit_timer / 0.20
-		t_rot.x = -0.32 * hit_t
-		t_pos.z = -0.14 * hit_t
-	elif _proc_attack_timer > 0.0:
-		var atk_arc := sin((1.0 - _proc_attack_timer / 0.28) * PI)
-		t_pos.z = 0.34 * atk_arc
-		t_pos.y = _static_base_y + 0.08 * atk_arc
-		t_rot.x = 0.38 * atk_arc
-		if _hand_r_anchor != null:
-			_hand_r_anchor.rotation_degrees = Vector3(18.0 + 95.0 * atk_arc, -25.0 * atk_arc, -12.0)
-	elif is_windup:
-		t_pos.y = _static_base_y - 0.09
-		t_pos.z = -0.12
-		t_rot.x = -0.24
-		if _hand_r_anchor != null:
-			_hand_r_anchor.rotation_degrees = Vector3(-55.0, 10.0, -28.0)
-	elif is_chasing:
-		var stride := _proc_phase * 11.5
-		t_pos.y = _static_base_y + absf(sin(stride)) * 0.09
-		t_rot.x = 0.16
-		t_rot.z = sin(stride) * 0.09
-		if _hand_r_anchor != null:
-			_hand_r_anchor.rotation_degrees = Vector3(18.0 + sin(stride) * 18.0, 0.0, -12.0)
-	else:
-		var idle_t := _proc_phase * 2.8
-		t_pos.y = _static_base_y + sin(idle_t) * 0.025
-		t_rot.z = cos(idle_t * 0.5) * 0.025
-		if _hand_r_anchor != null:
-			_hand_r_anchor.rotation_degrees = Vector3(18.0, 0.0, -12.0)
-
-	var blend := minf(1.0, delta * 14.0)
-	_model_root.position = _model_root.position.lerp(t_pos, blend)
-	_model_root.rotation = _model_root.rotation.lerp(t_rot, blend)
-	_model_root.scale = _model_root.scale.lerp(t_scale, blend)
+func _pick_attack_clip() -> String:
+	var candidates: Array[String] = []
+	match archetype_id:
+		"goblin":
+			candidates = ["Melee_Dualwield_Attack_Slice", "Melee_1H_Attack_Slice_Horizontal", "Melee_1H_Attack_Chop"]
+		"goblin_raider":
+			candidates = ["Melee_1H_Attack_Jump_Chop", "Melee_1H_Attack_Chop"]
+		"warrior", "hollow_sentinel":
+			candidates = ["Melee_2H_Attack_Spin" if _is_aoe_windup else "Melee_2H_Attack_Chop", "Melee_1H_Attack_Chop"]
+		"mage", "necromancer_lord":
+			candidates = ["Ranged_Magic_Spellcasting" if _is_aoe_windup else "Ranged_Magic_Shoot", "Melee_1H_Attack_Chop"]
+		_:
+			candidates = ["Melee_1H_Attack_Slice_Diagonal", "Melee_1H_Attack_Chop"]
+	if _anim_player != null:
+		for c in candidates:
+			if _anim_player.has_animation(c):
+				return c
+	return "Melee_1H_Attack_Chop"
 
 
 func _clear_flash() -> void:
@@ -610,16 +621,26 @@ func _clear_flash() -> void:
 		m.material_override = null
 
 
-func _play_anim(anim_name: String, force: bool = false) -> void:
+func _play_anim(anim_name: String, force: bool = false, speed_scale: float = 1.0) -> void:
 	if _anim_player == null or not _anim_player.has_animation(anim_name):
+		return
+	if _anim_tree != null and _anim_tree.active and _action_anim_node != null:
+		if anim_name in ["Skeletons_Idle", "Skeletons_Walking", "Running_A", "Idle_A", "Walking_A"]:
+			return
+		_current_anim = anim_name
+		_action_anim_node.animation = anim_name
+		_anim_tree.set("parameters/ActionTimeScale/scale", speed_scale)
+		_anim_tree.set("parameters/ActionOneShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 		return
 	if not force and _current_anim == anim_name and _anim_player.is_playing():
 		return
 	_current_anim = anim_name
-	_anim_player.play(anim_name, 0.12)
+	_anim_player.play(anim_name, 0.12, speed_scale)
 
 
 func _collect_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
+	if node == null:
+		return
 	if node is MeshInstance3D:
 		out.append(node)
 	for c in node.get_children():
@@ -627,6 +648,8 @@ func _collect_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
 
 
 func _find_skeleton(node: Node) -> Skeleton3D:
+	if node == null:
+		return null
 	if node is Skeleton3D:
 		return node
 	for c in node.get_children():
@@ -634,23 +657,3 @@ func _find_skeleton(node: Node) -> Skeleton3D:
 		if f != null:
 			return f
 	return null
-
-
-func _compute_local_aabb(node: Node) -> AABB:
-	var combined := AABB()
-	var has_box := false
-	var stack: Array[Node] = [node]
-	while not stack.is_empty():
-		var cur: Node = stack.pop_back()
-		if cur is MeshInstance3D:
-			var mi := cur as MeshInstance3D
-			if mi.mesh != null:
-				var b := mi.mesh.get_aabb()
-				if not has_box:
-					combined = b
-					has_box = true
-				else:
-					combined = combined.merge(b)
-		for ch in cur.get_children():
-			stack.append(ch)
-	return combined if has_box else AABB(Vector3(-0.4, -0.95, -0.4), Vector3(0.8, 1.9, 0.8))

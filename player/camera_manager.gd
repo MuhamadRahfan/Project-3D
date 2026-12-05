@@ -653,14 +653,17 @@ func get_right_flat() -> Vector3:
 
 
 func get_aim_origin() -> Vector3:
-	return camera.global_position if camera != null else global_position + Vector3(0.0, _base_head_y, 0.0)
+	if camera != null and camera.is_inside_tree():
+		return camera.global_position
+	var base_pos := global_position if is_inside_tree() else position
+	return base_pos + Vector3(0.0, _base_head_y, 0.0)
 
 
 func get_aim_direction() -> Vector3:
-	if camera != null:
+	if camera != null and camera.is_inside_tree():
 		return (-camera.global_transform.basis.z).normalized()
 	return get_forward_flat()
 
 
 func get_camera_world_position() -> Vector3:
-	return camera.global_position if camera != null else global_position + Vector3(0.0, _base_head_y, 0.0)
+	return get_aim_origin()

@@ -4,11 +4,11 @@ extends Node
 const TARGET_SCENE := "res://scenes/Main.tscn"
 
 const TIPS: Array[String] = [
-	"Tip: Build a Campfire near your shelter to heal and stay safe at night.",
-	"Tip: Use the Axe for bonus Wood, the Pickaxe for Stone & Ore, and the Sword for combat.",
-	"Tip: Press V (or tap CAM) anytime to smoothly switch between First Person and Third Person.",
-	"Tip: Open Control Settings in the Pause Menu to resize, reposition, or tune touch controls.",
-	"Tip: Forage wild berries in grasslands and dense forests to restore Food and HP.",
+	"Tip: Rest at Waystones across Bonefall Grove to restore HP, Stamina, Flasks, and set your checkpoint.",
+	"Tip: Time your Dodge Roll carefully — evasive rolls grant brief invulnerability frames (i-frames).",
+	"Tip: Lock-On to dangerous foes so you can strafe and roll directionally around their strikes.",
+	"Tip: Heavy Attacks deal staggering damage and consume more Stamina — watch enemy windups.",
+	"Tip: Bring Gold and Monster Essence to Blacksmith Garrick at Sanctuary to temper your gear.",
 ]
 
 var _ui_layer: CanvasLayer = null
@@ -47,7 +47,7 @@ func ensure_built() -> void:
 
 	var bg := ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.04, 0.07, 0.07, 1.0)
+	bg.color = Color(0.04, 0.06, 0.07, 1.0)
 	_ui_layer.add_child(bg)
 
 	var center := CenterContainer.new()
@@ -56,7 +56,7 @@ func ensure_built() -> void:
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(580, 290)
-	panel.add_theme_stylebox_override("panel", MenuTheme.panel_box(Color(0.06, 0.11, 0.10, 0.96), MenuTheme.BORDER_GOLD, 16, 28, 24))
+	panel.add_theme_stylebox_override("panel", MenuTheme.panel_box(Color(0.06, 0.09, 0.09, 0.96), MenuTheme.BORDER_GOLD, 16, 28, 24))
 	center.add_child(panel)
 
 	var v := VBoxContainer.new()
@@ -72,7 +72,7 @@ func ensure_built() -> void:
 	v.add_child(title)
 
 	_world_lbl = Label.new()
-	_world_lbl.text = "Loading Survival World..."
+	_world_lbl.text = "Entering Bonefall Grove..."
 	_world_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_world_lbl.add_theme_font_size_override("font_size", 16)
 	_world_lbl.add_theme_color_override("font_color", Color(0.84, 0.95, 0.88))
@@ -101,7 +101,7 @@ func ensure_built() -> void:
 
 	_stage_lbl = Label.new()
 	_stage_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_stage_lbl.text = "Preparing World Systems..."
+	_stage_lbl.text = "Awakening Bonefall Sanctuary..."
 	_stage_lbl.add_theme_font_size_override("font_size", 14)
 	_stage_lbl.add_theme_color_override("font_color", MenuTheme.TEXT_MUTED)
 	prog_row.add_child(_stage_lbl)
@@ -127,12 +127,12 @@ func ensure_built() -> void:
 
 func _populate_world_header() -> void:
 	var sess := get_node_or_null("/root/GameSession")
-	if sess != null and sess.has_method("get_selected_world"):
-		var w: Dictionary = sess.call("get_selected_world") as Dictionary
-		if not w.is_empty() and _world_lbl != null:
-			_world_lbl.text = "Entering: %s  (Seed %d)" % [
-				String(w.get("name", "Survival World")),
-				int(w.get("seed", 0))
+	if sess != null and sess.has_method("get_continue_summary"):
+		var s: Dictionary = sess.call("get_continue_summary") as Dictionary
+		if bool(s.get("exists", false)) and _world_lbl != null:
+			_world_lbl.text = "Bonefall Grove  •  %s  •  Waystone: %s" % [
+				String(s.get("chapter", "Prologue")),
+				String(s.get("waystone_name", "Sanctuary Hearth"))
 			]
 
 
@@ -158,14 +158,14 @@ func _process(delta: float) -> void:
 				var p := float(prog[0]) if not prog.is_empty() else 0.35
 				_target_progress = clampf(0.15 + p * 0.72, 0.15, 0.88)
 				if _stage_lbl != null:
-					_stage_lbl.text = "Loading World Scene & Assets..."
+					_stage_lbl.text = "Loading Dark Fantasy Realm..."
 			ResourceLoader.THREAD_LOAD_LOADED:
 				var res := ResourceLoader.load_threaded_get(TARGET_SCENE)
 				if res is PackedScene:
 					_loaded_scene = res as PackedScene
 				_target_progress = 1.0
 				if _stage_lbl != null:
-					_stage_lbl.text = "Generating Spawn Terrain & Biomes..."
+					_stage_lbl.text = "Preparing Sanctuary & Waystones..."
 			_:
 				_loaded_scene = load(TARGET_SCENE) as PackedScene
 				_target_progress = 1.0

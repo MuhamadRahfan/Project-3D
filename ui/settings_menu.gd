@@ -130,7 +130,7 @@ func ensure_built() -> void:
 	_build_controls_tab(pages_holder)
 
 	_status_lbl = Label.new()
-	_status_lbl.text = "Settings are saved automatically and applied to all worlds."
+	_status_lbl.text = "Settings are saved automatically across your Bonefall Grove adventure."
 	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status_lbl.add_theme_font_size_override("font_size", 12)
 	_status_lbl.add_theme_color_override("font_color", MenuTheme.TEXT_MUTED)
@@ -231,9 +231,9 @@ func _build_graphics_tab(parent: Control) -> void:
 			_apply_and_sync()
 	)
 
-	# Default Camera Perspective (First Person / Third Person)
+	# Default Camera Perspective (Third Person / First Person)
 	_cam_mode_btn = Button.new()
-	_cam_mode_btn.text = "Default Perspective: First Person (FPP)"
+	_cam_mode_btn.text = "Default Perspective: Third Person (TPP)"
 	MenuTheme.style_button(_cam_mode_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 16, 46)
 	_cam_mode_btn.pressed.connect(func():
 		var gs := _get_game_settings()

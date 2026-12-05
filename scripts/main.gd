@@ -48,16 +48,11 @@ func _ready() -> void:
 	_build_respawn_ui()
 	_connect_signals()
 
-	# Load the exact selected world from GameSession (never silently create a new world if one is selected!)
-	var loaded_registered := false
-	if sess != null and sess.has_method("get_selected_world"):
-		var selected_world: Dictionary = sess.call("get_selected_world") as Dictionary
-		if not selected_world.is_empty():
-			loaded_registered = _world.load_registered_world(selected_world, _game_settings)
-	if not loaded_registered:
-		if _world.performance_manager != null and _game_settings != null:
-			_world.performance_manager.apply_game_settings(_game_settings)
-		_world.load_or_start_world(20261203)
+	# Load Adventure Save (or start Bonefall Grove Prologue if none exists)
+	var use_path := ""
+	if sess != null and String(sess.get("active_save_path")) != "":
+		use_path = String(sess.get("active_save_path"))
+	_world.load_or_start_world(_game_settings, use_path)
 
 	_hud.bind_world(_world)
 	_rpg_ui.bind_world(_world)
@@ -107,8 +102,6 @@ func _connect_signals() -> void:
 		if _rpg_ui != null:
 			_rpg_ui.open_rpg_hub("character", _world)
 	)
-	_hud.build_campfire_pressed.connect(func(): p.try_build_structure("campfire"))
-	_hud.build_shelter_pressed.connect(func(): p.try_build_structure("shelter"))
 	_hud.control_settings_changed.connect(func(settings: ControlSettings):
 		p.apply_control_settings(settings)
 	)
@@ -117,29 +110,14 @@ func _connect_signals() -> void:
 	_hud.save_requested.connect(func(): _world.save_current_world())
 	_hud.load_requested.connect(func():
 		var sess := get_node_or_null("/root/GameSession")
-		var reloaded := false
-		if sess != null and sess.has_method("get_selected_world"):
-			var sw: Dictionary = sess.call("get_selected_world") as Dictionary
-			if not sw.is_empty():
-				reloaded = _world.load_registered_world(sw, _game_settings)
-		if not reloaded:
-			_world.load_or_start_world(20261203)
+		var use_path := String(sess.get("active_save_path")) if (sess != null and String(sess.get("active_save_path")) != "") else ""
+		_world.load_or_start_world(_game_settings, use_path)
 		_hud.bind_world(_world)
 		_rpg_ui.bind_world(_world)
 		if _world.quest_system != null:
 			_hud.set_quest_tracker(_world.quest_system.get_tracked_quest_info())
 		if _world.player != null and _control_settings != null:
 			_world.player.apply_control_settings(_control_settings)
-	)
-	_hud.new_seed_requested.connect(func(new_seed: int):
-		_world.start_new_world(new_seed)
-		_hud.bind_world(_world)
-		_rpg_ui.bind_world(_world)
-		if _world.quest_system != null:
-			_hud.set_quest_tracker(_world.quest_system.get_tracked_quest_info())
-		if _world.player != null and _control_settings != null:
-			_world.player.apply_control_settings(_control_settings)
-		_hud.show_toast("New Realm Seed: %d" % new_seed)
 	)
 	_hud.preset_selected.connect(func(pname: String):
 		_world.performance_manager.apply_preset_by_name(pname)
@@ -154,8 +132,6 @@ func _connect_signals() -> void:
 	)
 
 	p.stats_changed.connect(_hud.set_stats)
-	p.inventory_changed.connect(_hud.set_inventory)
-	p.resource_gained.connect(_hud.show_pickup_notice)
 	p.loadout_changed.connect(_hud.set_loadout)
 	p.hotbar_changed.connect(_hud.set_hotbar_state)
 	p.sprint_state_changed.connect(_hud.set_sprint_active)
@@ -264,10 +240,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_world.player.swap_weapon()
 		elif event.is_action_pressed("quick_eat", false):
 			_world.player.use_health_potion()
-		elif event.is_action_pressed("quick_campfire", false):
-			_world.player.try_build_structure("campfire")
-		elif event.is_action_pressed("quick_shelter", false):
-			_world.player.try_build_structure("shelter")
 		elif event.is_action_pressed("quick_save", false):
 			_world.save_current_world()
 		elif event.is_action_pressed("sprint", false) and _control_settings != null and _control_settings.sprint_mode == ControlSettings.SprintMode.TOGGLE:

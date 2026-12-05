@@ -31,8 +31,6 @@ var player: PlayerController = null
 var quest_system: RPGQuestSystem = null
 var dungeon_manager: DungeonManager = null
 
-var active_world_id: String = ""
-var active_world_name: String = "Bonefall Realm"
 var active_waystone_id: String = "sanctuary"
 var unlocked_waystones: Array[String] = ["sanctuary"]
 
@@ -43,7 +41,6 @@ var _npcs: Array[RPGNPC] = []
 var _current_biome_id: int = -1
 var _enemy_pool: Array[SurvivalEnemy] = []
 var _threat_spawn_timer: float = 4.0
-var _forage_cd: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -91,7 +88,9 @@ func _build_subsystems() -> void:
 	)
 	quest_system.quest_completed.connect(func(_qid: String, qtitle: String, r_txt: String):
 		toast_message.emit("QUEST COMPLETE: %s (%s)" % [qtitle, r_txt])
-		AudioManager.play_sfx("upgrade", -2.0, 0.05)
+		var am := _get_audio_manager()
+		if am != null and am.has_method("play_sfx"):
+			am.call("play_sfx", "upgrade", -2.0, 0.05)
 	)
 	quest_system.reward_granted.connect(func(reward: Dictionary):
 		if player != null:
@@ -140,51 +139,34 @@ func _build_subsystems() -> void:
 	_apply_performance_to_all()
 
 
-func start_new_world(world_seed: int) -> void:
-	save_system.reset_new_world(world_seed, true)
-	_initialize_from_save_system(true)
-
-
-func load_or_start_world(default_seed: int = 20261203) -> bool:
-	if save_system.has_save() and save_system.load_world():
-		_initialize_from_save_system(false)
-		toast_message.emit("Loaded World (Seed %d)" % save_system.world_seed)
-		return true
-	start_new_world(default_seed)
-	toast_message.emit("Welcome to Bonefall Grove! Speak with Elder Rowan ahead.")
-	return false
-
-
-func load_registered_world(world_entry: Dictionary, game_settings: GameSettings = null) -> bool:
-	if world_entry.is_empty():
-		return false
-	active_world_id = String(world_entry.get("id", ""))
-	active_world_name = String(world_entry.get("name", "Bonefall Realm"))
-	var target_path := String(world_entry.get("save_path", SaveSystem.DEFAULT_SAVE_PATH))
-	save_system.save_path = target_path
-
+func start_new_adventure(game_settings: GameSettings = null) -> void:
 	if game_settings != null and performance_manager != null:
 		performance_manager.apply_game_settings(game_settings)
+	save_system.reset_adventure_prologue()
+	if game_settings != null:
+		save_system.player_data["camera_mode"] = game_settings.default_camera_mode
+	_initialize_from_save_system(true)
+	save_system.player_data.erase("needs_surface_spawn")
+	save_current_world()
+	toast_message.emit("Welcome to Bonefall Grove! Speak with Elder Rowan ahead.")
 
-	var loaded := save_system.load_world(target_path)
-	if not loaded:
-		var fallback_seed := int(world_entry.get("seed", 20261203))
-		save_system.reset_new_world(fallback_seed, true)
-		save_system.player_data["hero_id"] = String(world_entry.get("hero_id", "Assassin"))
-		save_system.player_data["camera_mode"] = String(world_entry.get("camera_mode", "TPP"))
-		_initialize_from_save_system(true)
-		save_current_world()
-		toast_message.emit("Welcome to %s! Speak to Elder Rowan to begin." % active_world_name)
+
+func load_or_start_world(game_settings: GameSettings = null, custom_save_path: String = "") -> bool:
+	if custom_save_path != "":
+		save_system.save_path = custom_save_path
+	if game_settings != null and performance_manager != null:
+		performance_manager.apply_game_settings(game_settings)
+	if save_system.has_save() and save_system.load_world():
+		var needs_surface := bool(save_system.player_data.get("needs_surface_spawn", false))
+		if needs_surface:
+			save_system.player_data.erase("needs_surface_spawn")
+		_initialize_from_save_system(needs_surface)
+		if needs_surface:
+			save_system.save_world()
+		toast_message.emit("Loaded Checkpoint: Bonefall Grove")
 		return true
-
-	var needs_surface := bool(save_system.player_data.get("needs_surface_spawn", false))
-	if needs_surface:
-		save_system.player_data.erase("needs_surface_spawn")
-	_initialize_from_save_system(needs_surface)
-	if needs_surface:
-		save_current_world()
-	toast_message.emit("Loaded: %s (Seed %d)" % [active_world_name, save_system.world_seed])
-	return true
+	start_new_adventure(game_settings)
+	return false
 
 
 func save_current_world() -> bool:
@@ -204,13 +186,8 @@ func save_current_world() -> bool:
 		save_system.environment_data = environment_manager.serialize_state()
 		save_system.progress_data["days_survived"] = environment_manager.day_count
 	var ok := save_system.save_world()
-	if ok and active_world_id != "":
-		var sess := get_node_or_null("/root/GameSession")
-		if sess != null and sess.world_registry != null:
-			var dc := environment_manager.day_count if environment_manager != null else 1
-			(sess.world_registry as WorldRegistry).update_world_metadata(active_world_id, save_system, dc)
 	world_saved.emit(ok)
-	toast_message.emit("Adventure Saved!" if ok else "Save Failed!")
+	toast_message.emit("Progress Saved!" if ok else "Save Failed!")
 	return ok
 
 
@@ -475,7 +452,6 @@ func _process(delta: float) -> void:
 	if player == null:
 		return
 
-	_forage_cd = maxf(0.0, _forage_cd - delta)
 	var ppos := player.global_position
 	var in_dungeon := (dungeon_manager != null and dungeon_manager.is_in_dungeon)
 
@@ -519,7 +495,9 @@ func _process(delta: float) -> void:
 		vfx_manager.update_vfx(delta, ppos, cur_biome.biome_id, environment_manager.night_factor, wind_dir, wind_str)
 
 	var near_water := (not in_dungeon) and ppos.y < (terrain_config.sea_level + 0.65)
-	AudioManager.update_ambient(delta, int(cur_biome.biome_id), wind_str, environment_manager.night_factor, near_water)
+	var am := _get_audio_manager()
+	if am != null and am.has_method("update_ambient"):
+		am.call("update_ambient", delta, int(cur_biome.biome_id), wind_str, environment_manager.night_factor, near_water)
 
 	if not in_dungeon:
 		_update_rpg_monster_spawns(delta, ppos, cur_biome)
@@ -577,19 +555,23 @@ func _update_rpg_monster_spawns(delta: float, ppos: Vector3, cur_biome: BiomeDat
 	slot.spawn_archetype(self, Vector3(sx, sy + 0.5, sz), arch, enemy_lvl, false)
 
 
-func try_manual_attack_enemies(origin: Vector3, aim_dir: Vector3, reach: float, dmg: float, is_heavy: bool = false) -> bool:
+func try_manual_attack_enemies(origin: Vector3, aim_dir: Vector3, reach: float, dmg: float, is_heavy: bool = false, hit_exclude: Dictionary = {}) -> bool:
 	if dungeon_manager != null and dungeon_manager.is_in_dungeon:
-		return dungeon_manager.try_attack_dungeon_enemies(origin, aim_dir, reach, dmg, is_heavy, false)
+		return dungeon_manager.try_attack_dungeon_enemies(origin, aim_dir, reach, dmg, is_heavy, false, hit_exclude)
 	var hit_any := false
 	var flat_aim := Vector3(aim_dir.x, 0.0, aim_dir.z).normalized()
 	for e in _enemy_pool:
 		if not e.active or e.state == SurvivalEnemy.State.DYING:
+			continue
+		var eid := e.get_instance_id()
+		if hit_exclude.has(eid):
 			continue
 		var diff := e.global_position - origin
 		var d := diff.length()
 		if d <= reach + 0.65:
 			var dir_to_e := Vector3(diff.x, 0.0, diff.z).normalized() if d > 0.05 else flat_aim
 			if flat_aim.dot(dir_to_e) > 0.25 or d < 1.8:
+				hit_exclude[eid] = true
 				e.take_damage(dmg, dir_to_e * (11.0 if is_heavy else 7.5))
 				if vfx_manager != null:
 					vfx_manager.spawn_combat_hit(e.global_position, is_heavy)
@@ -612,33 +594,6 @@ func try_skill_cleave_enemies(origin: Vector3, reach: float, dmg: float) -> bool
 				vfx_manager.spawn_combat_hit(e.global_position, true)
 			hit_any = true
 	return hit_any
-
-
-func try_harvest_world(world_pos: Vector3, reach: float, dmg: int = 1) -> Dictionary:
-	if dungeon_manager != null and dungeon_manager.is_in_dungeon:
-		return {}
-	var res := chunk_manager.try_harvest_at(world_pos, reach, dmg)
-	if not res.is_empty():
-		var wpos: Vector3 = res.get("world_pos", world_pos) as Vector3
-		var rk: String = String(res.get("resource_kind", "wood"))
-		if rk == "wood":
-			AudioManager.play_sfx("axe_chop", -3.0, 0.14)
-		else:
-			AudioManager.play_sfx("mining_hit", -3.5, 0.12)
-		if vfx_manager != null:
-			if rk == "wood":
-				vfx_manager.spawn_wood_chips(wpos)
-			else:
-				vfx_manager.spawn_stone_sparks(wpos, rk == "ore")
-		if bool(res.get("destroyed", false)):
-			var coord: Vector2i = res["coord"] as Vector2i
-			save_system.mark_object_destroyed(coord.x, coord.y, String(res["obj_id"]))
-			if rk == "wood":
-				AudioManager.play_sfx("tree_fall", -4.0, 0.10)
-			AudioManager.play_sfx("pickup_chime", -5.0, 0.08)
-			if vfx_manager != null:
-				vfx_manager.spawn_pickup_burst(wpos)
-	return res
 
 
 func try_player_interact(p: PlayerController) -> String:
@@ -675,6 +630,8 @@ func try_player_interact(p: PlayerController) -> String:
 			var first_unlock := not unlocked_waystones.has(wid)
 			if first_unlock:
 				unlocked_waystones.append(wid)
+				if quest_system != null and quest_system.has_method("on_waystone_unlocked"):
+					quest_system.call("on_waystone_unlocked", unlocked_waystones.size())
 			active_waystone_id = wid
 			_refresh_waystone_visuals()
 			p.hp = p.max_hp
@@ -691,54 +648,16 @@ func try_player_interact(p: PlayerController) -> String:
 					e.deactivate()
 			p._emit_all_state()
 			spawn_heal_vfx(p.global_position)
-			AudioManager.play_sfx("upgrade" if first_unlock else "pickup_chime", -2.5, 0.05)
+			var am := _get_audio_manager()
+			if am != null and am.has_method("play_sfx"):
+				am.call("play_sfx", "upgrade" if first_unlock else "pickup_chime", -2.5, 0.05)
 			save_current_world()
 			return "%s: %s! Full HP/Stamina & Flasks Restored." % [
 				"WAYSTONE ATTUNED" if first_unlock else "WAYSTONE REST",
 				String(wcfg["name"])
 			]
 
-	if is_near_campfire(p.global_position):
-		p.hp = minf(p.max_hp, p.hp + p.max_hp * 0.35)
-		p.stamina = p.max_stamina
-		p.stats_changed.emit(p.hp, p.max_hp, p.stamina, p.max_stamina, p.hunger)
-		spawn_heal_vfx(p.global_position)
-		AudioManager.play_sfx("pickup_chime", -4.0, 0.06)
-		return "Rested by Campfire (+35% HP, Full Stamina)"
-
-	if _forage_cd > 0.0:
-		return "Nothing nearby to interact with..."
-
-	var biome := biome_manager.sample_biome_data(p.global_position.x, p.global_position.z)
-	_forage_cd = 3.5
-	if vfx_manager != null:
-		vfx_manager.spawn_pickup_burst(p.global_position)
-	AudioManager.play_sfx("pickup_chime", -4.0, 0.10)
-	match biome.biome_id:
-		BiomeData.BiomeId.DENSE_FOREST, BiomeData.BiomeId.GRASSLAND:
-			AudioManager.play_sfx("grass_rustle", -10.0, 0.14)
-			p.add_resource("berries", 2)
-			return "Gathered +2 Healing Herbs"
-		BiomeData.BiomeId.BEACH, BiomeData.BiomeId.RIVER, BiomeData.BiomeId.MOUNTAIN:
-			p.add_resource("ore", 1)
-			p.add_resource("stone", 1)
-			return "Collected +1 Iron Ore & +1 Stone"
-		BiomeData.BiomeId.CAVE:
-			p.add_resource("ore", 2)
-			return "Mined +2 Cave Iron Ore"
-		BiomeData.BiomeId.ABANDONED_AREA:
-			if p.rpg_equipment != null:
-				p.rpg_equipment.add_gold(18)
-			p.add_resource("ore", 1)
-			return "Looted +18 Gold & +1 Ore from Ruins"
-		_:
-			p.add_resource("berries", 1)
-			return "Gathered +1 Healing Herb"
-
-
-func notify_resource_collected(res_kind: String, amount: int) -> void:
-	if quest_system != null:
-		quest_system.on_resource_collected(res_kind, amount)
+	return "Nothing nearby to interact with..."
 
 
 func notify_equipment_upgraded() -> void:
@@ -754,17 +673,16 @@ func grant_enemy_loot(enemy: SurvivalEnemy, drop_pos: Vector3) -> void:
 	if player != null and enemy != null:
 		var exp_g := enemy.exp_reward
 		var gold_g := enemy.gold_reward
-		var ess_g := 2 if enemy.is_boss else (1 if enemy.archetype_id in ["warrior", "mage"] or _rng.randf() < 0.45 else 0)
+		var ess_g := 2 if enemy.is_boss else (1 if enemy.archetype_id in ["warrior", "mage", "goblin_raider"] or _rng.randf() < 0.50 else 0)
 		var pot_g := 1 if (enemy.is_boss or _rng.randf() < 0.25) else 0
 		var reward := {"exp": exp_g, "gold": gold_g, "essence": ess_g, "potions": pot_g}
 		player.grant_rpg_reward(reward)
-		if _rng.randf() < 0.35 or enemy.is_boss:
-			player.add_resource("ore", 2 if enemy.is_boss else 1)
-		toast_message.emit("Defeated %s! (+%d EXP, +%dG%s)" % [
+		toast_message.emit("Defeated %s! (+%d EXP, +%dG%s%s)" % [
 			enemy.display_name.split(" — ")[0],
 			exp_g,
 			gold_g,
-			(", +1 Potion" if pot_g > 0 else "")
+			(", +%d Essence" % ess_g if ess_g > 0 else ""),
+			(", +1 Flask" if pot_g > 0 else "")
 		])
 	if quest_system != null and enemy != null and not enemy.is_boss:
 		quest_system.on_enemy_defeated(enemy.archetype_id)
@@ -772,7 +690,9 @@ func grant_enemy_loot(enemy: SurvivalEnemy, drop_pos: Vector3) -> void:
 
 func on_boss_phase_two(boss: SurvivalEnemy) -> void:
 	toast_message.emit("%s ENTERS PHASE 2!" % boss.display_name.split(" — ")[0])
-	AudioManager.play_sfx("explosion", -3.0, 0.06)
+	var am := _get_audio_manager()
+	if am != null and am.has_method("play_sfx"):
+		am.call("play_sfx", "explosion", -3.0, 0.06)
 	if vfx_manager != null:
 		vfx_manager.spawn_combat_hit(boss.global_position, true)
 
@@ -780,15 +700,6 @@ func on_boss_phase_two(boss: SurvivalEnemy) -> void:
 func spawn_combat_vfx(pos: Vector3, heavy: bool) -> void:
 	if vfx_manager != null:
 		vfx_manager.spawn_combat_hit(pos, heavy)
-
-
-func place_built_structure(kind: String, world_pos: Vector3, rot_y: float) -> Dictionary:
-	var coord := chunk_manager.world_to_chunk_coord(world_pos)
-	var entry := save_system.add_built_object(coord.x, coord.y, kind, world_pos, rot_y)
-	chunk_manager.add_built_structure_to_chunk(world_pos, entry)
-	if vfx_manager != null:
-		vfx_manager.spawn_build_burst(world_pos)
-	return entry
 
 
 func spawn_step_vfx(pos: Vector3, in_water: bool) -> void:
@@ -825,12 +736,6 @@ func get_surface_type(world_pos: Vector3) -> String:
 			return "grass"
 
 
-func is_near_campfire(world_pos: Vector3) -> bool:
-	if dungeon_manager != null and dungeon_manager.is_in_dungeon:
-		return false
-	return chunk_manager.is_near_campfire(world_pos, 5.5)
-
-
 func sample_ground_height(wx: float, wz: float) -> float:
 	return biome_manager.sample_height(wx, wz)
 
@@ -854,3 +759,7 @@ func _apply_performance_to_all() -> void:
 		vfx_manager.apply_performance_settings(performance_manager)
 	if player != null and player.camera_manager != null:
 		player.camera_manager.apply_performance_settings(performance_manager)
+
+
+func _get_audio_manager() -> Node:
+	return get_node_or_null("/root/AudioManager") if is_inside_tree() else null

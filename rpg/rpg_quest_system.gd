@@ -15,7 +15,7 @@ const QUEST_ORDER: Array[String] = [
 	"mq_ch3_crypt",
 	"mq_ch4_boss",
 	"sq_bounty_raiders",
-	"sq_herbal_remedy",
+	"sq_waystone_warden",
 	"sq_biome_explorer",
 ]
 
@@ -42,7 +42,7 @@ const QUEST_CATALOG: Dictionary = {
 		"objective_type": "kill_enemy",
 		"objective_target": "any",
 		"goal": 3,
-		"desc": "Venture outside the Sanctuary and defeat 3 Risen Skeletons prowling the wilds, then report to Elder Rowan.",
+		"desc": "Venture outside the Sanctuary and defeat 3 Goblins or Risen Skeletons prowling the wilds, then report to Elder Rowan.",
 		"next_quest": "mq_ch2_forge",
 		"reward": {"exp": 150, "gold": 80, "armor": "leather_jerkin", "potions": 2},
 	},
@@ -50,12 +50,12 @@ const QUEST_CATALOG: Dictionary = {
 		"id": "mq_ch2_forge",
 		"is_main": true,
 		"chapter": "Chapter 2",
-		"title": "Iron for the Forge",
+		"title": "Tempering the Blade",
 		"giver": "blacksmith_garrick",
 		"objective_type": "upgrade_gear",
 		"objective_target": "any",
 		"goal": 1,
-		"desc": "Gather Iron Ore from rocks or monsters, then visit Blacksmith Garrick to temper any weapon or armor (+1).",
+		"desc": "Earn Gold & Monster Essence from slain foes, then visit Blacksmith Garrick to temper any weapon or armor (+1).",
 		"next_quest": "mq_ch3_crypt",
 		"reward": {"exp": 210, "gold": 110, "weapon": "sword_B", "potions": 2},
 	},
@@ -94,22 +94,22 @@ const QUEST_CATALOG: Dictionary = {
 		"objective_type": "kill_enemy",
 		"objective_target": "any",
 		"goal": 5,
-		"desc": "Scout Lyra requests help thinning the undead patrol. Defeat 5 monsters across the open world.",
+		"desc": "Scout Lyra requests help thinning the goblin and undead patrol. Defeat 5 monsters across Bonefall Grove.",
 		"next_quest": "",
 		"reward": {"exp": 190, "gold": 120, "potions": 2, "essence": 2},
 	},
-	"sq_herbal_remedy": {
-		"id": "sq_herbal_remedy",
+	"sq_waystone_warden": {
+		"id": "sq_waystone_warden",
 		"is_main": false,
 		"chapter": "Side Quest",
-		"title": "Alchemist's Harvest",
+		"title": "Waystone Pilgrimage",
 		"giver": "scout_lyra",
-		"objective_type": "collect_resource",
-		"objective_target": "berries",
-		"goal": 4,
-		"desc": "Forage 4 Wild Healing Herbs (press E / USE in forests or grasslands) to restock Sanctuary remedies.",
+		"objective_type": "attune_waystone",
+		"objective_target": "any",
+		"goal": 2,
+		"desc": "Explore Bonefall Grove beyond Sanctuary and attune 2 dormant Waystones (press E / USE) as checkpoints.",
 		"next_quest": "",
-		"reward": {"exp": 130, "gold": 75, "potions": 3},
+		"reward": {"exp": 160, "gold": 100, "potions": 2, "essence": 2},
 	},
 	"sq_biome_explorer": {
 		"id": "sq_biome_explorer",
@@ -120,7 +120,7 @@ const QUEST_CATALOG: Dictionary = {
 		"objective_type": "discover_biome",
 		"objective_target": "any",
 		"goal": 3,
-		"desc": "Explore the vast open world and discover 3 distinct biomes (Forest, Mountain, River, Cave, Ruins, etc.).",
+		"desc": "Explore the dark fantasy wilds and discover 3 distinct regions (Forest, Mountain, River, Cave, Ruins, etc.).",
 		"next_quest": "",
 		"reward": {"exp": 240, "gold": 150, "weapon": "sword_C"},
 	},
@@ -144,7 +144,7 @@ func reset_new_story() -> void:
 	# Start immediately with Prologue active + Side quests available from Scout Lyra
 	states["mq_prologue"] = QuestState.ACTIVE
 	states["sq_bounty_raiders"] = QuestState.AVAILABLE
-	states["sq_herbal_remedy"] = QuestState.AVAILABLE
+	states["sq_waystone_warden"] = QuestState.AVAILABLE
 	states["sq_biome_explorer"] = QuestState.AVAILABLE
 	tracked_quest_id = "mq_prologue"
 	quests_updated.emit()
@@ -243,8 +243,8 @@ func on_boss_defeated(boss_id: String) -> void:
 	_advance_objective("defeat_boss", boss_id, 1, true)
 
 
-func on_resource_collected(res_kind: String, amount: int = 1) -> void:
-	_advance_objective("collect_resource", res_kind, amount)
+func on_waystone_unlocked(_total_unlocked: int = 1) -> void:
+	_advance_objective("attune_waystone", "any", 1)
 
 
 func on_equipment_upgraded() -> void:

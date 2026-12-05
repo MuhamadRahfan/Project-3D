@@ -377,7 +377,7 @@ const HEROES := {
 		"role": "Shadow Wanderer",
 		"unlock_level": 0,
 		"model_path": "res://assets/heroes/hooded-rogue-assassin.glb",
-		"anim_path": "",
+		"anim_path": "res://assets/anim_generated/Assassin.res",
 		"model_scale": 0.94,
 		"max_hp": 140.0,
 		"move_speed": 7.0,

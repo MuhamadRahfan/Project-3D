@@ -121,7 +121,7 @@ func populate_from_data(
 			_veg_root.add_child(mmi)
 			_multimeshes[asset_path] = mmi
 
-	# Selective lightweight colliders ONLY for solid harvestable trunks/boulders
+	# Colliders for solid trunks/boulders
 	var raw_solids: Array = chunk_data["solid_items"]
 	for s_v in raw_solids:
 		var s: Dictionary = (s_v as Dictionary).duplicate()
@@ -134,7 +134,6 @@ func populate_from_data(
 		cs.position = Vector3(lpos.x, lpos.y + cyl.height * 0.5, lpos.z)
 		_solid_body.add_child(cs)
 		s["col_node"] = cs
-		s["destroyed"] = false
 		_solid_items.append(s)
 
 	# Cave arches & abandoned ruins
@@ -144,21 +143,8 @@ func populate_from_data(
 		if node != null:
 			_struct_root.add_child(node)
 
-	# Player-built structures restored from delta SaveSystem
-	for b_v in built_entries:
-		add_built_structure(b_v as Dictionary, veg_mgr)
-
 	is_active = true
 	visible = true
-
-
-func add_built_structure(entry: Dictionary, veg_mgr: VegetationManager) -> void:
-	var node := veg_mgr.build_player_structure(entry)
-	if node != null:
-		# Entry stores world position; convert to chunk local position
-		var wpos := SaveSystem.array_to_vec3(entry.get("pos", [0, 0, 0]))
-		node.position = wpos - position
-		_built_root.add_child(node)
 
 
 func set_prop_colliders_enabled(enabled: bool) -> void:
@@ -168,7 +154,7 @@ func set_prop_colliders_enabled(enabled: bool) -> void:
 	for s in _solid_items:
 		var cs: CollisionShape3D = s["col_node"]
 		if cs != null:
-			cs.disabled = (not enabled) or bool(s["destroyed"])
+			cs.disabled = not enabled
 
 
 func update_visibility_ranges(veg_mgr: VegetationManager, perf: PerformanceManager) -> void:
@@ -176,72 +162,6 @@ func update_visibility_ranges(veg_mgr: VegetationManager, perf: PerformanceManag
 		var mmi: MultiMeshInstance3D = mmi_v
 		var cat: String = String(mmi.get_meta("veg_category", "prop"))
 		veg_mgr.apply_visibility_range(mmi, cat, perf)
-
-
-func try_harvest_at(world_pos: Vector3, reach: float, dmg: int = 1) -> Dictionary:
-	var local_pt := world_pos - position
-	var best_idx := -1
-	var best_d2 := INF
-	for i in _solid_items.size():
-		var s: Dictionary = _solid_items[i]
-		if bool(s["destroyed"]):
-			continue
-		var sp: Vector3 = s["local_pos"]
-		var dx := sp.x - local_pt.x
-		var dz := sp.z - local_pt.z
-		var max_r := reach + float(s["radius"])
-		var d2 := dx * dx + dz * dz
-		if d2 <= max_r * max_r and d2 < best_d2:
-			best_d2 = d2
-			best_idx = i
-
-	if best_idx == -1:
-		return {}
-
-	var target: Dictionary = _solid_items[best_idx]
-	var rem_hp: int = int(target["hp"]) - dmg
-	target["hp"] = rem_hp
-	var world_target := position + (target["local_pos"] as Vector3)
-
-	if rem_hp > 0:
-		return {
-			"hit": true,
-			"destroyed": false,
-			"resource_kind": String(target["resource_kind"]),
-			"world_pos": world_target,
-			"hp_left": rem_hp,
-		}
-
-	# Destroy object: hide its MultiMesh instance and disable its collider
-	target["destroyed"] = true
-	var cs: CollisionShape3D = target["col_node"]
-	if cs != null:
-		cs.set_deferred("disabled", true)
-	var ap: String = String(target["asset_path"])
-	if _multimeshes.has(ap):
-		var mmi: MultiMeshInstance3D = _multimeshes[ap]
-		var bidx: int = int(target["batch_idx"])
-		if mmi.multimesh != null and bidx >= 0 and bidx < mmi.multimesh.instance_count:
-			mmi.multimesh.set_instance_transform(bidx, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3(0.0, -200.0, 0.0)))
-
-	return {
-		"hit": true,
-		"destroyed": true,
-		"obj_id": String(target["obj_id"]),
-		"coord": coord,
-		"resource_kind": String(target["resource_kind"]),
-		"amount": 3 if String(target["resource_kind"]) == "wood" else 2,
-		"world_pos": world_target,
-	}
-
-
-func has_nearby_campfire(world_pos: Vector3, radius: float) -> bool:
-	var r2 := radius * radius
-	for ch in _built_root.get_children():
-		if ch is Node3D and String(ch.get_meta("built_kind", "")) == "campfire":
-			if (ch as Node3D).global_position.distance_squared_to(world_pos) <= r2:
-				return true
-	return false
 
 
 func clear_chunk_contents() -> void:

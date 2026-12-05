@@ -75,16 +75,16 @@ func _initialize() -> void:
 	else:
 		print("[OK] Distant chunk unloading verified.")
 
-	# 4. Environment & VFXManager animation test (birds, leaves, fireflies, swing arc, pickup burst)
+	# 4. Environment & VFXManager animation test (birds, leaves, fireflies, swing arc, heal sparkle, pickup burst)
 	var vfx := VFXManager.new()
 	root.add_child(vfx)
 	vfx.apply_performance_settings(perf)
 	vfx.spawn_swing_arc(Vector3.ZERO, Vector3.FORWARD, true, 3)
-	vfx.spawn_wood_chips(Vector3(1.0, 1.0, 1.0))
-	vfx.spawn_stone_sparks(Vector3(2.0, 1.0, 1.0), true)
+	vfx.spawn_combat_hit(Vector3(1.0, 1.0, 1.0), true)
+	vfx.spawn_heal_sparkle(Vector3(2.0, 1.0, 1.0))
 	vfx.spawn_pickup_burst(Vector3(0.0, 1.0, 0.0))
 	vfx.update_vfx(0.05, Vector3.ZERO, BiomeData.BiomeId.DENSE_FOREST, 0.2, Vector2(0.7, 0.4), 2.0)
-	print("[OK] Environment & Combat VFXManager (birds, leaves, swing arc, chips, sparks, pickup) verified.")
+	print("[OK] Environment & Combat VFXManager (birds, leaves, swing arc, hit burst, heal sparkle, pickup) verified.")
 
 	# 5. CameraManager TPP (default) <-> FPP smooth switching test
 	var cam_mgr := CameraManager.new()
@@ -107,10 +107,10 @@ func _initialize() -> void:
 	var hud := SurvivalHUD.new()
 	root.add_child(hud)
 	hud.ensure_built()
-	hud.set_stats(80.0, 100.0, 65.0, 100.0, 90.0)
-	hud.set_inventory(8, 5, 1, 4)
-	hud.set_loadout("Berserker Axe", "Iron Sword")
-	hud.show_pickup_notice("+2 Wood")
+	hud.set_stats(80.0, 100.0, 65.0, 100.0, 100.0)
+	hud.set_rpg_state(3, 120, 300, 95, 2, 1, 4)
+	hud.set_loadout("Knight Broadsword", "Shortblade")
+	hud.show_pickup_notice("+1 Monster Essence")
 	hud.flash_hitmarker(true)
 	hud.flash_damage()
 	hud.open_menu()
@@ -118,7 +118,7 @@ func _initialize() -> void:
 		push_error("SurvivalHUD open_menu failed!")
 		ok = false
 	hud.close_menu()
-	print("[OK] SurvivalHUD smooth bars, resource counter, pickup banner & menu fade verified.")
+	print("[OK] SurvivalHUD smooth bars, Soulslike currency counter, pickup banner & menu fade verified.")
 
 	# 7. Audio & Animation Sync test (incremental procedural SFX, foley & ambient loops)
 	var am_script := load("res://scripts/audio_manager.gd") as GDScript
@@ -131,9 +131,9 @@ func _initialize() -> void:
 		audio_mgr.play_footstep("grass", false)
 		audio_mgr.play_footstep("stone", true)
 		audio_mgr.play_footstep("water", false)
-		audio_mgr.play_sfx("axe_chop")
-		audio_mgr.play_sfx("mining_hit")
-		audio_mgr.play_sfx("tree_fall")
+		audio_mgr.play_sfx("swing")
+		audio_mgr.play_sfx("dodge")
+		audio_mgr.play_sfx("upgrade")
 		audio_mgr.play_sfx("pickup_chime")
 		audio_mgr.update_ambient(0.1, int(BiomeData.BiomeId.DENSE_FOREST), 2.5, 0.1, false)
 		audio_mgr.set_muted(true)
@@ -157,12 +157,11 @@ func _initialize() -> void:
 	else:
 		print("[OK] EnvironmentManager (Mali-safe Sky) + incremental ChunkManager 15-frame startup test verified (%d chunks)." % cm.get_active_chunk_count())
 
-	# 9. Delta SaveSystem roundtrip test
+	# 9. Adventure SaveSystem checkpoint roundtrip test
 	var test_save_path := "user://smoke_test_world_save.json"
-	save_sys.mark_object_destroyed(2, -3, "t_2_-3_0")
-	save_sys.add_built_object(0, 0, "campfire", Vector3(4.0, 2.0, -3.0), 1.2)
 	save_sys.player_data["pos"] = [12.5, 4.0, -8.5]
 	save_sys.environment_data["weather_state"] = "RAIN"
+	save_sys.rpg_data["active_waystone"] = "crypt_outpost"
 	if not save_sys.save_world(test_save_path):
 		push_error("SaveSystem.save_world failed!")
 		ok = false
@@ -173,34 +172,34 @@ func _initialize() -> void:
 		push_error("SaveSystem.load_world failed!")
 		ok = false
 	else:
-		if save_sys2.world_seed != 777123 or not save_sys2.is_object_destroyed(2, -3, "t_2_-3_0") or save_sys2.get_built_objects_for_chunk(0, 0).size() != 1 or String(save_sys2.environment_data.get("weather_state", "")) != "RAIN" or save_sys2.destroyed_objects.size() != 1:
-			push_error("Delta SaveSystem verification FAILED!")
+		if save_sys2.world_seed != 777123 or String(save_sys2.environment_data.get("weather_state", "")) != "RAIN" or String(save_sys2.rpg_data.get("active_waystone", "")) != "crypt_outpost":
+			push_error("SaveSystem roundtrip verification FAILED!")
 			ok = false
 		else:
-			print("[OK] Delta SaveSystem roundtrip verified.")
+			print("[OK] Adventure SaveSystem checkpoint roundtrip verified.")
 
-	# 10. Quick Access Toolbar (9 Slots, Empty Slot, Inventory Sync, Tool Switching & Modal) test
+	# 10. Quick Access Toolbar (9 Slots, Empty Slot, Inventory Sync, Weapon/Flask Switching & Modal) test
 	var pc := PlayerController.new()
 	root.add_child(pc)
+	pc.ensure_ready()
+	pc.rpg_equipment.grant_weapon("sword_A", true)
 	pc.hotbar_changed.connect(hud.set_hotbar_state)
-	pc.select_hotbar_slot(1, false) # Sword
-	pc.select_hotbar_slot(2, false) # Pickaxe
-	pc.select_hotbar_slot(3, false) # Torch
+	pc.select_hotbar_slot(1, false) # Torch
+	pc.select_hotbar_slot(2, false) # Crimson Flask
 	pc.select_hotbar_slot(8, false) # Empty Slot 9
 	var empty_entry: Dictionary = pc.get_active_hotbar_entry()
-	pc.assign_item_to_hotbar(8, "campfire")
+	pc.assign_item_to_hotbar(8, "sword_A")
 	var assigned_entry: Dictionary = pc.get_active_hotbar_entry()
-	pc.cycle_hotbar(1) # Wraps back to slot 0 (Axe)
-	pc.add_resource("wood", 4)
+	pc.cycle_hotbar(1) # Wraps back to slot 0
 	var hb_state: Array = pc.get_hotbar_state()
 	hud.open_inventory()
 	var inv_opened := hud.is_inventory_open()
 	hud.close_inventory()
-	if hb_state.size() != 9 or String(empty_entry["kind"]) != "empty" or String(assigned_entry["id"]) != "campfire" or pc.active_hotbar_slot != 0 or not inv_opened:
+	if hb_state.size() != 9 or String(empty_entry["kind"]) != "empty" or String(assigned_entry["id"]) != "sword_A" or pc.active_hotbar_slot != 0 or not inv_opened:
 		push_error("Hotbar & Inventory Sync verification FAILED! slots=%d empty=%s assigned=%s active=%d inv=%s" % [hb_state.size(), String(empty_entry["kind"]), String(assigned_entry["id"]), pc.active_hotbar_slot, str(inv_opened)])
 		ok = false
 	else:
-		print("[OK] 9-Slot Quick Access Toolbar, empty slots, inventory sync, tool switching & modal verified.")
+		print("[OK] 9-Slot Quick Access Toolbar, empty slots, inventory sync, item switching & modal verified.")
 
 	# 11. Water Graphics Overhaul test (Subdivided sparse water mesh, depth/river attributes, flow vectors & Android/PC quality presets)
 	var tg := TerrainGenerator.new(bm_a)
@@ -454,48 +453,26 @@ func _initialize() -> void:
 		and gs2.selected_hero_id == "Ranger"
 	)
 
-	# WorldRegistry multi-world Create / Select / Continue (no accidental new world!) / Save metadata / Delete
-	var reg := WorldRegistry.new("user://smoke_test_worlds", "user://smoke_test_worlds/index.json")
-	reg.load_registry(false)
-	for existing_w in reg.list_worlds():
-		reg.delete_world(String(existing_w.get("id", "")))
-	var w1 := reg.create_world("Oak Valley", 10101, "Knight", "FPP")
-	var w2 := reg.create_world("Frost Peaks", 20202, "Ranger", "TPP")
-	var w1_id := String(w1.get("id", ""))
-	var w2_id := String(w2.get("id", ""))
-	reg.select_world(w1_id)
-	var sel_before := reg.get_selected_world()
-	# Reload registry from disk to verify persistence and that Continue picks w1 without creating a 3rd world
-	var reg2 := WorldRegistry.new("user://smoke_test_worlds", "user://smoke_test_worlds/index.json")
-	reg2.load_registry(false)
-	var sel_after := reg2.get_selected_world()
-	var del1 := reg2.delete_world(w1_id)
-	var count_after_del1 := reg2.get_world_count()
-	var remaining_id := String(reg2.get_selected_world().get("id", ""))
-	var del2 := reg2.delete_world(w2_id)
-	var reg_ok := (
-		w1_id != "" and w2_id != ""
-		and String(sel_before.get("id", "")) == w1_id
-		and reg2.get_world_count() == 0
-		and String(sel_after.get("id", "")) == w1_id
-		and int(sel_after.get("seed", 0)) == 10101
-		and del1 and del2 and count_after_del1 == 1 and remaining_id == w2_id
+	# Verify CreateWorld & WorldSelect scenes are removed and Soulslike MainMenu has Continue / New Game / Settings / Exit
+	var removed_ok := (
+		not ResourceLoader.exists("res://scenes/CreateWorld.tscn")
+		and not ResourceLoader.exists("res://scenes/WorldSelect.tscn")
 	)
 
-	# Instantiate & validate all 5 Menu Scenes + live 3D background hero swap & camera animation
 	var scenes_ok := true
 	var menu_scenes: Array[String] = [
 		"res://scenes/MainMenu.tscn",
-		"res://scenes/WorldSelect.tscn",
-		"res://scenes/CreateWorld.tscn",
 		"res://scenes/Settings.tscn",
 		"res://scenes/LoadingScreen.tscn",
+		"res://scenes/Main.tscn",
 	]
 	for sp in menu_scenes:
 		var packed := load(sp) as PackedScene
 		if packed == null:
 			push_error("Failed to load menu scene: " + sp)
 			scenes_ok = false
+			continue
+		if sp == "res://scenes/Main.tscn":
 			continue
 		var inst := packed.instantiate()
 		if inst == null:
@@ -505,33 +482,34 @@ func _initialize() -> void:
 			inst.call("ensure_built")
 		if sp == "res://scenes/MainMenu.tscn":
 			var mm := inst as MainMenu
-			if mm == null or mm.background_3d == null:
+			if mm == null or mm.background_3d == null or mm._continue_btn == null or mm._new_game_btn == null:
 				scenes_ok = false
 			else:
-				mm.background_3d.set_preview_hero("Barbarian")
 				mm.background_3d._process(0.05)
-				if mm.background_3d.get_preview_hero_id() != "Barbarian":
+				if mm.background_3d.get_preview_hero_id() != "Assassin":
 					scenes_ok = false
 		inst.free()
 
-	if not (main_scene_ok and gs_ok and reg_ok and scenes_ok):
-		push_error("Main Menu System test FAILED! main_scene=%s gs=%s reg=%s scenes=%s" % [
-			str(main_scene_ok), str(gs_ok), str(reg_ok), str(scenes_ok)
+	if not (main_scene_ok and gs_ok and removed_ok and scenes_ok):
+		push_error("Soulslike Main Menu test FAILED! main_scene=%s gs=%s removed=%s scenes=%s" % [
+			str(main_scene_ok), str(gs_ok), str(removed_ok), str(scenes_ok)
 		])
 		ok = false
 	else:
-		print("[OK] Professional Main Menu System (MainMenu.tscn entry, 3D Background + Hero Preview, Multi-World Registry, GameSettings & 5 Menu Scenes) verified.")
+		print("[OK] Soulslike Main Menu System (Continue / New Game / Settings / Exit, No CreateWorld/WorldSelect/Seed UI, Assassin Preview) verified.")
 
-	# 14. Open World Action RPG Migration, Authentic Prologue, Leveling, Skill Tree, Forge, Quests, Dungeons, Multi-Phase Boss & Save v1->v2 Compatibility
+	# 14. Dark Fantasy Action RPG Flow, Authentic Prologue, Leveling, Skill Tree, Essence Forge, Quests, Dungeons, Multi-Phase Boss & v1/v2->v3 Save Migration
 	var rpg_save_new := SaveSystem.new()
-	rpg_save_new.reset_new_world(999200, true)
+	rpg_save_new.reset_adventure_prologue()
 	var rpg_new_eq: Dictionary = (rpg_save_new.rpg_data.get("equipment", {}) as Dictionary)
 	var rpg_new_hb: Array = (rpg_save_new.player_data.get("hotbar_items", []) as Array)
 	var prologue_start_ok := (
-		(rpg_new_eq.get("owned_weapons", []) as Array).is_empty()
+		rpg_save_new.world_seed == SaveSystem.ADVENTURE_WORLD_SEED
+		and String(rpg_save_new.player_data.get("hero_id", "")) == "Assassin"
+		and (rpg_new_eq.get("owned_weapons", []) as Array).is_empty()
 		and String(rpg_new_eq.get("equipped_armor_id", "")) == "adventurer_tunic"
-		and rpg_new_hb.size() == 9 and String(rpg_new_hb[0]) == ""
-		and int(rpg_save_new.player_data.get("berries", 0)) == 1
+		and int(rpg_new_eq.get("potions", 0)) == 2
+		and rpg_new_hb.size() == 9 and String(rpg_new_hb[0]) == "" and String(rpg_new_hb[2]) == "potion"
 	)
 
 	var r_stats := RPGStats.new()
@@ -548,7 +526,8 @@ func _initialize() -> void:
 		and r_quests.get_state("mq_ch1_outskirts") == RPGQuestSystem.QuestState.ACTIVE
 	)
 	r_equip.grant_weapon(String(prologue_reward.get("weapon", "sword_A")), true)
-	r_equip.add_gold(int(prologue_reward.get("gold", 0)) + 200)
+	r_equip.add_gold(int(prologue_reward.get("gold", 0)) + 250)
+	r_equip.add_essence(6)
 	r_equip.add_potions(int(prologue_reward.get("potions", 0)))
 
 	# Leveling + 3-Branch Skill Tree unlock
@@ -558,13 +537,13 @@ func _initialize() -> void:
 	r_stats.add_exp(600, r_equip, r_skills)
 	var sk2_ok := r_skills.upgrade_skill("power_cleave", r_stats, r_equip)
 
-	# Weapon & Armor Crafting + Forge +1 Upgrade + Defense mitigation
+	# Weapon & Armor Forging + Upgrades using Gold & Monster Essence (NO wood/ore!)
 	var base_atk := r_stats.attack
 	var base_def := r_stats.defense
-	var craft_a: Dictionary = r_equip.craft_armor("leather_jerkin", 20, 20)
+	var craft_a: Dictionary = r_equip.craft_armor("leather_jerkin")
 	r_equip.equip_armor("leather_jerkin")
-	var upg_w: Dictionary = r_equip.upgrade_weapon("sword_A", 20)
-	var upg_a: Dictionary = r_equip.upgrade_armor("leather_jerkin", 20)
+	var upg_w: Dictionary = r_equip.upgrade_weapon("sword_A")
+	var upg_a: Dictionary = r_equip.upgrade_armor("leather_jerkin")
 	r_stats.recalculate(r_equip, r_skills)
 	var dmg_unmitigated := 30.0
 	var dmg_mitigated := r_stats.compute_incoming_damage(dmg_unmitigated, 1.0)
@@ -577,14 +556,15 @@ func _initialize() -> void:
 		and dmg_mitigated < dmg_unmitigated
 	)
 
-	# Side Quest Accept + Completion + Main Quest Tracker
-	var sq_acc := r_quests.accept_quest("sq_herbal_remedy")
-	r_quests.on_resource_collected("berries", 4)
-	var sq_done := (r_quests.get_state("sq_herbal_remedy") == RPGQuestSystem.QuestState.COMPLETED)
+	# Side Quest Accept + Waystone Pilgrimage Completion + Main Quest Tracker
+	var sq_acc := r_quests.accept_quest("sq_waystone_warden")
+	r_quests.on_waystone_unlocked(2)
+	r_quests.on_waystone_unlocked(3)
+	var sq_done := (r_quests.get_state("sq_waystone_warden") == RPGQuestSystem.QuestState.COMPLETED)
 	var tracker_info: Dictionary = r_quests.get_tracked_quest_info()
 	var quest_ok := prologue_done_ok and sq_acc and sq_done and String(tracker_info.get("title", "")) != ""
 
-	# Backward Save Compatibility (v1 Legacy Save -> v2 RPG Save without losing inventory/weapons/builds)
+	# Backward Save Migration (v1/v2 Survival Save -> v3 Soulslike Save without losing weapons/builds; compensates wood/stone/ore/berries -> Gold & Flasks)
 	var legacy_v1_path := "user://smoke_test_legacy_v1_save.json"
 	var legacy_v1_payload: Dictionary = {
 		"schema_version": 1,
@@ -618,14 +598,16 @@ func _initialize() -> void:
 	var migr_loaded := migr_save.load_world(legacy_v1_path)
 	var migr_eq: Dictionary = (migr_save.rpg_data.get("equipment", {}) as Dictionary)
 	var migr_weapons: Array = (migr_eq.get("owned_weapons", []) as Array)
+	var migr_hb: Array = (migr_save.player_data.get("hotbar_items", []) as Array)
 	var v1_compat_ok := (
 		migr_loaded
-		and migr_save.world_seed == 424242
-		and int(migr_save.player_data.get("wood", 0)) == 9
-		and int(migr_save.player_data.get("ore", 0)) == 4
-		and migr_save.get_built_objects_for_chunk(0, 0).size() == 1
+		and migr_save.world_seed == SaveSystem.ADVENTURE_WORLD_SEED
+		and bool(migr_save.player_data.get("needs_surface_spawn", false))
 		and bool(migr_save.rpg_data.get("migrated_from_v1", false))
-		and migr_weapons.has("axe_B") and migr_weapons.has("sword_B")
+		and bool(migr_save.rpg_data.get("migrated_from_survival", false))
+		and int(migr_eq.get("gold", 0)) > 40
+		and migr_weapons.has("axe_B") and migr_weapons.has("sword_B") and migr_weapons.has("hammer_A")
+		and not migr_hb.has("pickaxe") and not migr_hb.has("wood") and not migr_hb.has("ore")
 	)
 
 	# Multi-Phase Boss Enemy + DungeonManager + RPGNPC + RPGUIPanels + HUD RPG setters
@@ -644,7 +626,7 @@ func _initialize() -> void:
 	var npc := RPGNPC.new()
 	var rpg_ui := RPGUIPanels.new()
 	rpg_ui.ensure_built()
-	hud.set_rpg_state(r_stats.level, r_stats.current_exp, r_stats.get_exp_to_next_level(), r_equip.gold, r_equip.potions, r_stats.skill_points)
+	hud.set_rpg_state(r_stats.level, r_stats.current_exp, r_stats.get_exp_to_next_level(), r_equip.gold, r_equip.potions, r_stats.skill_points, r_equip.monster_essence)
 	hud.set_quest_tracker(tracker_info)
 	hud.set_boss_bar("Hollow Sentinel", 180.0, 320.0, 2, true)
 	hud.set_boss_bar("", 0.0, 1.0, 1, false)
@@ -661,13 +643,15 @@ func _initialize() -> void:
 		])
 		ok = false
 	else:
-		print("[OK] Open World Action RPG Migration (Authentic Prologue, Leveling, 3-Branch Skill Tree, Forge +1 Upgrades, Story & Side Quests, Multi-Phase Boss, Dungeons, RPGUIPanels & Save v1->v2 Compatibility) verified.")
+		print("[OK] Dark Fantasy Soulslike RPG Systems (Prologue, Leveling, Skill Tree, Essence Forge, Waystone Quests, Boss, Dungeons & v1/v2->v3 Save Migration) verified.")
 
-	# 15. Dark Fantasy Soulslike Direction & Model Assignment Verification
+	# 15. Dark Fantasy Soulslike Direction, Skeletal Rigging, AnimationTree & Hitbox Sync Verification
 	var assassin_exists := ResourceLoader.exists("res://assets/heroes/hooded-rogue-assassin.glb")
 	var goblin_exists := ResourceLoader.exists("res://assets/enemies/fantasy-goblin.glb")
+	var assassin_anim_exists := ResourceLoader.exists("res://assets/anim_generated/Assassin.res")
+	var goblin_anim_exists := ResourceLoader.exists("res://assets/anim_generated/Goblin.res")
 
-	# PlayerController mounts hooded-rogue-assassin.glb cleanly with ground alignment & HandRAnchor
+	# PlayerController mounts rigged hooded-rogue-assassin.glb with Skeleton3D, AnimationTree & BoneAttachment3D
 	var p_soul := PlayerController.new()
 	root.add_child(p_soul)
 	p_soul.setup_player(null, {
@@ -676,14 +660,23 @@ func _initialize() -> void:
 		"pos": [16.0, 5.0, 16.0],
 		"hp": 120.0,
 		"stamina": 100.0,
-		"hotbar_items": ["sword_A", "torch", "berries", "", "", "", "", "", ""],
+		"hotbar_items": ["sword_A", "torch", "potion", "", "", "", "", "", ""],
 		"hotbar_slot": 0,
 	})
+	var p_skel := p_soul._find_skeleton(p_soul._character_root)
 	var player_model_ok := (
 		p_soul.hero_id == "Assassin"
-		and p_soul._is_static_model
-		and p_soul._static_base_y > 0.4
-		and p_soul._hand_r_anchor != null
+		and assassin_anim_exists
+		and p_skel != null
+		and p_skel.find_bone("handslot.r") != -1
+		and p_soul._anim_player != null
+		and p_soul._anim_player.has_animation("Idle_A")
+		and p_soul._anim_player.has_animation("Running_A")
+		and p_soul._anim_player.has_animation("Melee_1H_Attack_Slice_Horizontal")
+		and (p_soul._anim_player.has_animation("Dodge_Roll") or p_soul._anim_player.has_animation("Dodge_Forward"))
+		and p_soul._anim_tree != null
+		and p_soul._anim_tree.active
+		and p_soul._hand_r_attach != null
 		and p_soul.camera_manager.get_mode_name() == "TPP"
 	)
 
@@ -692,12 +685,41 @@ func _initialize() -> void:
 	p_soul.trigger_dodge_roll()
 	var roll_ok := (p_soul.stamina < stam_before and p_soul._hurt_iframe > 0.25 and p_soul._roll_timer > 0.1 and p_soul._stamina_regen_delay > 0.1)
 
-	# SurvivalEnemy mounts fantasy-goblin.glb, takes damage, triggers windup/telegraph & defeated reward
+	# Hitbox Timeline Sync: attack starts in windup (no instant hit at t=0), hits target once inside active hit window
+	var wm_test := WorldManager.new()
+	root.add_child(wm_test)
+	var hbox_target := SurvivalEnemy.new()
+	root.add_child(hbox_target)
+	hbox_target.spawn_archetype(wm_test, Vector3(16.0, 5.0, 14.2), "goblin", 1, false)
+	wm_test._enemy_pool.append(hbox_target)
+	var hp_at_start: float = hbox_target.hp
+	p_soul._world_ref = wm_test
+	p_soul.camera_manager.set_lock_target(hbox_target)
+	p_soul._locked_target = hbox_target
+	p_soul._roll_timer = 0.0
+	p_soul._skill3_cd = 0.0
+	p_soul._attack_cd = 0.0
+	p_soul.trigger_manual_attack()
+	var no_hit_during_windup: bool = (not p_soul._active_attack.is_empty() and not bool(p_soul._active_attack.get("vfx_fired", false)) and is_equal_approx(hbox_target.hp, hp_at_start))
+	p_soul._process_active_attack(0.20)
+	var hp_after_first_swing_tick: float = hbox_target.hp
+	var hit_in_window: bool = bool(p_soul._active_attack.get("vfx_fired", false)) and hp_after_first_swing_tick < hp_at_start
+	p_soul._process_active_attack(0.05)
+	var no_double_hit: bool = is_equal_approx(hbox_target.hp, hp_after_first_swing_tick)
+	p_soul._process_active_attack(0.45)
+	var hitbox_sync_ok: bool = no_hit_during_windup and hit_in_window and no_double_hit and p_soul._active_attack.is_empty()
+	p_soul.clear_lock_on()
+	p_soul._world_ref = null
+	hbox_target.queue_free()
+	wm_test.queue_free()
+
+	# SurvivalEnemy mounts rigged fantasy-goblin.glb with Skeleton3D, AnimationTree & hitbox swing state
 	var gob := SurvivalEnemy.new()
 	root.add_child(gob)
 	var gob_defeated: Array[bool] = [false]
 	gob.defeated.connect(func(_e: SurvivalEnemy, _pos: Vector3): gob_defeated[0] = true)
 	gob.spawn_archetype(null, Vector3(18.0, 5.0, 18.0), "goblin", 2, false)
+	var gob_skel := gob._find_skeleton(gob._model_root)
 	var gob_lock_pt: Vector3 = gob.get_lock_on_point()
 	var gob_hp_before: float = gob.hp
 	gob.take_damage(25.0, Vector3.ZERO)
@@ -705,9 +727,13 @@ func _initialize() -> void:
 	gob.take_damage(gob.max_hp + 50.0, Vector3.ZERO)
 	var goblin_enemy_ok: bool = (
 		gob.archetype_id == "goblin"
-		and gob._is_static_mesh
-		and gob._static_base_y > 0.3
-		and gob._hand_r_anchor != null
+		and goblin_anim_exists
+		and gob_skel != null
+		and gob_skel.find_bone("handslot.r") != -1
+		and gob._anim_player != null
+		and gob._anim_player.has_animation("Skeletons_Idle")
+		and gob._anim_tree != null
+		and gob._anim_tree.active
 		and gob_lock_pt.y > gob.global_position.y
 		and gob_dmg_ok
 		and gob.exp_reward > 0
@@ -753,14 +779,14 @@ func _initialize() -> void:
 		and InputMap.has_action("heavy_attack")
 	)
 
-	if not (assassin_exists and goblin_exists and player_model_ok and roll_ok and goblin_enemy_ok and lock_ok and attr_scaling_ok and way_ok):
-		push_error("Dark Fantasy Soulslike & Model Assignment test FAILED! assets=%s/%s pmodel=%s roll=%s gob=%s lock=%s scale=%s way=%s" % [
+	if not (assassin_exists and goblin_exists and player_model_ok and roll_ok and hitbox_sync_ok and goblin_enemy_ok and lock_ok and attr_scaling_ok and way_ok):
+		push_error("Dark Fantasy Soulslike & Skeletal Animation test FAILED! assets=%s/%s pmodel=%s roll=%s hbox=%s gob=%s lock=%s scale=%s way=%s" % [
 			str(assassin_exists), str(goblin_exists), str(player_model_ok), str(roll_ok),
-			str(goblin_enemy_ok), str(lock_ok), str(attr_scaling_ok), str(way_ok)
+			str(hitbox_sync_ok), str(goblin_enemy_ok), str(lock_ok), str(attr_scaling_ok), str(way_ok)
 		])
 		ok = false
 	else:
-		print("[OK] Dark Fantasy Soulslike & Model Assignment (hooded-rogue-assassin Player, fantasy-goblin Enemy, TPP Primary, Lock-On, Dodge Roll, Attributes & Weapon Scaling, Waystones) verified.")
+		print("[OK] Dark Fantasy Soulslike & Skeletal Animation System (Rigged Assassin & Goblin, AnimationTree, Hitbox Sync, Dodge Roll, Lock-On, Attributes & Scaling, Waystones) verified.")
 
 	cm.unload_all_chunks()
 	print("=== Smoke Test Complete (ok=%s) ===" % str(ok))

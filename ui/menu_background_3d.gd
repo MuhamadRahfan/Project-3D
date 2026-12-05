@@ -12,8 +12,6 @@ var _water_mat: Material = null
 var _hero_anchor: Node3D = null
 var _hero_model: Node3D = null
 var _hero_anim_player: AnimationPlayer = null
-var _hero_is_static: bool = false
-var _hero_base_y: float = 0.0
 var _current_hero_id: String = ""
 var _hero_base_yaw: float = -0.58
 var _hero_user_yaw: float = 0.0
@@ -461,15 +459,13 @@ func set_preview_hero(hero_id: String) -> void:
 		_hero_model.queue_free()
 		_hero_model = null
 	_hero_anim_player = null
-	_hero_is_static = false
-	_hero_base_y = 0.0
 
 	var model_path := "res://assets/heroes/hooded-rogue-assassin.glb"
-	var anim_path := ""
+	var anim_path := "res://assets/anim_generated/Assassin.res"
 	var weapon_path := "res://assets/weapons/sword_A.gltf"
 	var model_scale := 0.94
 
-	var gc := get_node_or_null("/root/GameConfig")
+	var gc := get_node_or_null("/root/GameConfig") if is_inside_tree() else null
 	if gc != null:
 		var heroes: Dictionary = gc.HEROES as Dictionary
 		var fallback_cfg: Dictionary = heroes.get("Assassin", heroes["Knight"]) as Dictionary
@@ -514,20 +510,6 @@ func set_preview_hero(hero_id: String) -> void:
 			var wsc := load(weapon_path) as PackedScene
 			if wsc != null:
 				hand.add_child(wsc.instantiate())
-	else:
-		_hero_is_static = true
-		var aabb := _compute_local_aabb(_hero_model)
-		_hero_base_y = maxf(0.0, -aabb.position.y) * final_scale
-		_hero_model.position.y = _hero_base_y
-		if ResourceLoader.exists(weapon_path):
-			var hand_anchor := Node3D.new()
-			hand_anchor.name = "HandRAnchor"
-			hand_anchor.position = Vector3(-0.34, aabb.position.y + aabb.size.y * 0.48, 0.22)
-			hand_anchor.rotation_degrees = Vector3(14.0, 0.0, -10.0)
-			_hero_model.add_child(hand_anchor)
-			var wsc := load(weapon_path) as PackedScene
-			if wsc != null:
-				hand_anchor.add_child(wsc.instantiate())
 
 
 func set_camera_focus_character(focused: bool) -> void:
@@ -564,9 +546,6 @@ func _process(delta: float) -> void:
 	if _hero_anchor != null:
 		var target_yaw := _hero_base_yaw + (_hero_user_yaw if _focus_character else sin(_cam_time * 0.45) * 0.16)
 		_hero_anchor.rotation.y = lerp_angle(_hero_anchor.rotation.y, target_yaw, minf(1.0, delta * 6.0))
-	if _hero_is_static and _hero_model != null:
-		_hero_model.position.y = _hero_base_y + sin(_cam_time * 2.2) * 0.022
-		_hero_model.rotation.x = sin(_cam_time * 1.4) * 0.018
 
 	if camera != null:
 		# Panoramic scenic drift across hero -> river -> forest -> mountains
@@ -610,23 +589,3 @@ func _find_skeleton(node: Node) -> Skeleton3D:
 		if f != null:
 			return f
 	return null
-
-
-func _compute_local_aabb(node: Node) -> AABB:
-	var combined := AABB()
-	var has_box := false
-	var stack: Array[Node] = [node]
-	while not stack.is_empty():
-		var cur: Node = stack.pop_back()
-		if cur is MeshInstance3D:
-			var mi := cur as MeshInstance3D
-			if mi.mesh != null:
-				var b := mi.mesh.get_aabb()
-				if not has_box:
-					combined = b
-					has_box = true
-				else:
-					combined = combined.merge(b)
-		for ch in cur.get_children():
-			stack.append(ch)
-	return combined if has_box else AABB(Vector3(-0.4, -0.95, -0.4), Vector3(0.8, 1.9, 0.8))

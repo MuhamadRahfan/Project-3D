@@ -220,24 +220,6 @@ func spawn_swing_arc(pos: Vector3, aim_dir: Vector3, heavy: bool = false, style:
 			return
 
 
-func spawn_wood_chips(pos: Vector3) -> void:
-	for i in 8:
-		var v := Vector3(_rng.randf_range(-3.2, 3.2), _rng.randf_range(2.6, 5.2), _rng.randf_range(-3.2, 3.2))
-		var sc := Vector3(_rng.randf_range(0.7, 1.4), _rng.randf_range(0.4, 0.8), _rng.randf_range(1.1, 2.0))
-		_spawn_particle(pos + Vector3(0.0, 1.0, 0.0), v, Color(0.52, 0.34, 0.18), 0.0, 0.55, 14.0, sc)
-	_spawn_ring(pos + Vector3(0.0, 0.15, 0.0), 1.6, Color(0.76, 0.62, 0.42, 0.60), 3.6)
-
-
-func spawn_stone_sparks(pos: Vector3, is_ore: bool = false) -> void:
-	for i in 9:
-		var v := Vector3(_rng.randf_range(-3.8, 3.8), _rng.randf_range(2.8, 5.8), _rng.randf_range(-3.8, 3.8))
-		var spark := (i % 2 == 0)
-		var col := (Color(0.35, 0.94, 1.0) if is_ore else Color(1.0, 0.82, 0.35)) if spark else Color(0.55, 0.56, 0.58)
-		var em := 2.4 if spark else 0.0
-		_spawn_particle(pos + Vector3(0.0, 0.9, 0.0), v, col, em, 0.48, 15.0, Vector3.ONE * (0.65 if spark else 1.1))
-	_spawn_ring(pos + Vector3(0.0, 0.15, 0.0), 1.8, Color(1.0, 0.86, 0.45, 0.65), 4.0)
-
-
 func spawn_combat_hit(pos: Vector3, heavy: bool = false) -> void:
 	var count := 12 if heavy else 7
 	var col := Color(1.0, 0.78, 0.22) if heavy else Color(1.0, 0.42, 0.28)
