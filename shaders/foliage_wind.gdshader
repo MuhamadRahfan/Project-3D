@@ -3,6 +3,7 @@ render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specula
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec4 albedo_tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform float desaturate : hint_range(0.0, 1.0) = 0.28;
 uniform float alpha_scissor : hint_range(0.0, 1.0) = 0.42;
 uniform vec2 wind_dir = vec2(0.8, 0.5);
 uniform float wind_strength = 1.6;
@@ -40,11 +41,13 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 tex = texture(albedo_tex, UV) * albedo_tint;
-	ALPHA = tex.a;
+	vec4 tex = texture(albedo_tex, UV);
+	float lum = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+	vec3 graded = mix(tex.rgb, vec3(lum), desaturate) * albedo_tint.rgb;
+	ALPHA = tex.a * albedo_tint.a;
 	ALPHA_SCISSOR_THRESHOLD = alpha_scissor;
-	ALBEDO = tex.rgb;
-	ROUGHNESS = 0.84;
-	SPECULAR = 0.18;
-	BACKLIGHT = tex.rgb * 0.30;
+	ALBEDO = graded;
+	ROUGHNESS = 0.86;
+	SPECULAR = 0.14;
+	BACKLIGHT = graded * 0.22;
 }

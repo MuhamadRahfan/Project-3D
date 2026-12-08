@@ -53,6 +53,7 @@ func setup(
 		tsm.shader = t_shader
 		tsm.set_shader_parameter("sea_level", terrain_config.sea_level)
 		tsm.set_shader_parameter("rain_wetness", 0.0)
+		TerrainGenerator.apply_terrain_textures(tsm)
 		_terrain_mat = tsm
 	else:
 		var fallback_t := StandardMaterial3D.new()
@@ -146,9 +147,10 @@ func ensure_chunk_sync(coord: Vector2i) -> WorldChunk:
 	if _active_chunks.has(coord):
 		return _active_chunks[coord] as WorldChunk
 	var subdiv := _get_subdiv_for_coord(coord, _last_center_coord)
+	var edge_mask := _get_edge_lod_mask(coord, _last_center_coord)
 	var veg_mult := performance_manager.get_float("vegetation_density", 0.75) if performance_manager != null else 0.75
 	var destroyed := save_system.get_destroyed_set_for_chunk(coord.x, coord.y) if save_system != null else {}
-	var data := chunk_generator.generate_chunk_data(coord.x, coord.y, subdiv, veg_mult, destroyed)
+	var data := chunk_generator.generate_chunk_data(coord.x, coord.y, subdiv, veg_mult, destroyed, edge_mask)
 	return _commit_single_chunk(data)
 
 
@@ -221,23 +223,24 @@ func _dispatch_async_tasks() -> void:
 			continue
 		_pending_coords[coord] = true
 		var subdiv := _get_subdiv_for_coord(coord, _last_center_coord)
+		var edge_mask := _get_edge_lod_mask(coord, _last_center_coord)
 		var destroyed := save_system.get_destroyed_set_for_chunk(coord.x, coord.y) if save_system != null else {}
 
 		if use_async_generation:
 			_active_tasks += 1
-			var tid := WorkerThreadPool.add_task(_worker_generate_chunk.bind(coord, subdiv, veg_mult, destroyed))
+			var tid := WorkerThreadPool.add_task(_worker_generate_chunk.bind(coord, subdiv, veg_mult, destroyed, edge_mask))
 			_task_ids.append(tid)
 		else:
 			_active_tasks += 1
-			var data := chunk_generator.generate_chunk_data(coord.x, coord.y, subdiv, veg_mult, destroyed)
+			var data := chunk_generator.generate_chunk_data(coord.x, coord.y, subdiv, veg_mult, destroyed, edge_mask)
 			_mutex.lock()
 			_completed_data.append(data)
 			_mutex.unlock()
 			break
 
 
-func _worker_generate_chunk(coord: Vector2i, subdiv: int, veg_mult: float, destroyed: Dictionary) -> void:
-	var data := chunk_generator.generate_chunk_data(coord.x, coord.y, subdiv, veg_mult, destroyed)
+func _worker_generate_chunk(coord: Vector2i, subdiv: int, veg_mult: float, destroyed: Dictionary, edge_mask: int = 0) -> void:
+	var data := chunk_generator.generate_chunk_data(coord.x, coord.y, subdiv, veg_mult, destroyed, edge_mask)
 	_mutex.lock()
 	_completed_data.append(data)
 	_mutex.unlock()
@@ -308,10 +311,28 @@ func _update_collider_culling(center: Vector2i) -> void:
 
 
 func _get_subdiv_for_coord(coord: Vector2i, center: Vector2i) -> int:
-	var near_s := performance_manager.get_int("terrain_subdiv_near", 16) if performance_manager != null else 16
-	var far_s := performance_manager.get_int("terrain_subdiv_far", 8) if performance_manager != null else 8
+	var near_s := performance_manager.get_int("terrain_subdiv_near", 20) if performance_manager != null else 20
+	var far_s := performance_manager.get_int("terrain_subdiv_far", 10) if performance_manager != null else 10
 	var dist := maxi(absi(coord.x - center.x), absi(coord.y - center.y))
 	return near_s if dist <= 2 else far_s
+
+
+func _get_edge_lod_mask(coord: Vector2i, center: Vector2i) -> int:
+	if center.x > 900000:
+		return 0
+	var dist := maxi(absi(coord.x - center.x), absi(coord.y - center.y))
+	if dist > 2:
+		return 0
+	var mask := 0
+	if maxi(absi(coord.x - center.x), absi(coord.y - 1 - center.y)) > 2:
+		mask |= 1
+	if maxi(absi(coord.x - center.x), absi(coord.y + 1 - center.y)) > 2:
+		mask |= 2
+	if maxi(absi(coord.x - 1 - center.x), absi(coord.y - center.y)) > 2:
+		mask |= 4
+	if maxi(absi(coord.x + 1 - center.x), absi(coord.y - center.y)) > 2:
+		mask |= 8
+	return mask
 
 
 func _on_preset_changed(_preset_name: String, _settings: Dictionary) -> void:

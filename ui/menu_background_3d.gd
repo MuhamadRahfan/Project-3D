@@ -39,7 +39,7 @@ func ensure_built() -> void:
 	_is_mobile = OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("mobile")
 
 	_biome_preview.biome_id = BiomeData.BiomeId.ABANDONED_AREA
-	_biome_preview.display_name = "Bonefall Valley"
+	_biome_preview.display_name = "Eternal Ruin"
 	_biome_preview.fog_color = Color(0.28, 0.30, 0.36)
 	_biome_preview.fog_density = 0.0068
 
@@ -55,7 +55,7 @@ func _build_environment() -> void:
 	var env_sc := load("res://scenes/environment/WorldEnvironmentRig.tscn") as PackedScene
 	environment_manager = env_sc.instantiate() as EnvironmentManager if env_sc != null else EnvironmentManager.new()
 	environment_manager.name = "MenuEnvironment"
-	environment_manager.day_time = 0.43 # Moody Dark Fantasy twilight over Bonefall Grove
+	environment_manager.day_time = 0.43 # Moody Dark Fantasy twilight over Eternal Ruin
 	add_child(environment_manager)
 
 
@@ -133,15 +133,15 @@ func _build_scenic_terrain_and_river() -> void:
 			normals[idx] = n
 
 			var slope := 1.0 - clampf(n.y, 0.0, 1.0)
-			var col := Color(0.24, 0.47, 0.23) # Lush valley grass
+			var col := Color(0.90, 0.88, 0.78, 0.35) # Desaturated meadow grass
 			if h < SEA_LEVEL + 0.42:
-				col = Color(0.72, 0.65, 0.46) # Riverbank sand/pebble
+				col = Color(1.02, 0.94, 0.80, 0.45) # Riverbank gravel
 			elif h > 13.5 and slope < 0.42:
-				col = Color(0.88, 0.92, 0.96) # Mountain snow cap
+				col = Color(0.95, 0.96, 0.98, 0.10) # Mountain highland
 			elif h > 7.2 or slope > 0.34:
-				col = Color(0.42, 0.45, 0.49) # Mountain rock
+				col = Color(0.76, 0.76, 0.78, 0.15) # Mountain rock
 			elif wz < -12.0:
-				col = Color(0.19, 0.39, 0.22) # Deep evergreen forest moss
+				col = Color(0.76, 0.80, 0.72, 0.65) # Deep forest moss
 			colors[idx] = col
 
 	indices.resize(subdiv * subdiv * 6)
@@ -178,6 +178,7 @@ func _build_scenic_terrain_and_river() -> void:
 		tsm.set_shader_parameter("sea_level", SEA_LEVEL)
 		tsm.set_shader_parameter("rain_wetness", 0.0)
 		tsm.set_shader_parameter("night_factor", 0.0)
+		TerrainGenerator.apply_terrain_textures(tsm)
 		_terrain_mat = tsm
 	else:
 		var tm := StandardMaterial3D.new()

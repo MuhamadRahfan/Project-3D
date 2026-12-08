@@ -34,7 +34,7 @@ const TARGET_CHARACTERS: Dictionary = {
 
 
 func _initialize() -> void:
-	print("=== Bonefall Grove: Animation Bridge & Bone Validator ===")
+	print("=== Eternal Ruin: Animation Bridge & Bone Validator ===")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
 
 	var rig_animations: Dictionary = {}

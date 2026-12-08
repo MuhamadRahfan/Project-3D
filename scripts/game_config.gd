@@ -1,6 +1,6 @@
 extends Node
 
-const GAME_TITLE := "Bonefall Grove"
+const GAME_TITLE := "ETERNAL RUIN"
 const GAME_VERSION := "0.5.0"
 const PACKAGE_NAME := "com.rahnfan.arenasurvival"
 

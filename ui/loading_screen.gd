@@ -4,7 +4,7 @@ extends Node
 const TARGET_SCENE := "res://scenes/Main.tscn"
 
 const TIPS: Array[String] = [
-	"Tip: Rest at Waystones across Bonefall Grove to restore HP, Stamina, Flasks, and set your checkpoint.",
+	"Tip: Rest at Waystones across Eternal Ruin to restore HP, Stamina, Flasks, and set your checkpoint.",
 	"Tip: Time your Dodge Roll carefully — evasive rolls grant brief invulnerability frames (i-frames).",
 	"Tip: Lock-On to dangerous foes so you can strafe and roll directionally around their strikes.",
 	"Tip: Heavy Attacks deal staggering damage and consume more Stamina — watch enemy windups.",
@@ -101,7 +101,7 @@ func ensure_built() -> void:
 
 	_stage_lbl = Label.new()
 	_stage_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_stage_lbl.text = "Awakening Bonefall Sanctuary..."
+	_stage_lbl.text = "Awakening Eternal Ruin Sanctuary..."
 	_stage_lbl.add_theme_font_size_override("font_size", 14)
 	_stage_lbl.add_theme_color_override("font_color", MenuTheme.TEXT_MUTED)
 	prog_row.add_child(_stage_lbl)
@@ -130,7 +130,7 @@ func _populate_world_header() -> void:
 	if sess != null and sess.has_method("get_continue_summary"):
 		var s: Dictionary = sess.call("get_continue_summary") as Dictionary
 		if bool(s.get("exists", false)) and _world_lbl != null:
-			_world_lbl.text = "Bonefall Grove  •  %s  •  Waystone: %s" % [
+			_world_lbl.text = "Eternal Ruin  •  %s  •  Waystone: %s" % [
 				String(s.get("chapter", "Prologue")),
 				String(s.get("waystone_name", "Sanctuary Hearth"))
 			]

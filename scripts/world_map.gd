@@ -160,7 +160,7 @@ func _build_ui() -> void:
 	map_panel.add_child(map_vbox)
 
 	var map_title := Label.new()
-	map_title.text = "WORLD MAP — BONEFALL GROVE"
+	map_title.text = "WORLD MAP — ETERNAL RUIN"
 	map_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	map_title.add_theme_font_size_override("font_size", 24)
 	map_title.add_theme_color_override("font_color", Color(0.96, 0.88, 0.45))

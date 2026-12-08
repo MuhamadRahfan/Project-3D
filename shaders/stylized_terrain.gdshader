@@ -6,9 +6,19 @@ uniform float sea_level = 0.0;
 uniform float detail_scale = 0.42;
 uniform float night_factor : hint_range(0.0, 1.0) = 0.0;
 
+uniform sampler2D tex_grass_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_grass_nrr : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_soil_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_soil_nrr : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_road_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_road_nrr : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_rock_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_rock_nrr : filter_linear_mipmap_anisotropic, repeat_enable;
+
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
 varying vec4 v_color;
+varying vec2 v_splat;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -35,47 +45,192 @@ float fbm2(vec2 p) {
 	return v;
 }
 
+vec2 rotate_uv(vec2 uv, float ang) {
+	float c = cos(ang);
+	float s = sin(ang);
+	return vec2(uv.x * c - uv.y * s, uv.x * s + uv.y * c);
+}
+
+vec3 unpack_tangent_nrm(vec2 rg, float strength) {
+	vec2 xy = (rg * 2.0 - 1.0) * strength;
+	float z = sqrt(max(0.02, 1.0 - clamp(dot(xy, xy), 0.0, 0.98)));
+	return normalize(vec3(xy.x, xy.y, z));
+}
+
+// Anti-tiled dual-octave ground sample (eliminates grid repetition across wide terrain)
+void sample_ground_layer(
+	sampler2D alb_tex,
+	sampler2D nrr_tex,
+	vec2 xz,
+	float scale_uv,
+	float blend_n,
+	float nrm_str,
+	out vec3 out_alb,
+	out vec3 out_wnrm,
+	out float out_h,
+	out float out_rgh
+) {
+	vec2 uv1 = xz * scale_uv;
+	vec2 uv2 = rotate_uv(xz * (scale_uv * 0.57) + vec2(13.7, 29.1), 0.68);
+	vec3 a1 = texture(alb_tex, uv1).rgb;
+	vec3 a2 = texture(alb_tex, uv2).rgb;
+	vec4 nr1 = texture(nrr_tex, uv1);
+	vec4 nr2 = texture(nrr_tex, uv2);
+
+	out_alb = mix(a1, a2, blend_n);
+	vec4 nr = mix(nr1, nr2, blend_n);
+	vec3 tn = unpack_tangent_nrm(nr.rg, nrm_str);
+	out_wnrm = normalize(vec3(tn.x, tn.z, tn.y));
+	out_h = nr.b;
+	out_rgh = nr.a;
+}
+
+// World-space triplanar sampling for steep cliffs & rocky slopes (zero UV stretching)
+void sample_triplanar_rock(
+	vec3 wpos,
+	vec3 wnrm,
+	float scale_uv,
+	float nrm_str,
+	out vec3 out_alb,
+	out vec3 out_wnrm,
+	out float out_h,
+	out float out_rgh
+) {
+	vec3 blend = pow(abs(wnrm), vec3(4.5));
+	blend /= max(blend.x + blend.y + blend.z, 0.0001);
+
+	vec2 uv_x = wpos.zy * scale_uv;
+	vec2 uv_y = wpos.xz * scale_uv;
+	vec2 uv_z = wpos.xy * scale_uv;
+
+	vec3 ax = texture(tex_rock_alb, uv_x).rgb;
+	vec3 ay = texture(tex_rock_alb, uv_y).rgb;
+	vec3 az = texture(tex_rock_alb, uv_z).rgb;
+	out_alb = ax * blend.x + ay * blend.y + az * blend.z;
+
+	vec4 nrx = texture(tex_rock_nrr, uv_x);
+	vec4 nry = texture(tex_rock_nrr, uv_y);
+	vec4 nrz = texture(tex_rock_nrr, uv_z);
+	out_h = nrx.b * blend.x + nry.b * blend.y + nrz.b * blend.z;
+	out_rgh = nrx.a * blend.x + nry.a * blend.y + nrz.a * blend.z;
+
+	vec3 tnx = unpack_tangent_nrm(nrx.rg, nrm_str);
+	vec3 tny = unpack_tangent_nrm(nry.rg, nrm_str);
+	vec3 tnz = unpack_tangent_nrm(nrz.rg, nrm_str);
+
+	vec3 nx_w = vec3(wnrm.x, tnx.y, tnx.x);
+	vec3 ny_w = vec3(tny.x, wnrm.y, tny.y);
+	vec3 nz_w = vec3(tnz.x, tnz.y, wnrm.z);
+	out_wnrm = normalize(nx_w * blend.x + ny_w * blend.y + nz_w * blend.z);
+}
+
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_color = COLOR;
+	v_splat = UV2;
 }
 
 void fragment() {
 	vec2 xz = v_world_pos.xz;
-	float macro_n = fbm2(xz * (detail_scale * 0.28));
-	float micro_n = fbm2(xz * (detail_scale * 2.4));
+	vec3 wn = normalize(v_world_normal);
 
-	// Triplanar-style horizontal cliff strata on steep slopes
-	float slope = clamp(1.0 - v_world_normal.y, 0.0, 1.0);
-	float strata = value_noise(vec2(v_world_pos.x * 0.25 + v_world_pos.z * 0.25, v_world_pos.y * 1.45));
-	float rock_mask = smoothstep(0.18, 0.45, slope);
+	float macro_n = fbm2(xz * (detail_scale * 0.20));
+	float patch_n = fbm2(xz * (detail_scale * 0.62) + vec2(41.2, 19.8));
+	float anti_tile = smoothstep(0.24, 0.76, macro_n);
 
-	vec3 col = v_color.rgb;
-	// Organic stylized grass/soil variation on flatter ground
-	float ground_mod = mix(0.88, 1.13, macro_n * 0.65 + micro_n * 0.35);
-	col *= mix(ground_mod, mix(0.82, 1.12, strata), rock_mask);
+	vec3 g_alb, g_nrm;
+	float g_h, g_rgh;
+	sample_ground_layer(tex_grass_alb, tex_grass_nrr, xz, 0.28, anti_tile, 0.85, g_alb, g_nrm, g_h, g_rgh);
 
-	// Smooth shoreline wet sand/bank darkening near waterline
-	float shore_wet = 1.0 - smoothstep(sea_level - 0.15, sea_level + 0.85, v_world_pos.y);
-	float wetness = clamp(max(shore_wet * 0.82, rain_wetness * 0.82), 0.0, 1.0);
-	col *= mix(1.0, 0.74, wetness);
+	vec3 s_alb, s_nrm;
+	float s_h, s_rgh;
+	sample_ground_layer(tex_soil_alb, tex_soil_nrr, xz, 0.26, anti_tile, 0.88, s_alb, s_nrm, s_h, s_rgh);
 
-	// Subtle underwater riverbed tint & gentle sunlight caustic shimmer below sea_level
+	vec3 d_alb, d_nrm;
+	float d_h, d_rgh;
+	sample_ground_layer(tex_road_alb, tex_road_nrr, xz, 0.30, anti_tile * 0.75, 0.92, d_alb, d_nrm, d_h, d_rgh);
+
+	float road_v = clamp(v_splat.x, 0.0, 1.0);
+	float soil_v = clamp(v_splat.y, 0.0, 1.0);
+	float moss_v = clamp(v_color.a, 0.0, 1.0);
+
+	// Organic noise-eroded soil & moss patches inside grass
+	float soil_blend = clamp(soil_v * 0.85 + (1.0 - patch_n) * 0.32 - 0.10, 0.0, 1.0);
+	float h_gs = clamp((s_h - g_h) * 0.55 + (soil_blend - 0.5) * 1.45 + 0.5, 0.0, 1.0);
+	h_gs = smoothstep(0.18, 0.82, h_gs);
+
+	vec3 flat_alb = mix(g_alb, s_alb, h_gs);
+	vec3 flat_nrm = normalize(mix(g_nrm, s_nrm, h_gs));
+	float flat_h = mix(g_h, s_h, h_gs);
+	float flat_rgh = mix(g_rgh, s_rgh, h_gs);
+
+	// Subtle moss tinting in damp hollows / forest shade
+	vec3 moss_tint = vec3(0.76, 0.86, 0.70);
+	flat_alb = mix(flat_alb, flat_alb * moss_tint + vec3(0.015, 0.025, 0.010), moss_v * 0.45 * (1.0 - h_gs * 0.4));
+
+	// Dirt path / cobblestone road blending with noisy grass/pebble border
+	float road_edge = road_v + (patch_n - 0.5) * 0.28 * smoothstep(0.02, 0.45, road_v) * (1.0 - smoothstep(0.65, 0.98, road_v));
+	float h_rd = clamp((d_h - flat_h) * 0.45 + (road_edge - 0.44) * 2.1 + 0.5, 0.0, 1.0);
+	h_rd = smoothstep(0.16, 0.84, h_rd) * smoothstep(0.02, 0.14, road_v);
+
+	flat_alb = mix(flat_alb, d_alb, h_rd);
+	flat_nrm = normalize(mix(flat_nrm, d_nrm, h_rd));
+	flat_h = mix(flat_h, d_h, h_rd);
+	flat_rgh = mix(flat_rgh, d_rgh, h_rd);
+
+	// Apply subtle desaturated biome tint from vertex color
+	vec3 biome_tint = clamp(v_color.rgb, vec3(0.45), vec3(1.45));
+	flat_alb *= biome_tint;
+
+	// Triplanar Cliff Rock on steep slopes & rocky mountain strata
+	float slope = clamp(1.0 - wn.y, 0.0, 1.0);
+	float rock_mask = smoothstep(0.16, 0.40, slope + (patch_n - 0.5) * 0.10);
+	float mtn_rock = smoothstep(13.5, 21.0, v_world_pos.y) * smoothstep(0.32, 0.68, patch_n) * 0.65;
+	rock_mask = clamp(max(rock_mask, mtn_rock), 0.0, 1.0);
+
+	vec3 col = flat_alb;
+	vec3 final_wnrm = normalize(vec3(wn.x + flat_nrm.x * 0.55, wn.y, wn.z + flat_nrm.z * 0.55));
+	float rough = flat_rgh;
+	float ao_val = mix(0.84, 1.04, flat_h);
+
+	if (rock_mask > 0.02) {
+		vec3 r_alb, r_nrm;
+		float r_h, r_rgh;
+		sample_triplanar_rock(v_world_pos, wn, 0.18, 0.95, r_alb, r_nrm, r_h, r_rgh);
+		r_alb *= mix(vec3(0.88, 0.90, 0.94), vec3(1.06, 1.02, 0.98), macro_n);
+		float snow_m = smoothstep(24.0, 32.0, v_world_pos.y) * smoothstep(0.34, 0.12, slope) * smoothstep(0.36, 0.70, macro_n);
+		r_alb = mix(r_alb, vec3(0.68, 0.72, 0.76), snow_m * 0.78);
+
+		float h_rk = clamp((r_h - flat_h) * 0.5 + (rock_mask - 0.5) * 1.8 + 0.5, 0.0, 1.0);
+		h_rk = smoothstep(0.15, 0.85, h_rk) * smoothstep(0.02, 0.18, rock_mask);
+
+		col = mix(col, r_alb, h_rk);
+		final_wnrm = normalize(mix(final_wnrm, r_nrm, h_rk));
+		rough = mix(rough, r_rgh, h_rk);
+		ao_val = mix(ao_val, mix(0.76, 1.05, r_h), h_rk);
+	}
+
+	col *= mix(0.88, 1.12, macro_n) * ao_val;
+
+	float shore_wet = 1.0 - smoothstep(sea_level - 0.15, sea_level + 0.90, v_world_pos.y);
+	float wetness = clamp(max(shore_wet * 0.84, rain_wetness * 0.82), 0.0, 1.0);
+	col *= mix(1.0, 0.68, wetness);
+
 	if (v_world_pos.y < sea_level) {
 		float sub_d = clamp((sea_level - v_world_pos.y) / 3.8, 0.0, 1.0);
-		col = mix(col, col * vec3(0.55, 0.78, 0.84), sub_d * 0.55);
+		col = mix(col, col * vec3(0.52, 0.72, 0.78), sub_d * 0.58);
 		float c1 = value_noise(xz * 0.62 + vec2(TIME * 0.32, TIME * 0.21));
 		float c2 = value_noise(xz * 0.78 - vec2(TIME * 0.24, TIME * 0.35));
 		float caustic = (1.0 - smoothstep(0.02, 0.16, abs(c1 - c2))) * (1.0 - sub_d) * (1.0 - night_factor * 0.85);
-		col += vec3(0.24, 0.42, 0.44) * caustic * 0.32;
+		col += vec3(0.20, 0.36, 0.38) * caustic * 0.28;
 	}
 
-	float rough = mix(0.92, 0.76, rock_mask);
-	rough = mix(rough, 0.28, wetness);
+	rough = mix(rough, 0.26, wetness);
 
 	ALBEDO = col;
-	ROUGHNESS = rough;
-	SPECULAR = mix(0.22, 0.58, wetness);
+	NORMAL = normalize((VIEW_MATRIX * vec4(final_wnrm, 0.0)).xyz);
+	ROUGHNESS = clamp(rough, 0.18, 0.96);
+	SPECULAR = mix(0.18, 0.56, wetness);
 	METALLIC = 0.0;
 }

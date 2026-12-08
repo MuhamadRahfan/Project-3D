@@ -26,7 +26,7 @@ const WEAPON_CATALOG: Dictionary = {
 		"reach": 0.15,
 		"craft_gold": 35,
 		"craft_essence": 0,
-		"desc": "Starter adventurer blade given in Bonefall Sanctuary.",
+		"desc": "Starter adventurer blade given in Eternal Ruin's Sanctuary.",
 		"accent": Color(0.80, 0.85, 0.90),
 	},
 	"dagger_A": {
@@ -202,7 +202,7 @@ const WEAPON_CATALOG: Dictionary = {
 		"reach": 0.7,
 		"craft_gold": 420,
 		"craft_essence": 6,
-		"desc": "Legendary relic blade of Bonefall Grove's ancient wardens.",
+		"desc": "Legendary relic blade of Eternal Ruin's ancient wardens.",
 		"accent": Color(1.0, 0.80, 0.24),
 	},
 	"halberd": {

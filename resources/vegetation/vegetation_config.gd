@@ -38,6 +38,8 @@ const BUSHES: Array[String] = [
 	"res://assets/nature/Bush_Common.gltf",
 	"res://assets/nature/Bush_Common_Flowers.gltf",
 	"res://assets/nature/Fern_1.gltf",
+	"res://assets/nature/Plant_1.gltf",
+	"res://assets/nature/Plant_7.gltf",
 ]
 const GRASS_COMMON: Array[String] = [
 	"res://assets/nature/Grass_Common_Short.gltf",
@@ -51,7 +53,14 @@ const FLOWERS: Array[String] = [
 	"res://assets/nature/Flower_3_Group.gltf",
 	"res://assets/nature/Flower_4_Group.gltf",
 	"res://assets/nature/Clover_1.gltf",
+	"res://assets/nature/Clover_2.gltf",
+]
+const FALLEN_LEAVES: Array[String] = [
 	"res://assets/nature/Petal_1.gltf",
+	"res://assets/nature/Petal_2.gltf",
+	"res://assets/nature/Petal_3.gltf",
+	"res://assets/nature/Petal_4.gltf",
+	"res://assets/nature/Petal_5.gltf",
 ]
 const MUSHROOMS: Array[String] = [
 	"res://assets/nature/Mushroom_Common.gltf",
@@ -60,7 +69,17 @@ const MUSHROOMS: Array[String] = [
 const PEBBLES: Array[String] = [
 	"res://assets/nature/Pebble_Round_1.gltf",
 	"res://assets/nature/Pebble_Round_2.gltf",
+	"res://assets/nature/Pebble_Round_3.gltf",
+	"res://assets/nature/Pebble_Round_4.gltf",
 	"res://assets/nature/Pebble_Square_1.gltf",
+	"res://assets/nature/Pebble_Square_2.gltf",
+	"res://assets/nature/Pebble_Square_3.gltf",
+]
+const PATH_STONES: Array[String] = [
+	"res://assets/nature/RockPath_Round_Small_1.gltf",
+	"res://assets/nature/RockPath_Round_Small_2.gltf",
+	"res://assets/nature/RockPath_Square_Small_1.gltf",
+	"res://assets/nature/RockPath_Square_Small_2.gltf",
 ]
 const RUIN_SLABS: Array[String] = [
 	"res://assets/nature/RockPath_Square_Wide.gltf",
@@ -69,8 +88,10 @@ const RUIN_SLABS: Array[String] = [
 ]
 
 @export var max_trees_per_chunk: int = 16
-@export var max_grass_per_chunk: int = 72
+@export var max_grass_per_chunk: int = 104
 @export var max_bushes_per_chunk: int = 12
 @export var max_rocks_per_chunk: int = 10
-@export var max_flowers_per_chunk: int = 24
+@export var max_flowers_per_chunk: int = 20
+@export var max_pebbles_per_chunk: int = 18
+@export var max_leaves_per_chunk: int = 16
 @export var max_fallen_per_chunk: int = 3

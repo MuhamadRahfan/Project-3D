@@ -1,4 +1,4 @@
-# Bonefall Grove
+# ETERNAL RUIN — THE LAST AGE
 
 3D mobile arena survival roguelite built with **Godot 4.7.2** (GL Compatibility renderer) targeting Android `arm64-v8a`.
 

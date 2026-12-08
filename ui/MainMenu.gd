@@ -111,7 +111,7 @@ func ensure_built() -> void:
 	logo_v.add_child(subtitle)
 
 	_save_badge = Label.new()
-	_save_badge.text = "Embark on the Bonefall Prologue"
+	_save_badge.text = "Embark on the Eternal Ruin Prologue"
 	_save_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_save_badge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_save_badge.add_theme_font_size_override("font_size", 13)

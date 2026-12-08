@@ -48,7 +48,7 @@ func _ready() -> void:
 	_build_respawn_ui()
 	_connect_signals()
 
-	# Load Adventure Save (or start Bonefall Grove Prologue if none exists)
+	# Load Adventure Save (or start Eternal Ruin Prologue if none exists)
 	var use_path := ""
 	if sess != null and String(sess.get("active_save_path")) != "":
 		use_path = String(sess.get("active_save_path"))

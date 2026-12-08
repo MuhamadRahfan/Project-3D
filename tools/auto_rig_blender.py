@@ -1,4 +1,4 @@
-"""Blender 4.x headless auto-rigging pipeline for BonefallGrove characters.
+"""Blender 4.x headless auto-rigging pipeline for ETERNAL RUIN characters.
 
 Usage (inside Blender):
     blender --background --python tools/auto_rig_blender.py -- --target all

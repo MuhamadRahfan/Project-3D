@@ -134,7 +134,7 @@ func open_npc_dialogue(npc_id: String, world: WorldManager = null) -> void:
 			_dlg_name.text = "Elder Rowan"
 			_dlg_role.text = "Keeper of the Sanctuary • Main Story"
 			if qs.get_state("mq_prologue") == RPGQuestSystem.QuestState.ACTIVE:
-				_dlg_body.text = "\"Welcome, traveler. You stand in Bonefall Sanctuary with your Weathered Shortblade ready — yet destiny calls. A dark Blight awakens the ancient dead beyond these gates.\n\nTake these supplies and prove your courage against the Risen Skeletons patrolling the outskirts!\""
+				_dlg_body.text = "\"Welcome, traveler. You stand in Eternal Ruin's Sanctuary with your Weathered Shortblade ready — yet destiny calls. A dark Blight awakens the ancient dead beyond these gates.\n\nTake these supplies and prove your courage against the Risen Skeletons patrolling the outskirts!\""
 				_add_dlg_choice("ACCEPT SUPPLIES & BEGIN ADVENTURE (Complete Prologue)", true, func():
 					qs.on_npc_talked("elder_rowan")
 					close_all()
@@ -152,7 +152,7 @@ func open_npc_dialogue(npc_id: String, world: WorldManager = null) -> void:
 				_dlg_body.text = "\"The final battle awaits! The Blighted Castle Keep looms northwest of Sanctuary (X: -46, Z: -44). Prepare your finest blade, armor, and Crimson Flasks before confronting the Necromancer Lord!\""
 				_add_dlg_choice("OPEN CHARACTER & SKILLS", false, func(): open_rpg_hub("skills"))
 			elif qs.get_state("mq_ch4_boss") == RPGQuestSystem.QuestState.COMPLETED:
-				_dlg_body.text = "\"Bonefall Grove sings your name, Champion! The Necromancer Lord is fallen, and peace returns to the Sanctuary village.\""
+				_dlg_body.text = "\"Eternal Ruin sings your name, Champion! The Necromancer Lord is fallen, and peace returns to the Sanctuary village.\""
 				_add_dlg_choice("OPEN HERO PROFILE", false, func(): open_rpg_hub("character"))
 			else:
 				_dlg_body.text = "\"Stay vigilant beyond the Sanctuary gates. Defeat monsters to gain EXP, unlock Skills in the RPG menu, and return whenever your quest objective is complete.\""

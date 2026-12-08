@@ -146,7 +146,7 @@ const ARCHETYPES: Dictionary = {
 		"is_boss": true,
 	},
 	"necromancer_lord": {
-		"name": "Necromancer Lord — Sovereign of Bonefall",
+		"name": "Necromancer Lord — Sovereign of Eternal Ruin",
 		"model": "res://assets/enemies/Skeleton_Mage.glb",
 		"anim": "res://assets/anim_generated/Skeleton_Mage.res",
 		"weapon": "res://assets/weapons/staff_B.gltf",

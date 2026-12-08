@@ -24,7 +24,7 @@ const QUEST_CATALOG: Dictionary = {
 		"id": "mq_prologue",
 		"is_main": true,
 		"chapter": "Prologue",
-		"title": "Awakening in Bonefall Grove",
+		"title": "Awakening in Eternal Ruin",
 		"giver": "elder_rowan",
 		"objective_type": "talk_npc",
 		"objective_target": "elder_rowan",
@@ -76,7 +76,7 @@ const QUEST_CATALOG: Dictionary = {
 		"id": "mq_ch4_boss",
 		"is_main": true,
 		"chapter": "Chapter 4",
-		"title": "Lord of Bonefall",
+		"title": "Lord of Eternal Ruin",
 		"giver": "elder_rowan",
 		"objective_type": "defeat_boss",
 		"objective_target": "necromancer_lord",
@@ -94,7 +94,7 @@ const QUEST_CATALOG: Dictionary = {
 		"objective_type": "kill_enemy",
 		"objective_target": "any",
 		"goal": 5,
-		"desc": "Scout Lyra requests help thinning the goblin and undead patrol. Defeat 5 monsters across Bonefall Grove.",
+		"desc": "Scout Lyra requests help thinning the goblin and undead patrol. Defeat 5 monsters across Eternal Ruin.",
 		"next_quest": "",
 		"reward": {"exp": 190, "gold": 120, "potions": 2, "essence": 2},
 	},
@@ -107,7 +107,7 @@ const QUEST_CATALOG: Dictionary = {
 		"objective_type": "attune_waystone",
 		"objective_target": "any",
 		"goal": 2,
-		"desc": "Explore Bonefall Grove beyond Sanctuary and attune 2 dormant Waystones (press E / USE) as checkpoints.",
+		"desc": "Explore Eternal Ruin beyond Sanctuary and attune 2 dormant Waystones (press E / USE) as checkpoints.",
 		"next_quest": "",
 		"reward": {"exp": 160, "gold": 100, "potions": 2, "essence": 2},
 	},
@@ -169,7 +169,7 @@ func get_current_chapter_label() -> String:
 		var st := get_state(qid)
 		if st == QuestState.ACTIVE or st == QuestState.READY_TURNIN or st == QuestState.AVAILABLE:
 			return String((QUEST_CATALOG[qid] as Dictionary).get("chapter", "Adventure"))
-	return "Hero of Bonefall"
+	return "Hero of Eternal Ruin"
 
 
 func accept_quest(quest_id: String) -> bool:
@@ -286,7 +286,7 @@ func get_tracked_quest_info() -> Dictionary:
 		return {
 			"id": "",
 			"chapter": "Free Roam",
-			"title": "Explore Bonefall Grove",
+			"title": "Explore Eternal Ruin",
 			"detail": "All main quests complete! Challenge Dungeons & forge Legendary gear.",
 			"progress": 1,
 			"goal": 1,

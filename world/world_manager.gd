@@ -104,7 +104,7 @@ func _build_subsystems() -> void:
 		toast_message.emit("Entered Dungeon: " + dname)
 	)
 	dungeon_manager.dungeon_exited.connect(func(_rpos: Vector3):
-		toast_message.emit("Returned to Bonefall Grove Overworld")
+		toast_message.emit("Returned to Eternal Ruin Overworld")
 		boss_hp_changed.emit("", 0.0, 1.0, 1, false)
 	)
 	dungeon_manager.dungeon_cleared.connect(func(_did: String, boss_id: String):
@@ -148,7 +148,7 @@ func start_new_adventure(game_settings: GameSettings = null) -> void:
 	_initialize_from_save_system(true)
 	save_system.player_data.erase("needs_surface_spawn")
 	save_current_world()
-	toast_message.emit("Welcome to Bonefall Grove! Speak with Elder Rowan ahead.")
+	toast_message.emit("Welcome to Eternal Ruin! Speak with Elder Rowan ahead.")
 
 
 func load_or_start_world(game_settings: GameSettings = null, custom_save_path: String = "") -> bool:
@@ -163,7 +163,7 @@ func load_or_start_world(game_settings: GameSettings = null, custom_save_path: S
 		_initialize_from_save_system(needs_surface)
 		if needs_surface:
 			save_system.save_world()
-		toast_message.emit("Loaded Checkpoint: Bonefall Grove")
+		toast_message.emit("Loaded Checkpoint: Eternal Ruin")
 		return true
 	start_new_adventure(game_settings)
 	return false

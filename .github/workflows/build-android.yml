@@ -135,36 +135,36 @@ jobs:
       - name: Export Android Debug APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/BonefallGrove.apk
-          python3 tools/fix_apk_manifest.py build/BonefallGrove.apk
+          godot --headless --path . --export-debug "Android" build/EternalRuin.apk
+          python3 tools/fix_apk_manifest.py build/EternalRuin.apk
           BT_DIR=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -n 1)
           echo "Using build-tools: $BT_DIR"
-          "$BT_DIR/zipalign" -p -f 4 build/BonefallGrove.apk build/BonefallGrove.aligned.apk
-          mv build/BonefallGrove.aligned.apk build/BonefallGrove.apk
+          "$BT_DIR/zipalign" -p -f 4 build/EternalRuin.apk build/EternalRuin.aligned.apk
+          mv build/EternalRuin.aligned.apk build/EternalRuin.apk
           "$BT_DIR/apksigner" sign \
             --ks android/debug.keystore \
             --ks-pass pass:android \
             --ks-key-alias androiddebugkey \
             --key-pass pass:android \
-            build/BonefallGrove.apk
-          "$BT_DIR/apksigner" verify --verbose build/BonefallGrove.apk
-          "$BT_DIR/aapt2" dump xmltree build/BonefallGrove.apk --file AndroidManifest.xml | grep -E "(provider|authorities|screenOrientation|package=)"
-          ls -lh build/BonefallGrove.apk
+            build/EternalRuin.apk
+          "$BT_DIR/apksigner" verify --verbose build/EternalRuin.apk
+          "$BT_DIR/aapt2" dump xmltree build/EternalRuin.apk --file AndroidManifest.xml | grep -E "(provider|authorities|screenOrientation|package=)"
+          ls -lh build/EternalRuin.apk
 
       - name: Export Windows Desktop PC Build
         run: |
           mkdir -p build/windows
-          godot --headless --path . --export-release "Windows Desktop" build/windows/BonefallGrove.exe
-          cd build/windows && zip -q -r ../BonefallGrove-Windows.zip .
-          ls -lh ../BonefallGrove-Windows.zip
+          godot --headless --path . --export-release "Windows Desktop" build/windows/EternalRuin.exe
+          cd build/windows && zip -q -r ../EternalRuin-Windows.zip .
+          ls -lh ../EternalRuin-Windows.zip
 
       - name: Upload APK & Windows Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: BonefallGrove-Builds
+          name: EternalRuin-Builds
           path: |
-            build/BonefallGrove.apk
-            build/BonefallGrove-Windows.zip
+            build/EternalRuin.apk
+            build/EternalRuin-Windows.zip
 
       - name: Publish GitHub Release
         env:
@@ -172,6 +172,6 @@ jobs:
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
           TAG="medieval-v2.2.0-${SHORT_SHA}"
-          gh release create "$TAG" build/BonefallGrove.apk build/BonefallGrove-Windows.zip \
-            --title "Bonefall Grove Medieval Dark Fantasy ${TAG}" \
+          gh release create "$TAG" build/EternalRuin.apk build/EternalRuin-Windows.zip \
+            --title "ETERNAL RUIN: THE LAST AGE ${TAG}" \
             --notes "v2.2.0 Medieval Dark Fantasy Overhaul: Universal Base Characters (Player & Sanctuary NPCs), Universal Animation Library (43+ UAL clips retargeted with in-place root/pelvis scaling & loop/action aliases), Medieval Village MegaKit & Fantasy Props MegaKit (Sanctuary Village, Tavern/Inn, Smithy, Watchtowers, Blighted Castle Keep, Ancient Ruins, Stone Bridges), Bestiary Monsters (Imp & Puglin) + open-world Boss Landmarks, 42-48m Rocky Mountains & Dense Forests, tuned atmospheric lighting, Android 6GB texture optimization, and full preservation of Soulslike combat, TPP/FPP camera, Lock-On, 5 Attributes & Weapon Scaling, Quests, Waystones, and v1/v2->v3 Save Migration."

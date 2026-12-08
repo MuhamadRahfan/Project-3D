@@ -64,17 +64,49 @@ func get_mesh_for_asset(gltf_path: String) -> Mesh:
 
 
 func _apply_wind_shader_to_foliage(mesh: Mesh, gltf_path: String) -> void:
-	if _wind_shader == null or mesh == null:
+	if mesh == null:
 		return
 	var is_rock_or_pebble := gltf_path.contains("Rock") or gltf_path.contains("Pebble") or gltf_path.contains("Mushroom") or gltf_path.contains("DeadTree")
+	var surf_count := mesh.get_surface_count()
 	if is_rock_or_pebble:
+		for s in range(surf_count):
+			var mat := mesh.surface_get_material(s)
+			if mat is BaseMaterial3D:
+				var bm := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+				if gltf_path.contains("Rock") or gltf_path.contains("Pebble"):
+					bm.albedo_color = Color(0.68, 0.67, 0.64)
+					bm.roughness = 0.90
+				elif gltf_path.contains("DeadTree"):
+					bm.albedo_color = Color(0.76, 0.72, 0.68)
+					bm.roughness = 0.92
+				mesh.surface_set_material(s, bm)
+		return
+
+	if _wind_shader == null:
 		return
 	var is_tree := gltf_path.contains("Tree") or gltf_path.contains("Pine")
-	var sway_amt := 0.09 if is_tree else 0.17
+	var is_petal := gltf_path.contains("Petal")
+	var is_grass := gltf_path.contains("Grass")
+	var sway_amt := 0.08 if is_tree else (0.02 if is_petal else 0.16)
 	var anchor_y := 1.6 if is_tree else 0.05
-	var bend_str := 0.0 if is_tree else 0.58
+	var bend_str := 0.0 if (is_tree or is_petal) else 0.55
 
-	var surf_count := mesh.get_surface_count()
+	var tint := Color(0.74, 0.78, 0.68)
+	var desat := 0.34
+	if is_grass:
+		tint = Color(0.56, 0.62, 0.44)
+		desat = 0.40
+	elif is_petal:
+		# Fallen leaves: muted dark-autumn russet & dried umber
+		tint = Color(0.46, 0.34, 0.22)
+		desat = 0.56
+	elif gltf_path.contains("TwistedTree"):
+		tint = Color(0.64, 0.48, 0.44)
+		desat = 0.42
+	elif gltf_path.contains("Flower"):
+		tint = Color(0.68, 0.68, 0.62)
+		desat = 0.40
+
 	for s in range(surf_count):
 		var mat := mesh.surface_get_material(s)
 		if not (mat is BaseMaterial3D):
@@ -88,7 +120,8 @@ func _apply_wind_shader_to_foliage(mesh: Mesh, gltf_path: String) -> void:
 		var sm := ShaderMaterial.new()
 		sm.shader = _wind_shader
 		sm.set_shader_parameter("albedo_tex", bm.albedo_texture)
-		sm.set_shader_parameter("albedo_tint", bm.albedo_color)
+		sm.set_shader_parameter("albedo_tint", bm.albedo_color * tint)
+		sm.set_shader_parameter("desaturate", desat)
 		sm.set_shader_parameter("sway_amount", sway_amt)
 		sm.set_shader_parameter("height_anchor", anchor_y)
 		sm.set_shader_parameter("player_bend_strength", bend_str)

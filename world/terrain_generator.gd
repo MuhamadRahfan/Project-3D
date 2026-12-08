@@ -1,6 +1,19 @@
 class_name TerrainGenerator
 extends RefCounted
 
+const TERRAIN_TEXTURES: Dictionary = {
+	"tex_grass_alb": "res://assets/textures/terrain/terrain_grass_albedo.png",
+	"tex_grass_nrr": "res://assets/textures/terrain/terrain_grass_nrm_rgh.png",
+	"tex_soil_alb": "res://assets/textures/terrain/terrain_soil_albedo.png",
+	"tex_soil_nrr": "res://assets/textures/terrain/terrain_soil_nrm_rgh.png",
+	"tex_road_alb": "res://assets/textures/terrain/terrain_road_albedo.png",
+	"tex_road_nrr": "res://assets/textures/terrain/terrain_road_nrm_rgh.png",
+	"tex_rock_alb": "res://assets/textures/terrain/terrain_rock_albedo.png",
+	"tex_rock_nrr": "res://assets/textures/terrain/terrain_rock_nrm_rgh.png",
+}
+
+static var _tex_cache: Dictionary = {}
+
 var biome_manager: BiomeManager = null
 var config: TerrainConfig = null
 
@@ -10,8 +23,34 @@ func _init(p_biome_manager: BiomeManager) -> void:
 	config = p_biome_manager.config
 
 
+static func load_terrain_texture(res_path: String) -> Texture2D:
+	if _tex_cache.has(res_path):
+		return _tex_cache[res_path] as Texture2D
+	var tex: Texture2D = null
+	if ResourceLoader.exists(res_path):
+		tex = ResourceLoader.load(res_path) as Texture2D
+	if tex == null:
+		var abs_path := ProjectSettings.globalize_path(res_path)
+		var img := Image.new()
+		if img.load(abs_path) == OK:
+			img.generate_mipmaps()
+			tex = ImageTexture.create_from_image(img)
+	_tex_cache[res_path] = tex
+	return tex
+
+
+static func apply_terrain_textures(mat: ShaderMaterial) -> void:
+	if mat == null:
+		return
+	for param_name in TERRAIN_TEXTURES.keys():
+		var t := load_terrain_texture(String(TERRAIN_TEXTURES[param_name]))
+		if t != null:
+			mat.set_shader_parameter(String(param_name), t)
+
+
 # Thread-safe pure data builder (never touches SceneTree or GPU objects)
-func build_terrain_data(cx: int, cz: int, subdivisions: int) -> Dictionary:
+# edge_lod_mask bits: 1=(-Z far), 2=(+Z far), 4=(-X far), 8=(+X far)
+func build_terrain_data(cx: int, cz: int, subdivisions: int, edge_lod_mask: int = 0) -> Dictionary:
 	var size := config.chunk_size
 	var origin_x := float(cx) * size
 	var origin_z := float(cz) * size
@@ -27,6 +66,8 @@ func build_terrain_data(cx: int, cz: int, subdivisions: int) -> Dictionary:
 	colors.resize(vert_count)
 	var uvs := PackedVector2Array()
 	uvs.resize(vert_count)
+	var uv2s := PackedVector2Array()
+	uv2s.resize(vert_count)
 
 	var heights := PackedFloat32Array()
 	heights.resize(vert_count)
@@ -36,7 +77,7 @@ func build_terrain_data(cx: int, cz: int, subdivisions: int) -> Dictionary:
 	var has_water := false
 	var biome_counts: Dictionary = {}
 
-	var eps := maxf(0.45, step * 0.45)
+	var eps := maxf(0.55, step * 0.55)
 
 	for iz in range(row):
 		var lz := float(iz) * step
@@ -64,11 +105,31 @@ func build_terrain_data(cx: int, cz: int, subdivisions: int) -> Dictionary:
 
 			vertices[idx] = Vector3(lx, h, lz)
 			normals[idx] = n
-			colors[idx] = biome_manager.sample_surface_color(wx, wz, h, n)
+			var splat := biome_manager.sample_surface_splat(wx, wz, h, n)
+			colors[idx] = splat["color"] as Color
 			uvs[idx] = Vector2(float(ix) / float(subdivisions), float(iz) / float(subdivisions))
+			uv2s[idx] = Vector2(float(splat["road"]), float(splat["soil"]))
 
 			var bid := biome_manager.sample_biome_id(wx, wz, h)
 			biome_counts[bid] = int(biome_counts.get(bid, 0)) + 1
+
+	# Stitch odd edge vertices when bordering a 2:1 lower-LOD chunk (eliminates T-junction cracks)
+	if edge_lod_mask != 0 and (subdivisions % 2) == 0:
+		if (edge_lod_mask & 1) != 0:
+			for ix in range(1, subdivisions, 2):
+				_snap_midpoint(ix, ix - 1, ix + 1, vertices, normals, colors, uv2s, heights)
+		if (edge_lod_mask & 2) != 0:
+			var base_z := subdivisions * row
+			for ix in range(1, subdivisions, 2):
+				_snap_midpoint(base_z + ix, base_z + ix - 1, base_z + ix + 1, vertices, normals, colors, uv2s, heights)
+		if (edge_lod_mask & 4) != 0:
+			for iz in range(1, subdivisions, 2):
+				var idx_l := iz * row
+				_snap_midpoint(idx_l, idx_l - row, idx_l + row, vertices, normals, colors, uv2s, heights)
+		if (edge_lod_mask & 8) != 0:
+			for iz in range(1, subdivisions, 2):
+				var idx_r := iz * row + subdivisions
+				_snap_midpoint(idx_r, idx_r - row, idx_r + row, vertices, normals, colors, uv2s, heights)
 
 	var tri_count := subdivisions * subdivisions * 2
 	var indices := PackedInt32Array()
@@ -84,21 +145,43 @@ func build_terrain_data(cx: int, cz: int, subdivisions: int) -> Dictionary:
 			var c := (iz + 1) * row + ix
 			var d := c + 1
 
-			indices[p] = a
-			indices[p + 1] = b
-			indices[p + 2] = c
-			collision_faces[p] = vertices[a]
-			collision_faces[p + 1] = vertices[b]
-			collision_faces[p + 2] = vertices[c]
-			p += 3
+			# Adaptive diamond triangulation along smaller height diagonal prevents sawtooth creases on slopes
+			var diag_ad := absf(heights[a] - heights[d])
+			var diag_bc := absf(heights[b] - heights[c])
+			if diag_ad < diag_bc - 0.005 or (absf(diag_ad - diag_bc) <= 0.005 and ((ix + iz) & 1) == 0):
+				indices[p] = a
+				indices[p + 1] = b
+				indices[p + 2] = d
+				collision_faces[p] = vertices[a]
+				collision_faces[p + 1] = vertices[b]
+				collision_faces[p + 2] = vertices[d]
+				p += 3
 
-			indices[p] = b
-			indices[p + 1] = d
-			indices[p + 2] = c
-			collision_faces[p] = vertices[b]
-			collision_faces[p + 1] = vertices[d]
-			collision_faces[p + 2] = vertices[c]
-			p += 3
+				indices[p] = a
+				indices[p + 1] = d
+				indices[p + 2] = c
+				collision_faces[p] = vertices[a]
+				collision_faces[p + 1] = vertices[d]
+				collision_faces[p + 2] = vertices[c]
+				p += 3
+			else:
+				indices[p] = a
+				indices[p + 1] = b
+				indices[p + 2] = c
+				collision_faces[p] = vertices[a]
+				collision_faces[p + 1] = vertices[b]
+				collision_faces[p + 2] = vertices[c]
+				p += 3
+
+				indices[p] = b
+				indices[p + 1] = d
+				indices[p + 2] = c
+				collision_faces[p] = vertices[b]
+				collision_faces[p + 1] = vertices[d]
+				collision_faces[p + 2] = vertices[c]
+				p += 3
+
+	_append_border_skirts(subdivisions, row, vertices, normals, colors, uvs, uv2s, indices)
 
 	var dominant_biome := BiomeData.BiomeId.GRASSLAND
 	var best_cnt := -1
@@ -117,6 +200,7 @@ func build_terrain_data(cx: int, cz: int, subdivisions: int) -> Dictionary:
 		"normals": normals,
 		"colors": colors,
 		"uvs": uvs,
+		"uv2s": uv2s,
 		"indices": indices,
 		"collision_faces": collision_faces,
 		"min_h": min_h,
@@ -125,6 +209,74 @@ func build_terrain_data(cx: int, cz: int, subdivisions: int) -> Dictionary:
 		"water": water_data,
 		"dominant_biome": dominant_biome,
 	}
+
+
+func _snap_midpoint(
+	mid_i: int,
+	p_i: int,
+	n_i: int,
+	vertices: PackedVector3Array,
+	normals: PackedVector3Array,
+	colors: PackedColorArray,
+	uv2s: PackedVector2Array,
+	heights: PackedFloat32Array
+) -> void:
+	var h := (heights[p_i] + heights[n_i]) * 0.5
+	heights[mid_i] = h
+	var v := vertices[mid_i]
+	v.y = h
+	vertices[mid_i] = v
+	normals[mid_i] = (normals[p_i] + normals[n_i]).normalized()
+	colors[mid_i] = colors[p_i].lerp(colors[n_i], 0.5)
+	uv2s[mid_i] = uv2s[p_i].lerp(uv2s[n_i], 0.5)
+
+
+func _append_border_skirts(
+	subdivisions: int,
+	row: int,
+	vertices: PackedVector3Array,
+	normals: PackedVector3Array,
+	colors: PackedColorArray,
+	uvs: PackedVector2Array,
+	uv2s: PackedVector2Array,
+	indices: PackedInt32Array
+) -> void:
+	const SKIRT_DROP := 0.55
+	var emit_edge := func(edge_top_indices: Array[int], reverse_winding: bool) -> void:
+		var base_v := vertices.size()
+		for ti in edge_top_indices:
+			var v := vertices[ti]
+			v.y -= SKIRT_DROP
+			vertices.append(v)
+			normals.append(normals[ti])
+			colors.append(colors[ti])
+			uvs.append(uvs[ti])
+			uv2s.append(uv2s[ti])
+		for i in range(edge_top_indices.size() - 1):
+			var t0 := edge_top_indices[i]
+			var t1 := edge_top_indices[i + 1]
+			var s0 := base_v + i
+			var s1 := base_v + i + 1
+			if reverse_winding:
+				indices.append(t1); indices.append(t0); indices.append(s0)
+				indices.append(t1); indices.append(s0); indices.append(s1)
+			else:
+				indices.append(t0); indices.append(t1); indices.append(s1)
+				indices.append(t0); indices.append(s1); indices.append(s0)
+
+	var north: Array[int] = []
+	var south: Array[int] = []
+	var west: Array[int] = []
+	var east: Array[int] = []
+	for i in range(row):
+		north.append(i)
+		south.append(subdivisions * row + i)
+		west.append(i * row)
+		east.append(i * row + subdivisions)
+	emit_edge.call(north, true)
+	emit_edge.call(south, false)
+	emit_edge.call(west, false)
+	emit_edge.call(east, true)
 
 
 func _build_water_mesh_data(
@@ -211,6 +363,8 @@ static func create_array_mesh(terrain_data: Dictionary) -> ArrayMesh:
 	arrays[Mesh.ARRAY_NORMAL] = terrain_data["normals"]
 	arrays[Mesh.ARRAY_COLOR] = terrain_data["colors"]
 	arrays[Mesh.ARRAY_TEX_UV] = terrain_data["uvs"]
+	if terrain_data.has("uv2s"):
+		arrays[Mesh.ARRAY_TEX_UV2] = terrain_data["uv2s"]
 	arrays[Mesh.ARRAY_INDEX] = terrain_data["indices"]
 
 	var mesh := ArrayMesh.new()
