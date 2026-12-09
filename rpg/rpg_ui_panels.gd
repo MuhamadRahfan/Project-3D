@@ -556,6 +556,7 @@ func _populate_forge_tab(p: PlayerController) -> void:
 		var res := eq.upgrade_weapon(eq.equipped_weapon_id)
 		if bool(res.get("ok", false)):
 			p._sync_rpg_totals(false)
+			p._refresh_equipped_weapon_visual()
 			p._emit_all_state()
 			_play_sfx("upgrade", -2.5, 0.05)
 			if _world_ref != null:

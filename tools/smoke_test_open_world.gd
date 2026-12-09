@@ -35,7 +35,7 @@ func _initialize() -> void:
 	else:
 		print("[OK] World regression & all 8 procedural biomes verified across 3249 points.")
 
-	# 2. Android & Windows PC PerformanceManager presets (Low/Medium/High/Ultra)
+	# 2. Android & Windows PC PerformanceManager presets (Low/Medium/High/PC)
 	var perf := PerformanceManager.new()
 	root.add_child(perf)
 	for mobile_mode in [true, false]:
@@ -46,7 +46,7 @@ func _initialize() -> void:
 				push_error("Performance preset check FAILED: mobile=%s preset=%s" % [str(mobile_mode), pname])
 				ok = false
 	perf.apply_preset(PerformanceManager.Preset.LOW)
-	print("[OK] Android & Windows PerformanceManager Low/Medium/High/Ultra presets + vfx_scale verified.")
+	print("[OK] Android & Windows PerformanceManager Low/Medium/High/PC presets + vfx_scale verified.")
 
 	# 3. ChunkManager sync generation, load/unload, and shader uniforms
 	var save_sys := SaveSystem.new()
@@ -120,24 +120,44 @@ func _initialize() -> void:
 	hud.close_menu()
 	print("[OK] SurvivalHUD smooth bars, Soulslike currency counter, pickup banner & menu fade verified.")
 
-	# 7. Audio & Animation Sync test (incremental procedural SFX, foley & ambient loops)
+	# 7. Audio Overhaul Test (multi-bus, CC0 variant pools, 3D spatial combat/creature/boss SFX & spatial loops)
 	var am_script := load("res://scripts/audio_manager.gd") as GDScript
 	if am_script != null:
 		var audio_mgr: Node = am_script.new()
 		root.add_child(audio_mgr)
 		audio_mgr._ready()
-		for _f in range(14):
-			audio_mgr._process(0.016)
 		audio_mgr.play_footstep("grass", false)
+		audio_mgr.play_footstep("dirt", false)
 		audio_mgr.play_footstep("stone", true)
+		audio_mgr.play_footstep("wood", false)
+		audio_mgr.play_footstep("sand", false)
 		audio_mgr.play_footstep("water", false)
-		audio_mgr.play_sfx("swing")
+		audio_mgr.play_sfx("sword_swing")
+		audio_mgr.play_sfx("sword_heavy")
 		audio_mgr.play_sfx("dodge")
+		audio_mgr.play_sfx("sword_draw")
 		audio_mgr.play_sfx("upgrade")
 		audio_mgr.play_sfx("pickup_chime")
-		audio_mgr.update_ambient(0.1, int(BiomeData.BiomeId.DENSE_FOREST), 2.5, 0.1, false)
+		audio_mgr.play_sfx_3d("sword_impact", Vector3(2.0, 1.0, 2.0))
+		audio_mgr.play_sfx_3d("hit_armor", Vector3(3.0, 1.0, 2.0))
+		audio_mgr.play_sfx_3d("hit_flesh", Vector3(4.0, 1.0, 2.0))
+		audio_mgr.play_sfx_3d("block", Vector3(2.0, 1.0, 2.0))
+		audio_mgr.play_sfx_3d("goblin_attack", Vector3(5.0, 1.0, 5.0))
+		audio_mgr.play_sfx_3d("monster_growl", Vector3(6.0, 1.0, 6.0))
+		audio_mgr.play_sfx_3d("boss_intro", Vector3(10.0, 1.0, 10.0), -1.5, 0.04, 60.0)
+		var audio_anchor := Node3D.new()
+		root.add_child(audio_anchor)
+		var camp_sp: AudioStreamPlayer3D = audio_mgr.register_spatial_loop(audio_anchor, "campfire", Vector3(16.0, 4.0, 14.5), -11.0, 18.0)
+		audio_mgr.update_ambient(0.1, int(BiomeData.BiomeId.DENSE_FOREST), 2.5, 0.1, false, 0.8, Vector3(16.0, 4.0, 14.5), true, true)
+		var astats: Dictionary = audio_mgr.get_audio_stats()
+		if int(astats.get("sfx_keys", 0)) < 25 or int(astats.get("buses", 0)) < 4 or camp_sp == null:
+			push_error("AudioManager overhaul check failed! stats=%s camp_sp=%s" % [str(astats), str(camp_sp)])
+			ok = false
+		else:
+			print("[OK] AudioManager overhaul (buses=%d, pools=%d, 2D+3D voices, spatial campfire loop, adaptive ambience) verified." % [
+				int(astats["buses"]), int(astats["sfx_keys"])
+			])
 		audio_mgr.set_muted(true)
-		print("[OK] AudioManager incremental procedural footsteps, foley & ambient loops verified.")
 	else:
 		push_error("Failed to load res://scripts/audio_manager.gd!")
 		ok = false
@@ -246,7 +266,7 @@ func _initialize() -> void:
 	perf.apply_preset(PerformanceManager.Preset.LOW)
 	var android_low_wq := perf.get_int("water_quality", -1)
 	perf.is_mobile_platform = false
-	perf.apply_preset(PerformanceManager.Preset.ULTRA)
+	perf.apply_preset(PerformanceManager.Preset.PC)
 	var pc_ultra_wq := perf.get_int("water_quality", -1)
 	cm.update_shader_uniforms(0.2, 0.2, 0.1, Vector2(0.8, 0.5), Vector3(-0.4, -0.8, -0.4), Color.WHITE, Color(0.6, 0.8, 0.9), Color(0.2, 0.5, 0.85), Vector3.ZERO, 0.75)
 
@@ -928,6 +948,66 @@ func _initialize() -> void:
 		ok = false
 	else:
 		print("[OK] Modern Soulslike UI Asset Pack Integration (6 Panels/Buttons, 15 Icons, Active Weapon Indicator, No 9-Slot Toolbar, Android & PC Multi-Res Safe Area) verified.")
+
+	# 17. Performance Optimization & Realistic Sword Visual Upgrade Test
+	const _WVH := preload("res://systems/weapon_visual_helper.gd")
+	var tq_ok := true
+	for mobile_mode in [true, false]:
+		perf.is_mobile_platform = mobile_mode
+		for pname in PerformanceManager.PRESET_NAMES:
+			perf.apply_preset_by_name(pname)
+			if perf.get_int("terrain_quality", -1) < 0 or perf.get_int("shadow_atlas_size", 0) < 512 or perf.get_float("entity_visibility_range", 0.0) < 30.0:
+				tq_ok = false
+
+	var wnode_0 := _WVH.build_weapon_node("res://assets/weapons/sword_A.gltf", "sword_A", 0, false, false)
+	var wnode_5 := _WVH.build_weapon_node("res://assets/weapons/sword_E.gltf", "sword_E", 5, true, true)
+	var wnode_h := _WVH.build_weapon_node("res://assets/weapons/halberd.gltf", "halberd", 3, false, false)
+	var sword_pbr_ok := false
+	if wnode_0 != null:
+		var smi := wnode_0.find_child("SwordMesh", true, false) as MeshInstance3D
+		if smi != null and smi.mesh != null and smi.mesh.get_surface_count() == 3:
+			var m_blade := smi.get_surface_override_material(0) as StandardMaterial3D
+			var m_metal := smi.get_surface_override_material(1) as StandardMaterial3D
+			var m_leath := smi.get_surface_override_material(2) as StandardMaterial3D
+			sword_pbr_ok = (
+				m_blade != null and m_blade.metallic >= 0.85 and m_blade.albedo_texture != null and m_blade.normal_texture != null and m_blade.roughness_texture != null
+				and m_metal != null and m_metal.metallic >= 0.80
+				and m_leath != null and m_leath.metallic <= 0.05 and m_leath.roughness >= 0.70
+			)
+	var wvis_ok := (
+		wnode_0 != null
+		and wnode_5 != null
+		and wnode_h != null
+		and sword_pbr_ok
+		and wnode_5.find_child("TemperedRuneCollar", true, false) != null
+		and wnode_5.find_child("TemperedBladeAura", true, false) != null
+		and wnode_5.find_child("RuneSpark", true, false) != null
+		and wnode_h.find_child("TemperedBladeAura", true, false) != null
+	)
+	if wnode_0 != null:
+		wnode_0.free()
+	if wnode_5 != null:
+		wnode_5.free()
+	if wnode_h != null:
+		wnode_h.free()
+
+	cam_mgr.set_fp_armor_style("grove_aegis")
+	cam_mgr.set_fp_weapon_model("res://assets/weapons/sword_E.gltf", "sword_E", 5, true)
+	vfx.spawn_swing_arc(Vector3.ZERO, Vector3.FORWARD, true, 2, Color(1.0, 0.80, 0.24), 1.25, 5)
+	vfx.spawn_combat_hit(Vector3(1.0, 1.0, 1.0), true, Color(1.0, 0.80, 0.24))
+	vfx.update_vfx(0.05, Vector3.ZERO, BiomeData.BiomeId.DENSE_FOREST, 0.3, Vector2(0.8, 0.5), 2.0)
+	var vfx_opt_ok := (
+		vfx._mote_mmi != null
+		and vfx._leaf_mmi != null
+		and vfx._mote_mmi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		and vfx._leaf_mmi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	)
+
+	if not (tq_ok and wvis_ok and vfx_opt_ok):
+		push_error("Performance & Weapon Visual Upgrade test FAILED! tq=%s wvis=%s pbr=%s vfx=%s" % [str(tq_ok), str(wvis_ok), str(sword_pbr_ok), str(vfx_opt_ok)])
+		ok = false
+	else:
+		print("[OK] Performance Optimization (Low/Medium/High/PC, LOD/Shadow/Entity Culling, MultiMesh VFX) & Realistic Medieval Sword PBR Upgrade verified.")
 
 	cm.unload_all_chunks()
 	print("=== Smoke Test Complete (ok=%s) ===" % str(ok))

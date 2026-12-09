@@ -77,17 +77,28 @@ func build_terrain_data(cx: int, cz: int, subdivisions: int, edge_lod_mask: int 
 	var has_water := false
 	var biome_counts: Dictionary = {}
 
-	var eps := maxf(0.55, step * 0.55)
+	var pad_row := row + 2
+	var pad_heights := PackedFloat32Array()
+	pad_heights.resize(pad_row * pad_row)
+	for iz_p in range(pad_row):
+		var wz_p := origin_z + float(iz_p - 1) * step
+		var row_off := iz_p * pad_row
+		for ix_p in range(pad_row):
+			var wx_p := origin_x + float(ix_p - 1) * step
+			pad_heights[row_off + ix_p] = biome_manager.sample_height(wx_p, wz_p)
 
+	var two_step := 2.0 * step
 	for iz in range(row):
 		var lz := float(iz) * step
 		var wz := origin_z + lz
+		var p_row_off := (iz + 1) * pad_row + 1
 		for ix in range(row):
 			var lx := float(ix) * step
 			var wx := origin_x + lx
 			var idx := iz * row + ix
+			var p_idx := p_row_off + ix
 
-			var h := biome_manager.sample_height(wx, wz)
+			var h := pad_heights[p_idx]
 			heights[idx] = h
 			if h < min_h:
 				min_h = h
@@ -96,21 +107,21 @@ func build_terrain_data(cx: int, cz: int, subdivisions: int, edge_lod_mask: int 
 			if h < config.sea_level - 0.05:
 				has_water = true
 
-			# World-space finite-difference normal guarantees seamless chunk borders
-			var h_l := biome_manager.sample_height(wx - eps, wz)
-			var h_r := biome_manager.sample_height(wx + eps, wz)
-			var h_d := biome_manager.sample_height(wx, wz - eps)
-			var h_u := biome_manager.sample_height(wx, wz + eps)
-			var n := Vector3(h_l - h_r, 2.0 * eps, h_d - h_u).normalized()
+			# World-space finite-difference normal from padded grid guarantees seamless chunk borders
+			var h_l := pad_heights[p_idx - 1]
+			var h_r := pad_heights[p_idx + 1]
+			var h_d := pad_heights[p_idx - pad_row]
+			var h_u := pad_heights[p_idx + pad_row]
+			var n := Vector3(h_l - h_r, two_step, h_d - h_u).normalized()
 
 			vertices[idx] = Vector3(lx, h, lz)
 			normals[idx] = n
-			var splat := biome_manager.sample_surface_splat(wx, wz, h, n)
+			var bid := biome_manager.sample_biome_id(wx, wz, h)
+			var splat := biome_manager.sample_surface_splat(wx, wz, h, n, int(bid))
 			colors[idx] = splat["color"] as Color
 			uvs[idx] = Vector2(float(ix) / float(subdivisions), float(iz) / float(subdivisions))
 			uv2s[idx] = Vector2(float(splat["road"]), float(splat["soil"]))
 
-			var bid := biome_manager.sample_biome_id(wx, wz, h)
 			biome_counts[bid] = int(biome_counts.get(bid, 0)) + 1
 
 	# Stitch odd edge vertices when bordering a 2:1 lower-LOD chunk (eliminates T-junction cracks)

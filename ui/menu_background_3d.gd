@@ -178,6 +178,7 @@ func _build_scenic_terrain_and_river() -> void:
 		tsm.set_shader_parameter("sea_level", SEA_LEVEL)
 		tsm.set_shader_parameter("rain_wetness", 0.0)
 		tsm.set_shader_parameter("night_factor", 0.0)
+		tsm.set_shader_parameter("quality_level", 0 if _is_mobile else 2)
 		TerrainGenerator.apply_terrain_textures(tsm)
 		_terrain_mat = tsm
 	else:
@@ -508,9 +509,10 @@ func set_preview_hero(hero_id: String) -> void:
 					_hero_anim_player.play(idle_name)
 		if ResourceLoader.exists(weapon_path):
 			var hand := _CVH.create_hand_attachment(skel, true)
-			var wsc := load(weapon_path) as PackedScene
-			if hand != null and wsc != null:
-				hand.add_child(wsc.instantiate())
+			const _WVH := preload("res://systems/weapon_visual_helper.gd")
+			var wnode := _WVH.build_weapon_node(weapon_path, "", 1, false, false)
+			if hand != null and wnode != null:
+				hand.add_child(wnode)
 
 
 func set_camera_focus_character(focused: bool) -> void:

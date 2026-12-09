@@ -115,7 +115,13 @@ func _spawn_landmark_boss_encounter(did: String, cfg: Dictionary) -> void:
 				g.spawn_archetype(_world_ref, Vector3(gx, gy + 0.5, gz), String(gtypes[i]), g_lvl, false)
 				break
 
-	_play_sfx("spawn", -2.5, 0.04)
+	if is_inside_tree():
+		var am := get_node_or_null("/root/AudioManager")
+		var bpos := boss.global_position if boss.is_inside_tree() else boss.position
+		if am != null and am.has_method("play_sfx_3d"):
+			am.call("play_sfx_3d", "boss_intro", bpos, -1.5, 0.04, 64.0)
+		else:
+			_play_sfx("boss_intro", -1.5, 0.04)
 	if _world_ref.has_signal("toast_message"):
 		_world_ref.toast_message.emit("%s — %s Awaits!" % [String(cfg["name"]), boss.display_name.split(" — ")[0]])
 

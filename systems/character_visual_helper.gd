@@ -62,9 +62,9 @@ static func create_hand_attachment(skel: Skeleton3D, right_hand: bool = true) ->
 		skel.add_child(ba2)
 		var grip := Node3D.new()
 		grip.name = "WeaponGripPivot"
-		grip.position = Vector3(0.0, 0.085, 0.020)
-		grip.rotation_degrees = Vector3(84.0, 0.0, 0.0)
-		grip.scale = Vector3.ONE * 0.74
+		grip.position = Vector3(-0.002 if right_hand else 0.002, 0.058, 0.010)
+		grip.rotation_degrees = Vector3(76.0, 0.0, 0.0)
+		grip.scale = Vector3.ONE
 		ba2.add_child(grip)
 		return grip
 

@@ -204,6 +204,10 @@ var _flash_timer: float = 0.0
 var _meshes: Array[MeshInstance3D] = []
 var _flash_mat: StandardMaterial3D = null
 var _current_anim: String = ""
+var _entity_vis_range: float = 56.0
+var _label_vis_range: float = 18.0
+var _lod_anim_accum: float = 0.0
+var _voice_cd: float = 3.5
 
 
 func _ready() -> void:
@@ -236,6 +240,7 @@ func _ready() -> void:
 	_telegraph_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_telegraph_mat.albedo_color = Color(0.98, 0.22, 0.18, 0.72)
 	_telegraph_ring.material_override = _telegraph_mat
+	_telegraph_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_telegraph_ring.position = Vector3(0.0, 0.10, 0.0)
 	_telegraph_ring.visible = false
 	add_child(_telegraph_ring)
@@ -247,8 +252,31 @@ func _ready() -> void:
 	_hp_label.modulate = Color(1.0, 0.88, 0.78)
 	_hp_label.outline_modulate = Color(0.05, 0.04, 0.04, 0.92)
 	_hp_label.outline_size = 7
+	_hp_label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hp_label.visibility_range_begin = 0.0
+	_hp_label.visibility_range_end = _label_vis_range
+	_hp_label.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	_hp_label.position = Vector3(0.0, 2.25, 0.0)
 	add_child(_hp_label)
+
+
+func apply_performance_settings(perf: PerformanceManager) -> void:
+	if perf == null:
+		return
+	_entity_vis_range = perf.get_float("entity_visibility_range", 56.0)
+	_label_vis_range = perf.get_float("label_visibility_range", 18.0)
+	_apply_mesh_lod_ranges()
+
+
+func _apply_mesh_lod_ranges() -> void:
+	for m in _meshes:
+		if m != null:
+			m.visibility_range_begin = 0.0
+			m.visibility_range_end = _entity_vis_range
+			m.visibility_range_end_margin = 6.0
+			m.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	if _hp_label != null:
+		_hp_label.visibility_range_end = _label_vis_range
 
 
 func _ensure_model(model_path: String, anim_path: String, weapon_path: String, scale_val: float) -> void:
@@ -289,11 +317,13 @@ func _ensure_model(model_path: String, anim_path: String, weapon_path: String, s
 			_build_enemy_animation_tree()
 		if weapon_path != "" and ResourceLoader.exists(weapon_path):
 			var hand := _CVH.create_hand_attachment(skel, true)
-			var wsc := load(weapon_path) as PackedScene
-			if hand != null and wsc != null:
-				hand.add_child(wsc.instantiate())
+			const _WVH := preload("res://systems/weapon_visual_helper.gd")
+			var wnode := _WVH.build_weapon_node(weapon_path, "", 3 if is_boss else 0, false, false)
+			if hand != null and wnode != null:
+				hand.add_child(wnode)
 
 	_collect_meshes(_model_root, _meshes)
+	_apply_mesh_lod_ranges()
 
 
 func _build_enemy_animation_tree() -> void:
@@ -433,7 +463,13 @@ func take_damage(amount: float, push_vel: Vector3) -> void:
 		_flinch_timer = 0.10 if is_boss else 0.22
 	for m in _meshes:
 		m.material_override = _flash_mat
-	_play_sfx("hit", -5.0, 0.12)
+	_play_sfx("sword_impact", -4.5, 0.11)
+	if _is_armored_type():
+		_play_sfx("hit_armor", -3.0, 0.10)
+	else:
+		_play_sfx("hit_flesh", -3.5, 0.10)
+		if _is_goblin_type() and hp > 0.0 and randf() < 0.45:
+			_play_sfx("goblin_voice", -6.0, 0.12)
 	_refresh_overhead_label()
 
 	# Boss Phase 2 transition at 50% HP!
@@ -441,6 +477,7 @@ func take_damage(amount: float, push_vel: Vector3) -> void:
 		boss_phase = 2
 		move_speed *= 1.18
 		attack_damage *= 1.18
+		_play_sfx("boss_phase", -1.5, 0.05)
 		if _world_ref != null and _world_ref.has_method("on_boss_phase_two"):
 			_world_ref.call("on_boss_phase_two", self)
 		if archetype_id == "necromancer_lord":
@@ -450,7 +487,12 @@ func take_damage(amount: float, push_vel: Vector3) -> void:
 		boss_hp_changed.emit(display_name, hp, max_hp, boss_phase, hp > 0.0)
 
 	if hp <= 0.0:
-		_play_sfx("enemy_die", -4.0, 0.10)
+		if is_boss:
+			_play_sfx("boss_die", -1.0, 0.05)
+		elif _is_goblin_type():
+			_play_sfx("goblin_die", -3.5, 0.08)
+		else:
+			_play_sfx("monster_die", -3.5, 0.08)
 		state = State.DYING
 		_state_timer = 1.25
 		if _telegraph_ring != null:
@@ -463,11 +505,23 @@ func take_damage(amount: float, push_vel: Vector3) -> void:
 		_play_anim("Hit_A", true, 1.3)
 
 
+func _is_goblin_type() -> bool:
+	return archetype_id in ["goblin", "goblin_raider", "puglin_brute"]
+
+
+func _is_armored_type() -> bool:
+	return archetype_id in ["warrior", "hollow_sentinel", "necromancer_lord", "puglin_brute"]
+
+
 func _play_sfx(sfx_name: String, vol_db: float = -4.0, pitch_var: float = 0.10) -> void:
 	if not is_inside_tree():
 		return
 	var am := get_node_or_null("/root/AudioManager")
-	if am != null and am.has_method("play_sfx"):
+	if am == null:
+		return
+	if am.has_method("play_sfx_3d"):
+		am.call("play_sfx_3d", sfx_name, global_position + Vector3(0.0, 1.1, 0.0), vol_db, pitch_var, 48.0 if is_boss else 34.0)
+	elif am.has_method("play_sfx"):
 		am.call("play_sfx", sfx_name, vol_db, pitch_var)
 
 
@@ -514,6 +568,16 @@ func _physics_process(delta: float) -> void:
 
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_flinch_timer = maxf(0.0, _flinch_timer - delta)
+	if state == State.ACTIVE and flat_dist <= 22.0:
+		_voice_cd -= delta
+		if _voice_cd <= 0.0:
+			_voice_cd = randf_range(5.2, 9.8)
+			if is_boss:
+				_play_sfx("monster_growl", -5.0, 0.09)
+			elif _is_goblin_type():
+				_play_sfx("goblin_voice", -8.0, 0.12)
+			else:
+				_play_sfx("monster_growl", -9.0, 0.10)
 
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
@@ -584,18 +648,29 @@ func _physics_process(delta: float) -> void:
 		velocity.z = lerpf(velocity.z, 0.0, minf(1.0, delta * 8.0))
 
 	move_and_slide()
+	var far_anim_cull := (flat_dist > minf(_entity_vis_range, 44.0)) and not is_boss
+	if _anim_tree != null:
+		if far_anim_cull and _anim_tree.active:
+			_anim_tree.active = false
+		elif not far_anim_cull and not _anim_tree.active:
+			_anim_tree.active = true
+
 	var planar_spd := Vector2(velocity.x, velocity.z).length()
 	var target_loco := clampf(planar_spd / maxf(1.0, move_speed), 0.0, 1.0)
 	_loco_blend = lerpf(_loco_blend, target_loco, minf(1.0, delta * 10.0))
-	if _anim_tree != null and _anim_tree.active:
-		_anim_tree.set("parameters/Locomotion/blend_position", _loco_blend)
-	elif _flinch_timer <= 0.0:
-		if planar_spd > move_speed * 0.75:
-			_play_anim("Running_A")
-		elif planar_spd > 0.35:
-			_play_anim("Skeletons_Walking")
-		else:
-			_play_anim("Skeletons_Idle")
+	if not far_anim_cull:
+		if _anim_tree != null and _anim_tree.active:
+			_lod_anim_accum += delta
+			if flat_dist <= 24.0 or _lod_anim_accum >= 0.06:
+				_lod_anim_accum = 0.0
+				_anim_tree.set("parameters/Locomotion/blend_position", _loco_blend)
+		elif _flinch_timer <= 0.0:
+			if planar_spd > move_speed * 0.75:
+				_play_anim("Running_A")
+			elif planar_spd > 0.35:
+				_play_anim("Skeletons_Walking")
+			else:
+				_play_anim("Skeletons_Idle")
 
 	if _flinch_timer <= 0.0 and flat_dist <= attack_reach + 0.25 and absf(to_p.y) < 2.4 and _attack_cd <= 0.0:
 		var dir := Vector3(to_p.x, 0.0, to_p.z).normalized()
@@ -607,6 +682,12 @@ func _physics_process(delta: float) -> void:
 		_active_attack_clip = _pick_attack_clip()
 		var windup_speed := clampf(0.40 / maxf(0.18, _state_timer), 0.65, 1.35)
 		_play_anim(_active_attack_clip, true, windup_speed)
+		if is_boss:
+			_play_sfx("boss_attack", -1.5, 0.07)
+		elif _is_goblin_type():
+			_play_sfx("goblin_attack", -4.0, 0.10)
+		else:
+			_play_sfx("monster_attack", -4.5, 0.10)
 		if _telegraph_mat != null:
 			if _is_aoe_windup:
 				_telegraph_mat.albedo_color = Color(0.76, 0.22, 0.98, 0.78)

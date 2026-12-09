@@ -127,11 +127,25 @@ func _build_clouds(count: int) -> void:
 func apply_performance_settings(perf: PerformanceManager) -> void:
 	if perf == null:
 		return
+	var shadows_on := perf.get_bool("shadows_enabled", false)
+	var atlas_sz := clampi(perf.get_int("shadow_atlas_size", 1024), 512, 4096)
+	var shadow_dist := perf.get_float("shadow_distance", 48.0)
+	var splits := perf.get_int("shadow_splits", 2)
+	if RenderingServer.get_rendering_device() != null or DisplayServer.get_name() != "headless":
+		RenderingServer.directional_shadow_atlas_set_size(atlas_sz, false)
 	if _sun_light != null:
-		_sun_light.shadow_enabled = perf.get_bool("shadows_enabled", false)
+		_sun_light.shadow_enabled = shadows_on
+		_sun_light.directional_shadow_max_distance = shadow_dist
+		_sun_light.directional_shadow_fade_start = 0.80
+		if splits <= 1:
+			_sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		elif splits == 2:
+			_sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		else:
+			_sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	if _world_env != null:
-		# Avoid multi-pass HDR glow FBO overhead/driver instability on mobile GLES3 GPUs unless Ultra
-		_world_env.glow_enabled = (not perf.is_mobile_platform and perf.current_preset >= PerformanceManager.Preset.HIGH) or (perf.is_mobile_platform and perf.current_preset == PerformanceManager.Preset.ULTRA)
+		# Avoid multi-pass HDR glow FBO overhead/driver instability on mobile GLES3 GPUs unless PC preset
+		_world_env.glow_enabled = (not perf.is_mobile_platform and perf.current_preset >= PerformanceManager.Preset.HIGH) or (perf.is_mobile_platform and perf.current_preset == PerformanceManager.Preset.PC)
 	var cc := perf.get_int("cloud_count", 14)
 	if _cloud_offsets.size() != cc:
 		_build_clouds(cc)

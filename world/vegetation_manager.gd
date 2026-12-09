@@ -152,6 +152,8 @@ func build_multimesh_instance(
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.set_meta("veg_category", category)
+	if category == "grass":
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	apply_visibility_range(mmi, category, perf)
 	return mmi
 

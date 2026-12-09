@@ -240,6 +240,7 @@ func equip_rpg_weapon(wid: String) -> void:
 	weapon_id = rpg_equipment.equipped_weapon_id
 	_sync_rpg_totals(false)
 	_refresh_equipped_weapon_visual()
+	_play_sfx("sword_draw", -6.5, 0.08)
 
 
 func equip_rpg_armor(aid: String) -> void:
@@ -414,6 +415,8 @@ func _mount_character_model() -> void:
 		if model_path.contains("/ubc/"):
 			var armor_id := rpg_equipment.equipped_armor_id if rpg_equipment != null else "adventurer_tunic"
 			_CVH.apply_medieval_ubc_appearance(vis, skel, hero_id, armor_id)
+			if camera_manager != null:
+				camera_manager.set_fp_armor_style(armor_id)
 		if anim_path != "" and ResourceLoader.exists(anim_path):
 			_anim_player = AnimationPlayer.new()
 			_anim_player.name = "SurvivalAnimPlayer"
@@ -430,6 +433,9 @@ func _mount_character_model() -> void:
 
 
 func _refresh_character_armor_visual() -> void:
+	var armor_id := rpg_equipment.equipped_armor_id if rpg_equipment != null else "adventurer_tunic"
+	if camera_manager != null:
+		camera_manager.set_fp_armor_style(armor_id)
 	if _character_root == null or _character_root.get_child_count() == 0:
 		return
 	var vis := _character_root.get_child(0) as Node3D
@@ -439,7 +445,6 @@ func _refresh_character_armor_visual() -> void:
 	if skel == null:
 		return
 	const _CVH := preload("res://systems/character_visual_helper.gd")
-	var armor_id := rpg_equipment.equipped_armor_id if rpg_equipment != null else "adventurer_tunic"
 	_CVH.apply_medieval_ubc_appearance(vis, skel, hero_id, armor_id)
 
 
@@ -611,12 +616,15 @@ func _refresh_equipped_weapon_visual() -> void:
 	if active_wid != "" and RPGEquipment.WEAPON_CATALOG.has(active_wid):
 		var wcfg: Dictionary = RPGEquipment.WEAPON_CATALOG[active_wid] as Dictionary
 		var wpath := String(wcfg.get("model_path", "res://assets/weapons/%s.gltf" % active_wid))
+		var upg_lvl: int = rpg_equipment.get_weapon_upgrade_level(active_wid) if rpg_equipment != null else 0
+		const _WVH := preload("res://systems/weapon_visual_helper.gd")
 		if _hand_r_attach != null and ResourceLoader.exists(wpath):
-			var sc := load(wpath) as PackedScene
-			if sc != null:
-				_hand_r_attach.add_child(sc.instantiate())
+			var wnode := _WVH.build_weapon_node(wpath, active_wid, upg_lvl, false, false)
+			if wnode != null:
+				_hand_r_attach.add_child(wnode)
 		if camera_manager != null and ResourceLoader.exists(wpath):
-			camera_manager.set_fp_weapon_model(wpath)
+			var is_mob := OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("mobile")
+			camera_manager.set_fp_weapon_model(wpath, active_wid, upg_lvl, not is_mob)
 
 		var disp_name := rpg_equipment.get_weapon_display_name(active_wid) if rpg_equipment != null else String(wcfg["name"])
 		var next_name := "Swap"
@@ -931,11 +939,15 @@ func _execute_primary_action(force_heavy: bool) -> void:
 	_stamina_regen_delay = 0.68 if force_heavy else 0.52
 
 	var combat_anim := _pick_tool_animation(specialty, is_heavy, force_heavy)
-	var anim_speed := 1.50 if force_heavy else (1.65 if is_heavy else (1.75 if _combo_step == 2 else 1.85))
-	var hit_start := 0.24 if force_heavy else (0.16 if is_heavy else 0.13)
-	var hit_end := 0.48 if force_heavy else (0.36 if is_heavy else 0.30)
-	var atk_dur := 0.66 if force_heavy else (0.48 if is_heavy else 0.42)
+	var hit_start := 0.22 if force_heavy else (0.16 if is_heavy else 0.13)
+	var hit_end := 0.46 if force_heavy else (0.36 if is_heavy else 0.30)
+	var atk_dur := 0.64 if force_heavy else (0.48 if is_heavy else 0.42)
 	var cancel_t := 0.46 if force_heavy else (0.34 if is_heavy else 0.28)
+	var anim_speed := 1.50 if force_heavy else (1.65 if is_heavy else (1.75 if _combo_step == 2 else 1.85))
+	if _anim_player != null and _anim_player.has_animation(combat_anim):
+		var clip := _anim_player.get_animation(combat_anim)
+		if clip != null and clip.length > 0.1:
+			anim_speed = clampf(clip.length / atk_dur, 1.0, 3.6)
 	_action_anim_lock = atk_dur * 0.72
 	_play_anim(combat_anim, true, 0.06, anim_speed)
 	camera_manager.trigger_fp_swing(3 if force_heavy else _combo_step)
@@ -992,11 +1004,18 @@ func _process_active_attack(delta: float) -> void:
 			if to_locked.length_squared() > 0.05:
 				aim_dir = to_locked.normalized()
 
+		var active_wid := rpg_equipment.equipped_weapon_id if rpg_equipment != null else weapon_id
+		const _WVH := preload("res://systems/weapon_visual_helper.gd")
+		var wprof := _WVH.get_weapon_profile(active_wid)
+		var w_accent: Color = (wprof["accent"] as Color) if active_wid != "" else Color(-1.0, -1.0, -1.0)
+		var w_reach_sc: float = float(wprof.get("reach_scale", 1.0))
+		var w_upg: int = rpg_equipment.get_weapon_upgrade_level(active_wid) if rpg_equipment != null else 0
+
 		if not bool(_active_attack["vfx_fired"]):
 			_active_attack["vfx_fired"] = true
-			_play_sfx("swing", -1.6 if force_heavy else (-3.0 if is_heavy else -4.5), 0.12)
+			_play_sfx("sword_heavy" if (force_heavy or is_heavy) else "sword_swing", -2.0 if force_heavy else (-3.2 if is_heavy else -4.6), 0.11)
 			if _world_ref.has_method("spawn_swing_vfx") and specialty != "empty":
-				_world_ref.spawn_swing_vfx(self_pos, aim_dir, is_heavy, 3 if force_heavy else int(_active_attack["combo_step"]))
+				_world_ref.spawn_swing_vfx(self_pos, aim_dir, is_heavy, 3 if force_heavy else int(_active_attack["combo_step"]), w_accent, w_reach_sc, w_upg)
 
 		var hit_targets: Dictionary = _active_attack["hit_targets"] as Dictionary
 		var hit_enemy := false
@@ -1008,7 +1027,7 @@ func _process_active_attack(delta: float) -> void:
 				if hit_enemy:
 					hit_targets[-1] = true
 		else:
-			hit_enemy = bool(_world_ref.try_manual_attack_enemies(self_pos, aim_dir, reach, dmg, is_heavy or is_crit, hit_targets))
+			hit_enemy = bool(_world_ref.try_manual_attack_enemies(self_pos, aim_dir, reach, dmg, is_heavy or is_crit, hit_targets, w_accent))
 
 		if hit_enemy:
 			if not bool(_active_attack["any_hit"]):
@@ -1243,8 +1262,15 @@ func use_health_potion() -> void:
 
 
 func _pick_tool_animation(_specialty: String, is_heavy: bool, force_heavy: bool = false) -> String:
-	if force_heavy and _anim_player != null and _anim_player.has_animation("Melee_2H_Attack_Chop"):
-		return "Melee_2H_Attack_Chop"
+	if force_heavy and _anim_player != null:
+		if _anim_player.has_animation("Melee_2H_Attack_Chop"):
+			var chop_clip := _anim_player.get_animation("Melee_2H_Attack_Chop")
+			if chop_clip != null and chop_clip.length <= 2.4:
+				return "Melee_2H_Attack_Chop"
+		if _anim_player.has_animation("Sword_Attack"):
+			return "Sword_Attack"
+		if _anim_player.has_animation("Melee_1H_Attack_Jump_Chop"):
+			return "Melee_1H_Attack_Jump_Chop"
 	if is_heavy:
 		return "Melee_1H_Attack_Jump_Chop"
 	return "Melee_1H_Attack_Slice_Diagonal" if _combo_step == 2 else "Melee_1H_Attack_Slice_Horizontal"
@@ -1291,7 +1317,12 @@ func take_damage(amount: float) -> void:
 	damaged_flash.emit()
 	_action_anim_lock = 0.20
 	_play_anim("Hit_A", true, 0.06, 1.2)
-	_play_sfx("hurt", -3.0, 0.08)
+	var armor_def := rpg_equipment.get_equipped_armor_defense() if rpg_equipment != null else 0.0
+	if armor_def >= 10.0:
+		_play_sfx("hit_armor", -2.5, 0.09)
+		_play_sfx("block", -8.0, 0.12)
+	else:
+		_play_sfx("hit_flesh", -2.5, 0.09)
 	stats_changed.emit(hp, max_hp, stamina, max_stamina, hunger)
 	if hp <= 0.0:
 		_is_dead = true

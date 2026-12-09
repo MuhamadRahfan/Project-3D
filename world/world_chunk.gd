@@ -101,6 +101,10 @@ func populate_from_data(
 			_water_mi.position = Vector3.ZERO
 			_water_mi.material_override = water_mat
 			_water_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_water_mi.visibility_range_begin = 0.0
+			_water_mi.visibility_range_end = perf.get_float("camera_far", 148.0) if perf != null else 148.0
+			_water_mi.visibility_range_end_margin = 12.0
+			_water_mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			_water_mi.visible = true
 		else:
 			_water_mi.mesh = null
@@ -111,6 +115,7 @@ func populate_from_data(
 
 	# Build MultiMeshInstance3D vegetation batches
 	var batches: Dictionary = chunk_data["multimesh_batches"]
+	var prop_shadows := perf.get_bool("prop_cast_shadows", false) if perf != null else false
 	for asset_path_v in batches.keys():
 		var asset_path: String = String(asset_path_v)
 		var binfo: Dictionary = batches[asset_path]
@@ -118,6 +123,8 @@ func populate_from_data(
 		var items: Array = binfo["items"]
 		var mmi := veg_mgr.build_multimesh_instance(asset_path, cat, items, perf)
 		if mmi != null:
+			if cat == "prop" and not prop_shadows:
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_veg_root.add_child(mmi)
 			_multimeshes[asset_path] = mmi
 
@@ -138,9 +145,11 @@ func populate_from_data(
 
 	# Cave arches & abandoned ruins
 	var structs: Array = chunk_data["structures"]
+	var struct_vis := perf.get_float("tree_visibility_range", 120.0) if perf != null else 120.0
 	for st_v in structs:
 		var node := veg_mgr.build_landmark_structure(st_v as Dictionary)
 		if node != null:
+			_apply_subtree_vis_range(node, struct_vis, prop_shadows)
 			_struct_root.add_child(node)
 
 	is_active = true
@@ -157,11 +166,48 @@ func set_prop_colliders_enabled(enabled: bool) -> void:
 			cs.disabled = not enabled
 
 
+func set_chunk_distance_lod(chunk_dist: int, perf: PerformanceManager) -> void:
+	if _terrain_mi != null:
+		var allow_shadow := (chunk_dist <= 1) and (perf == null or perf.get_bool("shadows_enabled", false))
+		_terrain_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if allow_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tree_shadow := (chunk_dist <= 2) and (perf == null or perf.get_bool("shadows_enabled", false))
+	var prop_shadow := (chunk_dist <= 1) and (perf != null and perf.get_bool("prop_cast_shadows", false))
+	for mmi_v in _multimeshes.values():
+		var mmi: MultiMeshInstance3D = mmi_v
+		var cat: String = String(mmi.get_meta("veg_category", "prop"))
+		if cat == "grass":
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif cat == "tree":
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tree_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if prop_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 func update_visibility_ranges(veg_mgr: VegetationManager, perf: PerformanceManager) -> void:
+	var prop_shadows := perf.get_bool("prop_cast_shadows", false) if perf != null else false
 	for mmi_v in _multimeshes.values():
 		var mmi: MultiMeshInstance3D = mmi_v
 		var cat: String = String(mmi.get_meta("veg_category", "prop"))
 		veg_mgr.apply_visibility_range(mmi, cat, perf)
+		if cat == "prop" and not prop_shadows:
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if _water_mi != null and perf != null:
+		_water_mi.visibility_range_end = perf.get_float("camera_far", 148.0)
+	if _struct_root != null and perf != null:
+		_apply_subtree_vis_range(_struct_root, perf.get_float("tree_visibility_range", 120.0), prop_shadows)
+
+
+func _apply_subtree_vis_range(node: Node, vis_end: float, allow_shadow: bool) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.visibility_range_begin = 0.0
+		mi.visibility_range_end = vis_end
+		mi.visibility_range_end_margin = minf(14.0, vis_end * 0.18)
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		if not allow_shadow:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c in node.get_children():
+		_apply_subtree_vis_range(c, vis_end, allow_shadow)
 
 
 func clear_chunk_contents() -> void:

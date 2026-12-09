@@ -35,6 +35,8 @@ var _spring_arm: SpringArm3D = null
 var _fp_weapon_pivot: Node3D = null
 var _fp_weapon_holder: Node3D = null
 var _fp_arm_node: Node3D = null
+var _fp_sleeve_mat: StandardMaterial3D = null
+var _fp_glove_mat: StandardMaterial3D = null
 var _character_visual: Node3D = null
 var _look_touch_index: int = -1
 var _target_yaw: float = 0.0
@@ -101,13 +103,13 @@ func _build_rig() -> void:
 	_fp_arm_node.name = "FPHandVisual"
 	_fp_weapon_pivot.add_child(_fp_arm_node)
 
-	var sleeve_mat := StandardMaterial3D.new()
-	sleeve_mat.albedo_color = Color(0.24, 0.34, 0.44)
-	sleeve_mat.roughness = 0.78
+	_fp_sleeve_mat = StandardMaterial3D.new()
+	_fp_sleeve_mat.albedo_color = Color(0.24, 0.26, 0.28)
+	_fp_sleeve_mat.roughness = 0.80
 
-	var glove_mat := StandardMaterial3D.new()
-	glove_mat.albedo_color = Color(0.36, 0.24, 0.16)
-	glove_mat.roughness = 0.72
+	_fp_glove_mat = StandardMaterial3D.new()
+	_fp_glove_mat.albedo_color = Color(0.32, 0.22, 0.15)
+	_fp_glove_mat.roughness = 0.72
 
 	var forearm := MeshInstance3D.new()
 	var arm_mesh := CapsuleMesh.new()
@@ -116,7 +118,8 @@ func _build_rig() -> void:
 	forearm.mesh = arm_mesh
 	forearm.position = Vector3(0.05, -0.14, 0.16)
 	forearm.rotation_degrees = Vector3(68.0, -14.0, 12.0)
-	forearm.material_override = sleeve_mat
+	forearm.material_override = _fp_sleeve_mat
+	forearm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_fp_arm_node.add_child(forearm)
 
 	var hand := MeshInstance3D.new()
@@ -124,7 +127,8 @@ func _build_rig() -> void:
 	hand_mesh.size = Vector3(0.11, 0.11, 0.13)
 	hand.mesh = hand_mesh
 	hand.position = Vector3(0.0, -0.02, -0.01)
-	hand.material_override = glove_mat
+	hand.material_override = _fp_glove_mat
+	hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_fp_arm_node.add_child(hand)
 
 	_fp_weapon_holder = Node3D.new()
@@ -137,21 +141,31 @@ func bind_character_visual(char_node: Node3D) -> void:
 	_sync_mode_visibility()
 
 
-func set_fp_weapon_model(model_path: String) -> void:
+func set_fp_armor_style(armor_id: String) -> void:
+	const _WVH := preload("res://systems/weapon_visual_helper.gd")
+	var cols := _WVH.get_fp_armor_colors(armor_id)
+	if _fp_sleeve_mat != null:
+		_fp_sleeve_mat.albedo_color = cols["sleeve"] as Color
+		_fp_sleeve_mat.metallic = float(cols["metallic"])
+		_fp_sleeve_mat.roughness = float(cols["roughness"])
+	if _fp_glove_mat != null:
+		_fp_glove_mat.albedo_color = cols["glove"] as Color
+		_fp_glove_mat.metallic = float(cols["metallic"]) * 0.75
+		_fp_glove_mat.roughness = float(cols["roughness"])
+
+
+func set_fp_weapon_model(model_path: String, weapon_id: String = "", upgrade_level: int = 0, enable_light: bool = false) -> void:
 	if _fp_weapon_holder == null:
 		return
 	for ch in _fp_weapon_holder.get_children():
 		ch.queue_free()
 	if model_path == "":
 		return
-	var packed := load(model_path) as PackedScene
-	if packed == null:
-		return
-	var inst := packed.instantiate() as Node3D
-	inst.scale = Vector3.ONE * 0.58
-	inst.rotation_degrees = Vector3(-18.0, 165.0, 12.0)
-	_fp_weapon_holder.add_child(inst)
-	_swap_timer = 0.24
+	const _WVH := preload("res://systems/weapon_visual_helper.gd")
+	var wnode := _WVH.build_weapon_node(model_path, weapon_id, upgrade_level, true, enable_light)
+	if wnode != null:
+		_fp_weapon_holder.add_child(wnode)
+		_swap_timer = 0.24
 
 
 static func build_torch_visual(with_light: bool = true) -> Node3D:

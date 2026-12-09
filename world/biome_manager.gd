@@ -173,6 +173,8 @@ func _smoothstep(edge0: float, edge1: float, x: float) -> float:
 
 
 func sample_road_factor(wx: float, wz: float) -> float:
+	if wx < -68.0 or wx > 66.0 or wz < -54.0 or wz > 72.0:
+		return 0.0
 	var p := Vector2(wx, wz)
 	var min_d := 99999.0
 	for seg in ROAD_SEGMENTS:
@@ -184,12 +186,18 @@ func sample_road_factor(wx: float, wz: float) -> float:
 			continue
 		var t := clampf((p - a).dot(ab) / ab_len2, 0.0, 1.0)
 		var proj := a + ab * t
+		if p.distance_squared_to(proj) > 100.0:
+			continue
 		var end_fade := sin(t * PI)
 		var wiggle := _detail_noise.get_noise_2d(proj.x * 0.65, proj.y * 0.65) * 4.2 * end_fade
 		var perp := Vector2(-ab.y, ab.x).normalized()
 		var d := p.distance_to(proj + perp * wiggle)
 		if d < min_d:
 			min_d = d
+
+	var road_f := 1.0 - _smoothstep(1.8, 4.4, min_d)
+	if wx < 2.0 or wx > 29.0 or wz < -10.0 or wz > 39.0:
+		return clampf(road_f, 0.0, 1.0)
 
 	var min_v := 99999.0
 	for vseg in VILLAGE_PATHS:
@@ -209,7 +217,6 @@ func sample_road_factor(wx: float, wz: float) -> float:
 	var plaza_d := p.distance_to(Vector2(16.0, 14.5))
 	var plaza_f := 1.0 - _smoothstep(4.2, 8.2, plaza_d)
 	var village_f := 1.0 - _smoothstep(1.5, 3.4, min_v)
-	var road_f := 1.0 - _smoothstep(1.8, 4.4, min_d)
 	return clampf(maxf(road_f, maxf(village_f, plaza_f * 0.92)), 0.0, 1.0)
 
 
@@ -330,8 +337,8 @@ func sample_biome_data(wx: float, wz: float) -> BiomeData:
 	return get_biome_data(bid)
 
 
-func sample_surface_splat(wx: float, wz: float, h: float, normal: Vector3) -> Dictionary:
-	var bid := sample_biome_id(wx, wz, h)
+func sample_surface_splat(wx: float, wz: float, h: float, normal: Vector3, cached_bid: int = -1) -> Dictionary:
+	var bid: BiomeData.BiomeId = (cached_bid as BiomeData.BiomeId) if cached_bid >= 0 else sample_biome_id(wx, wz, h)
 	var bd := get_biome_data(bid)
 	var tint := bd.ground_color
 

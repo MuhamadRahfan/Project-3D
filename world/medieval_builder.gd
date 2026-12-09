@@ -84,6 +84,10 @@ static func add_warm_lantern_light(parent: Node3D, pos: Vector3, col: Color = Co
 	l.light_energy = energy
 	l.omni_range = rng
 	l.shadow_enabled = false
+	l.light_bake_mode = Light3D.BAKE_DISABLED
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 26.0
+	l.distance_fade_length = 10.0
 	l.position = pos
 	parent.add_child(l)
 
@@ -458,6 +462,12 @@ static func build_sanctuary_village(parent: Node3D, world_ref: Node, perf: Perfo
 	build_castle_keep(parent, Vector3(-46.0, h.call(-46.0, -44.0), -44.0), deg_to_rad(35.0), vis_r, prop_r)
 	build_ancient_ruins_landmark(parent, Vector3(46.0, h.call(46.0, -24.0), -24.0), deg_to_rad(-25.0), vis_r, prop_r)
 
+	var am: Node = (world_ref as Node).get_node_or_null("/root/AudioManager") if (world_ref is Node and (world_ref as Node).is_inside_tree()) else null
+	if am != null and am.has_method("register_spatial_loop"):
+		am.call("register_spatial_loop", parent, "campfire", Vector3(16.0, h.call(16.0, 14.5) + 0.6, 14.5), -11.5, 18.0)
+		am.call("register_spatial_loop", parent, "campfire", Vector3(5.0, h.call(5.0, 11.5) + 0.8, 11.5), -11.0, 18.0)
+		am.call("register_spatial_loop", parent, "campfire", Vector3(26.5, h.call(26.5, 12.0) + 0.8, 12.0), -10.0, 18.0)
+
 	# 8. Stone Bridges at road river crossings (check along road segments for water dips)
 	var bm := world_ref.biome_manager as BiomeManager
 	if bm != null:
@@ -480,6 +490,8 @@ static func build_sanctuary_village(parent: Node3D, world_ref: Node, perf: Perfo
 						break
 				if not too_near and bm.sample_height(pt.x, pt.y) < sea + 0.15:
 					build_stone_bridge(parent, Vector3(pt.x, sea + 0.15, pt.y), yaw, 14.0, vis_r, prop_r)
+					if am != null and am.has_method("register_spatial_loop"):
+						am.call("register_spatial_loop", parent, "water", Vector3(pt.x, sea + 0.35, pt.y), -11.0, 22.0)
 					placed_bridges.append(pt)
 					d += 20.0
 				d += step_m

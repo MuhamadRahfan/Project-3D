@@ -31,9 +31,9 @@ func _init() -> void:
 
 func reset_defaults(emit_change: bool = true) -> void:
 	var is_mobile := OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("mobile")
-	graphics_quality = "Medium" if is_mobile else "High"
+	graphics_quality = "Medium" if is_mobile else "PC"
 	resolution_index = 1 if is_mobile else 2
-	render_distance = 3 if is_mobile else 4
+	render_distance = 3 if is_mobile else 5
 	sound_volume = 0.85
 	music_volume = 0.65
 	default_camera_mode = "TPP"
@@ -57,16 +57,18 @@ func get_resolution_label() -> String:
 
 
 func set_graphics_quality(preset_name: String) -> void:
-	if preset_name in PerformanceManager.PRESET_NAMES:
-		graphics_quality = preset_name
-		match preset_name:
+	var normalized := "PC" if preset_name == "Ultra" else preset_name
+	if normalized in PerformanceManager.PRESET_NAMES:
+		graphics_quality = normalized
+		var is_mobile := OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("mobile")
+		match normalized:
 			"Low":
-				render_distance = 2
+				render_distance = 2 if is_mobile else 3
 			"Medium":
-				render_distance = 3
+				render_distance = 3 if is_mobile else 4
 			"High":
-				render_distance = 4
-			"Ultra":
+				render_distance = 4 if is_mobile else 5
+			"PC":
 				render_distance = 5
 		settings_changed.emit()
 
@@ -145,6 +147,8 @@ func to_dict() -> Dictionary:
 
 func from_dict(data: Dictionary, emit_change: bool = true) -> void:
 	var gq := String(data.get("graphics_quality", graphics_quality))
+	if gq == "Ultra":
+		gq = "PC"
 	if gq in PerformanceManager.PRESET_NAMES:
 		graphics_quality = gq
 	resolution_index = clampi(int(data.get("resolution_index", resolution_index)), 0, RESOLUTION_PRESETS.size() - 1)

@@ -14,28 +14,31 @@ uniform float player_bend_strength = 0.45;
 
 void vertex() {
 	vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float h_weight = clamp((VERTEX.y - height_anchor) * 0.65, 0.0, 2.2);
+	vec2 d_pl = world_pos.xz - player_pos.xz;
+	float dist2 = dot(d_pl, d_pl);
+	if (dist2 < 1225.0) {
+		float h_weight = clamp((VERTEX.y - height_anchor) * 0.65, 0.0, 2.2);
 
-	// Organic wind wave rippling across terrain
-	float phase = TIME * (1.6 + wind_strength * 0.45) + world_pos.x * 0.37 + world_pos.z * 0.29;
-	float gust = sin(phase) * 0.65 + cos(phase * 1.9 + world_pos.z * 0.2) * 0.35;
-	vec2 dir = normalize(wind_dir + vec2(0.001, 0.0));
-	float disp = gust * sway_amount * (0.45 + wind_strength * 0.28) * h_weight;
-	VERTEX.x += dir.x * disp;
-	VERTEX.z += dir.y * disp;
+		// Organic wind wave rippling across terrain
+		float phase = TIME * (1.6 + wind_strength * 0.45) + world_pos.x * 0.37 + world_pos.z * 0.29;
+		float gust = sin(phase) * 0.65 + cos(phase * 1.9 + world_pos.z * 0.2) * 0.35;
+		vec2 dir = normalize(wind_dir + vec2(0.001, 0.0));
+		float disp = gust * sway_amount * (0.45 + wind_strength * 0.28) * h_weight;
+		VERTEX.x += dir.x * disp;
+		VERTEX.z += dir.y * disp;
 
-	// Interactive grass/bush bending when player walks close
-	if (player_bend_strength > 0.01) {
-		vec2 to_vert = world_pos.xz - player_pos.xz;
-		float dist = length(to_vert);
-		float dy = abs(world_pos.y - player_pos.y);
-		if (dist < 1.85 && dy < 2.2) {
-			float push = (1.0 - dist / 1.85);
-			push = push * push * player_bend_strength * clamp(VERTEX.y * 1.1, 0.0, 1.2);
-			vec2 push_dir = dist > 0.01 ? (to_vert / dist) : vec2(1.0, 0.0);
-			VERTEX.x += push_dir.x * push;
-			VERTEX.z += push_dir.y * push;
-			VERTEX.y -= push * 0.28;
+		// Interactive grass/bush bending when player walks close
+		if (player_bend_strength > 0.01 && dist2 < 3.42) {
+			float dist = sqrt(dist2);
+			float dy = abs(world_pos.y - player_pos.y);
+			if (dy < 2.2) {
+				float push = (1.0 - dist / 1.85);
+				push = push * push * player_bend_strength * clamp(VERTEX.y * 1.1, 0.0, 1.2);
+				vec2 push_dir = dist > 0.01 ? (d_pl / dist) : vec2(1.0, 0.0);
+				VERTEX.x += push_dir.x * push;
+				VERTEX.z += push_dir.y * push;
+				VERTEX.y -= push * 0.28;
+			}
 		}
 	}
 }

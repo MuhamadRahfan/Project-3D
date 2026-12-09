@@ -52,7 +52,7 @@ func generate_chunk_data(
 		var h := biome_manager.sample_height(wx, wz)
 		if h <= sea_level + 0.55:
 			continue
-		var n := _sample_terrain_normal(wx, wz)
+		var n := _sample_terrain_normal(wx, wz, h)
 		if n.y < 0.72:
 			continue
 		var bid := biome_manager.sample_biome_id(wx, wz, h)
@@ -98,7 +98,7 @@ func generate_chunk_data(
 		var h := biome_manager.sample_height(wx, wz)
 		if h <= sea_level + 0.8:
 			continue
-		var n := _sample_terrain_normal(wx, wz)
+		var n := _sample_terrain_normal(wx, wz, h)
 		if n.y < 0.82:
 			continue
 		if _too_close(used_spots, Vector2(lx, lz), 3.2):
@@ -132,7 +132,7 @@ func generate_chunk_data(
 		var h := biome_manager.sample_height(wx, wz)
 		if h < sea_level - 0.25:
 			continue
-		var n := _sample_terrain_normal(wx, wz)
+		var n := _sample_terrain_normal(wx, wz, h)
 		if n.y < 0.68:
 			continue
 		if _too_close(used_spots, Vector2(lx, lz), 2.5):
@@ -167,7 +167,7 @@ func generate_chunk_data(
 		var h := biome_manager.sample_height(wx, wz)
 		if h <= sea_level + 0.35:
 			continue
-		var n := _sample_terrain_normal(wx, wz)
+		var n := _sample_terrain_normal(wx, wz, h)
 		if n.y < 0.78:
 			continue
 		var b_path := VegetationConfig.BUSHES[rng.randi() % VegetationConfig.BUSHES.size()]
@@ -191,7 +191,7 @@ func generate_chunk_data(
 		var h := biome_manager.sample_height(wx, wz)
 		if h <= sea_level + 0.55:
 			continue
-		var n := _sample_terrain_normal(wx, wz)
+		var n := _sample_terrain_normal(wx, wz, h)
 		if n.y < 0.80:
 			continue
 		var bid := biome_manager.sample_biome_id(wx, wz, h)
@@ -223,7 +223,7 @@ func generate_chunk_data(
 		var h := biome_manager.sample_height(wx, wz)
 		if h <= sea_level + 0.05:
 			continue
-		var n := _sample_terrain_normal(wx, wz)
+		var n := _sample_terrain_normal(wx, wz, h)
 		if n.y < 0.74:
 			continue
 		var rf := biome_manager.sample_road_factor(wx, wz)
@@ -264,7 +264,7 @@ func generate_chunk_data(
 			var h := biome_manager.sample_height(wx, wz)
 			if h <= sea_level + 0.35:
 				continue
-			var n := _sample_terrain_normal(wx, wz)
+			var n := _sample_terrain_normal(wx, wz, h)
 			if n.y < 0.82:
 				continue
 			var l_path := VegetationConfig.FALLEN_LEAVES[rng.randi() % VegetationConfig.FALLEN_LEAVES.size()]
@@ -284,7 +284,7 @@ func generate_chunk_data(
 		var h := biome_manager.sample_height(wx, wz)
 		if h <= sea_level + 0.35:
 			continue
-		var n := _sample_terrain_normal(wx, wz)
+		var n := _sample_terrain_normal(wx, wz, h)
 		if n.y < 0.82:
 			continue
 		var bid := biome_manager.sample_biome_id(wx, wz, h)
@@ -305,7 +305,7 @@ func generate_chunk_data(
 	var center_wx := origin_x + size * 0.5
 	var center_wz := origin_z + size * 0.5
 	var center_h := biome_manager.sample_height(center_wx, center_wz)
-	var center_n := _sample_terrain_normal(center_wx, center_wz)
+	var center_n := _sample_terrain_normal(center_wx, center_wz, center_h)
 	if Vector2(center_wx - 16.0, center_wz - 16.0).length() > 54.0 and biome_manager.sample_road_factor(center_wx, center_wz) < 0.20 and center_n.y >= 0.84:
 		if dom_biome == BiomeData.BiomeId.CAVE and center_h > sea_level + 2.5:
 			structures.append({
@@ -335,8 +335,12 @@ func generate_chunk_data(
 	}
 
 
-func _sample_terrain_normal(wx: float, wz: float) -> Vector3:
+func _sample_terrain_normal(wx: float, wz: float, cached_h: float = INF) -> Vector3:
 	const EPS := 0.85
+	if cached_h != INF:
+		var hr := biome_manager.sample_height(wx + EPS, wz)
+		var hu := biome_manager.sample_height(wx, wz + EPS)
+		return Vector3(cached_h - hr, EPS, cached_h - hu).normalized()
 	var hl := biome_manager.sample_height(wx - EPS, wz)
 	var hr := biome_manager.sample_height(wx + EPS, wz)
 	var hd := biome_manager.sample_height(wx, wz - EPS)
@@ -387,35 +391,39 @@ func _append_batch(batches: Dictionary, asset_path: String, category: String, xf
 
 
 func _is_inside_village_structure(wx: float, wz: float) -> bool:
+	if wx < -2.0 or wx > 34.0 or wz < -10.0 or wz > 39.0:
+		return false
 	var p := Vector2(wx, wz)
-	if p.distance_to(Vector2(5.0, 11.5)) < 6.2:
+	if p.distance_squared_to(Vector2(5.0, 11.5)) < 38.44:
 		return true
-	if p.distance_to(Vector2(16.0, 6.2)) < 4.5:
+	if p.distance_squared_to(Vector2(16.0, 6.2)) < 20.25:
 		return true
-	if p.distance_to(Vector2(26.5, 12.0)) < 5.0:
+	if p.distance_squared_to(Vector2(26.5, 12.0)) < 25.0:
 		return true
-	if p.distance_to(Vector2(27.5, 22.0)) < 5.2:
+	if p.distance_squared_to(Vector2(27.5, 22.0)) < 27.04:
 		return true
-	if p.distance_to(Vector2(6.0, 24.5)) < 4.5:
+	if p.distance_squared_to(Vector2(6.0, 24.5)) < 20.25:
 		return true
-	if p.distance_to(Vector2(16.0, 10.5)) < 3.2:
+	if p.distance_squared_to(Vector2(16.0, 10.5)) < 10.24:
 		return true
-	if p.distance_to(Vector2(21.2, 22.8)) < 4.2 or p.distance_to(Vector2(9.2, 17.2)) < 3.2:
+	if p.distance_squared_to(Vector2(21.2, 22.8)) < 17.64 or p.distance_squared_to(Vector2(9.2, 17.2)) < 10.24:
 		return true
-	if p.distance_to(Vector2(16.0, -3.5)) < 4.8 or p.distance_to(Vector2(16.0, 32.5)) < 4.8:
+	if p.distance_squared_to(Vector2(16.0, -3.5)) < 23.04 or p.distance_squared_to(Vector2(16.0, 32.5)) < 23.04:
 		return true
 	return false
 
 
 func _is_settlement_or_road(wx: float, wz: float) -> bool:
+	if wx < -70.0 or wx > 66.0 or wz < -62.0 or wz > 73.0:
+		return false
 	var p := Vector2(wx, wz)
-	if p.distance_to(Vector2(16.0, 16.0)) < 28.5:
+	if p.distance_squared_to(Vector2(16.0, 16.0)) < 812.25:
 		return true
-	if p.distance_to(Vector2(-46.0, -44.0)) < 16.5:
+	if p.distance_squared_to(Vector2(-46.0, -44.0)) < 272.25:
 		return true
-	if p.distance_to(Vector2(46.0, -24.0)) < 14.5:
+	if p.distance_squared_to(Vector2(46.0, -24.0)) < 210.25:
 		return true
-	if p.distance_to(Vector2(-58.0, -14.0)) < 9.5 or p.distance_to(Vector2(12.0, 62.0)) < 9.5:
+	if p.distance_squared_to(Vector2(-58.0, -14.0)) < 90.25 or p.distance_squared_to(Vector2(12.0, 62.0)) < 90.25:
 		return true
 	if biome_manager.sample_road_factor(wx, wz) > 0.35:
 		return true

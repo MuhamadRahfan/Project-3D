@@ -114,6 +114,14 @@ jobs:
         run: |
           godot --headless --path . --script res://tools/validate_project.gd
 
+      - name: Run Audio Overhaul test
+        run: |
+          godot --headless --path . --script res://tools/test_audio_overhaul.gd
+
+      - name: Run Terrain Integrity test
+        run: |
+          godot --headless --path . --script res://tools/test_terrain_integrity.gd
+
       - name: Run Open World Survival headless smoke test
         run: |
           godot --headless --path . --script res://tools/smoke_test_open_world.gd
@@ -132,46 +140,55 @@ jobs:
           fi
           rm -f build_boot_menu.log build_boot_world.log
 
-      - name: Export Android Debug APK
+      - name: Export & Verify Android Debug APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/EternalRuin.apk
-          python3 tools/fix_apk_manifest.py build/EternalRuin.apk
+          godot --headless --path . --export-debug "Android" build/ETERNAL-RUIN.apk
+          python3 tools/fix_apk_manifest.py build/ETERNAL-RUIN.apk
           BT_DIR=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -n 1)
           echo "Using build-tools: $BT_DIR"
-          "$BT_DIR/zipalign" -p -f 4 build/EternalRuin.apk build/EternalRuin.aligned.apk
-          mv build/EternalRuin.aligned.apk build/EternalRuin.apk
+          "$BT_DIR/zipalign" -p -f 4 build/ETERNAL-RUIN.apk build/ETERNAL-RUIN.aligned.apk
+          mv build/ETERNAL-RUIN.aligned.apk build/ETERNAL-RUIN.apk
           "$BT_DIR/apksigner" sign \
             --ks android/debug.keystore \
             --ks-pass pass:android \
             --ks-key-alias androiddebugkey \
             --key-pass pass:android \
-            build/EternalRuin.apk
-          "$BT_DIR/apksigner" verify --verbose build/EternalRuin.apk
-          "$BT_DIR/aapt2" dump xmltree build/EternalRuin.apk --file AndroidManifest.xml | grep -E "(provider|authorities|screenOrientation|package=)"
-          ls -lh build/EternalRuin.apk
+            build/ETERNAL-RUIN.apk
+          "$BT_DIR/apksigner" verify --verbose build/ETERNAL-RUIN.apk
+          "$BT_DIR/aapt2" dump xmltree build/ETERNAL-RUIN.apk --file AndroidManifest.xml | grep -E "(provider|authorities|screenOrientation|package=)"
+          "$BT_DIR/aapt2" dump badging build/ETERNAL-RUIN.apk | grep "package: name='com.rahnfan.arenasurvival'"
+          unzip -tq build/ETERNAL-RUIN.apk
+          ls -lh build/ETERNAL-RUIN.apk
 
-      - name: Export Windows Desktop PC Build
+      - name: Export & Verify Windows Desktop PC Build
         run: |
           mkdir -p build/windows
-          godot --headless --path . --export-release "Windows Desktop" build/windows/EternalRuin.exe
-          cd build/windows && zip -q -r ../EternalRuin-Windows.zip .
-          ls -lh ../EternalRuin-Windows.zip
+          godot --headless --path . --export-release "Windows Desktop" build/windows/ETERNAL-RUIN.exe
+          cd build/windows && zip -q -r ../ETERNAL-RUIN-Windows.zip .
+          cd ../..
+          unzip -tq build/ETERNAL-RUIN-Windows.zip
+          ls -lh build/ETERNAL-RUIN-Windows.zip
+
+      - name: Compute Build Checksums
+        run: |
+          sha256sum build/ETERNAL-RUIN.apk build/ETERNAL-RUIN-Windows.zip | tee build/SHA256SUMS.txt
 
       - name: Upload APK & Windows Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: EternalRuin-Builds
           path: |
-            build/EternalRuin.apk
-            build/EternalRuin-Windows.zip
+            build/ETERNAL-RUIN.apk
+            build/ETERNAL-RUIN-Windows.zip
+            build/SHA256SUMS.txt
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="medieval-v2.2.0-${SHORT_SHA}"
-          gh release create "$TAG" build/EternalRuin.apk build/EternalRuin-Windows.zip \
+          TAG="v2.3.0-${SHORT_SHA}"
+          gh release create "$TAG" build/ETERNAL-RUIN.apk build/ETERNAL-RUIN-Windows.zip build/SHA256SUMS.txt \
             --title "ETERNAL RUIN: THE LAST AGE ${TAG}" \
-            --notes "v2.2.0 Medieval Dark Fantasy Overhaul: Universal Base Characters (Player & Sanctuary NPCs), Universal Animation Library (43+ UAL clips retargeted with in-place root/pelvis scaling & loop/action aliases), Medieval Village MegaKit & Fantasy Props MegaKit (Sanctuary Village, Tavern/Inn, Smithy, Watchtowers, Blighted Castle Keep, Ancient Ruins, Stone Bridges), Bestiary Monsters (Imp & Puglin) + open-world Boss Landmarks, 42-48m Rocky Mountains & Dense Forests, tuned atmospheric lighting, Android 6GB texture optimization, and full preservation of Soulslike combat, TPP/FPP camera, Lock-On, 5 Attributes & Weapon Scaling, Quests, Waystones, and v1/v2->v3 Save Migration."
+            --notes "v2.3.0: Full CC0 Audio Overhaul (3D spatial combat/creature/boss SFX, surface footsteps, biome/weather ambience, multi-bus limiter & reverb), Android 6 GB RAM Performance Optimization (Low/Medium/High/PC presets), and Realistic 3-Surface PBR Sword Visual Upgrade."

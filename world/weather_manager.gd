@@ -30,9 +30,6 @@ var _rain_mmi: MultiMeshInstance3D = null
 var _rain_mat: StandardMaterial3D = null
 var _rain_offsets: Array[Vector3] = []
 var _rain_speeds: PackedFloat32Array = PackedFloat32Array()
-var _ambient_player: AudioStreamPlayer = null
-var _ambient_playback: AudioStreamGeneratorPlayback = null
-var _noise_phase: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -139,7 +136,6 @@ func update_weather(delta: float, focus_pos: Vector3) -> void:
 	wind_direction = wind_direction.rotated(angle_shift).normalized()
 
 	_update_rain_visuals(delta, focus_pos)
-	_update_ambient_audio()
 
 
 func _build_rain_system(drop_count: int) -> void:
@@ -207,42 +203,6 @@ func _update_rain_visuals(delta: float, focus_pos: Vector3) -> void:
 			off.z = _rng.randf_range(-16.0, 16.0)
 		_rain_offsets[i] = off
 		mm.set_instance_transform(i, Transform3D(tilt, focus_pos + off))
-
-
-func _build_ambient_audio() -> void:
-	_ambient_player = AudioStreamPlayer.new()
-	var gen := AudioStreamGenerator.new()
-	gen.mix_rate = 11025.0
-	gen.buffer_length = 0.25
-	_ambient_player.stream = gen
-	_ambient_player.volume_db = -26.0
-	add_child(_ambient_player)
-	_ambient_player.play()
-	_ambient_playback = _ambient_player.get_stream_playback() as AudioStreamGeneratorPlayback
-
-
-func _update_ambient_audio() -> void:
-	if _ambient_player == null or _ambient_playback == null:
-		return
-	var am := get_node_or_null("/root/AudioManager")
-	if am != null and bool(am.muted):
-		_ambient_player.volume_db = -80.0
-		return
-
-	var target_vol := lerpf(-28.0, -14.0, clampf(rain_intensity * 0.8 + (wind_strength - 1.2) * 0.08, 0.0, 1.0))
-	_ambient_player.volume_db = target_vol
-
-	var frames := _ambient_playback.get_frames_available()
-	if frames <= 0:
-		return
-	var amp := 0.03 + rain_intensity * 0.07
-	var smooth := 0.0
-	for i in mini(frames, 512):
-		var raw := _rng.randf_range(-1.0, 1.0)
-		smooth = lerpf(smooth, raw, 0.22 + rain_intensity * 0.35)
-		_noise_phase += 0.015
-		var s := smooth * amp
-		_ambient_playback.push_frame(Vector2(s, s))
 
 
 func serialize_state() -> Dictionary:

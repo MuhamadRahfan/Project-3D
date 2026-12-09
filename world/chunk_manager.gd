@@ -53,6 +53,7 @@ func setup(
 		tsm.shader = t_shader
 		tsm.set_shader_parameter("sea_level", terrain_config.sea_level)
 		tsm.set_shader_parameter("rain_wetness", 0.0)
+		tsm.set_shader_parameter("quality_level", performance_manager.get_int("terrain_quality", 1) if performance_manager != null else 1)
 		TerrainGenerator.apply_terrain_textures(tsm)
 		_terrain_mat = tsm
 	else:
@@ -135,10 +136,10 @@ func update_around_position(world_pos: Vector3, _delta: float) -> void:
 
 func ensure_immediate_area(world_pos: Vector3, radius: int = 1) -> void:
 	var center := world_to_chunk_coord(world_pos)
+	_last_center_coord = center
 	for dz in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):
 			ensure_chunk_sync(Vector2i(center.x + dx, center.y + dz))
-	_last_center_coord = center
 	_refresh_chunk_queues(center)
 	_update_collider_culling(center)
 
@@ -296,6 +297,7 @@ func _commit_single_chunk(data: Dictionary) -> WorldChunk:
 	var col_r := performance_manager.get_int("collider_chunk_radius", 2) if performance_manager != null else 2
 	var dist := maxi(absi(coord.x - _last_center_coord.x), absi(coord.y - _last_center_coord.y))
 	ch.set_prop_colliders_enabled(dist <= col_r)
+	ch.set_chunk_distance_lod(dist, performance_manager)
 	_active_chunks[coord] = ch
 	chunk_loaded.emit(coord)
 	return ch
@@ -308,34 +310,37 @@ func _update_collider_culling(center: Vector2i) -> void:
 		var ch: WorldChunk = _active_chunks[c]
 		var dist := maxi(absi(c.x - center.x), absi(c.y - center.y))
 		ch.set_prop_colliders_enabled(dist <= col_r)
+		ch.set_chunk_distance_lod(dist, performance_manager)
 
 
 func _get_subdiv_for_coord(coord: Vector2i, center: Vector2i) -> int:
 	var near_s := performance_manager.get_int("terrain_subdiv_near", 20) if performance_manager != null else 20
 	var far_s := performance_manager.get_int("terrain_subdiv_far", 10) if performance_manager != null else 10
 	var dist := maxi(absi(coord.x - center.x), absi(coord.y - center.y))
-	return near_s if dist <= 2 else far_s
+	return near_s if dist <= 1 else far_s
 
 
 func _get_edge_lod_mask(coord: Vector2i, center: Vector2i) -> int:
 	if center.x > 900000:
 		return 0
 	var dist := maxi(absi(coord.x - center.x), absi(coord.y - center.y))
-	if dist > 2:
+	if dist > 1:
 		return 0
 	var mask := 0
-	if maxi(absi(coord.x - center.x), absi(coord.y - 1 - center.y)) > 2:
+	if maxi(absi(coord.x - center.x), absi(coord.y - 1 - center.y)) > 1:
 		mask |= 1
-	if maxi(absi(coord.x - center.x), absi(coord.y + 1 - center.y)) > 2:
+	if maxi(absi(coord.x - center.x), absi(coord.y + 1 - center.y)) > 1:
 		mask |= 2
-	if maxi(absi(coord.x - 1 - center.x), absi(coord.y - center.y)) > 2:
+	if maxi(absi(coord.x - 1 - center.x), absi(coord.y - center.y)) > 1:
 		mask |= 4
-	if maxi(absi(coord.x + 1 - center.x), absi(coord.y - center.y)) > 2:
+	if maxi(absi(coord.x + 1 - center.x), absi(coord.y - center.y)) > 1:
 		mask |= 8
 	return mask
 
 
 func _on_preset_changed(_preset_name: String, _settings: Dictionary) -> void:
+	if _terrain_mat is ShaderMaterial and performance_manager != null:
+		(_terrain_mat as ShaderMaterial).set_shader_parameter("quality_level", performance_manager.get_int("terrain_quality", 1))
 	if _water_mat is ShaderMaterial and performance_manager != null:
 		(_water_mat as ShaderMaterial).set_shader_parameter("quality_level", performance_manager.get_int("water_quality", 1))
 	for ch_v in _active_chunks.values():

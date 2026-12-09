@@ -344,6 +344,10 @@ func _build_waystone_shrine(wid: String, wname: String) -> Node3D:
 	smat.albedo_color = Color(0.28, 0.30, 0.34)
 	smat.roughness = 0.88
 	base.material_override = smat
+	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	base.visibility_range_begin = 0.0
+	base.visibility_range_end = 90.0
+	base.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	base.position = Vector3(0.0, 0.22, 0.0)
 	root.add_child(base)
 
@@ -355,6 +359,10 @@ func _build_waystone_shrine(wid: String, wname: String) -> Node3D:
 	cmat.emission_enabled = true
 	cmat.emission_energy_multiplier = 2.0
 	crystal.material_override = cmat
+	crystal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	crystal.visibility_range_begin = 0.0
+	crystal.visibility_range_end = 90.0
+	crystal.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	crystal.position = Vector3(0.0, 1.45, 0.0)
 	root.add_child(crystal)
 
@@ -363,6 +371,10 @@ func _build_waystone_shrine(wid: String, wname: String) -> Node3D:
 	light.light_energy = 1.4
 	light.omni_range = 14.0
 	light.shadow_enabled = false
+	light.light_bake_mode = Light3D.BAKE_DISABLED
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 26.0
+	light.distance_fade_length = 10.0
 	light.position = Vector3(0.0, 2.2, 0.0)
 	root.add_child(light)
 
@@ -372,6 +384,10 @@ func _build_waystone_shrine(wid: String, wname: String) -> Node3D:
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.outline_modulate = Color(0.04, 0.04, 0.05, 0.94)
 	lbl.outline_size = 8
+	lbl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lbl.visibility_range_begin = 0.0
+	lbl.visibility_range_end = 22.0
+	lbl.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	lbl.position = Vector3(0.0, 2.75, 0.0)
 	root.add_child(lbl)
 
@@ -498,10 +514,12 @@ func _process(delta: float) -> void:
 	if vfx_manager != null:
 		vfx_manager.update_vfx(delta, ppos, cur_biome.biome_id, environment_manager.night_factor, wind_dir, wind_str)
 
-	var near_water := (not in_dungeon) and ppos.y < (terrain_config.sea_level + 0.65)
+	var near_water := (not in_dungeon) and (ppos.y < (terrain_config.sea_level + 1.1) or cur_biome.biome_id == BiomeData.BiomeId.RIVER or cur_biome.biome_id == BiomeData.BiomeId.LAKE)
+	var rain_amt: float = rain_f if not in_dungeon else 0.0
+	var is_storm_now := wm != null and not in_dungeon and wm.current_weather == WeatherManager.Weather.STORM
 	var am := _get_audio_manager()
 	if am != null and am.has_method("update_ambient"):
-		am.call("update_ambient", delta, int(cur_biome.biome_id), wind_str, environment_manager.night_factor, near_water)
+		am.call("update_ambient", delta, int(cur_biome.biome_id), wind_str, environment_manager.night_factor, near_water, rain_amt, ppos, is_in_sanctuary(ppos), is_storm_now)
 
 	if not in_dungeon:
 		_update_rpg_monster_spawns(delta, ppos, cur_biome)
@@ -563,7 +581,7 @@ func _update_rpg_monster_spawns(delta: float, ppos: Vector3, cur_biome: BiomeDat
 	slot.spawn_archetype(self, Vector3(sx, sy + 0.5, sz), arch, enemy_lvl, false)
 
 
-func try_manual_attack_enemies(origin: Vector3, aim_dir: Vector3, reach: float, dmg: float, is_heavy: bool = false, hit_exclude: Dictionary = {}) -> bool:
+func try_manual_attack_enemies(origin: Vector3, aim_dir: Vector3, reach: float, dmg: float, is_heavy: bool = false, hit_exclude: Dictionary = {}, accent_color: Color = Color(-1.0, -1.0, -1.0)) -> bool:
 	if dungeon_manager != null and dungeon_manager.is_in_dungeon:
 		return dungeon_manager.try_attack_dungeon_enemies(origin, aim_dir, reach, dmg, is_heavy, false, hit_exclude)
 	var hit_any := false
@@ -584,7 +602,7 @@ func try_manual_attack_enemies(origin: Vector3, aim_dir: Vector3, reach: float, 
 				hit_exclude[eid] = true
 				e.take_damage(dmg, dir_to_e * (11.0 if is_heavy else 7.5))
 				if vfx_manager != null:
-					vfx_manager.spawn_combat_hit(e_pos, is_heavy)
+					vfx_manager.spawn_combat_hit(e_pos, is_heavy, accent_color)
 				hit_any = true
 	return hit_any
 
@@ -698,8 +716,12 @@ func grant_enemy_loot(enemy: SurvivalEnemy, drop_pos: Vector3) -> void:
 func on_boss_phase_two(boss: SurvivalEnemy) -> void:
 	toast_message.emit("%s ENTERS PHASE 2!" % boss.display_name.split(" — ")[0])
 	var am := _get_audio_manager()
-	if am != null and am.has_method("play_sfx"):
-		am.call("play_sfx", "explosion", -3.0, 0.06)
+	if am != null:
+		if am.has_method("play_sfx_3d"):
+			var bpos := boss.global_position if boss.is_inside_tree() else boss.position
+			am.call("play_sfx_3d", "boss_phase", bpos, -1.5, 0.05, 64.0)
+		elif am.has_method("play_sfx"):
+			am.call("play_sfx", "boss_phase", -1.5, 0.05)
 	if vfx_manager != null:
 		vfx_manager.spawn_combat_hit(boss.global_position, true)
 
@@ -719,9 +741,17 @@ func spawn_heal_vfx(pos: Vector3) -> void:
 		vfx_manager.spawn_heal_sparkle(pos)
 
 
-func spawn_swing_vfx(pos: Vector3, aim_dir: Vector3, heavy: bool, style: int) -> void:
+func spawn_swing_vfx(
+	pos: Vector3,
+	aim_dir: Vector3,
+	heavy: bool,
+	style: int,
+	accent_color: Color = Color(-1.0, -1.0, -1.0),
+	reach_scale: float = 1.0,
+	upgrade_level: int = 0
+) -> void:
 	if vfx_manager != null:
-		vfx_manager.spawn_swing_arc(pos, aim_dir, heavy, style)
+		vfx_manager.spawn_swing_arc(pos, aim_dir, heavy, style, accent_color, reach_scale, upgrade_level)
 
 
 func get_surface_type(world_pos: Vector3) -> String:
@@ -729,6 +759,11 @@ func get_surface_type(world_pos: Vector3) -> String:
 		return "stone"
 	if world_pos.y < terrain_config.sea_level - 0.12:
 		return "water"
+	var p2 := Vector2(world_pos.x, world_pos.z)
+	if p2.distance_to(SANCTUARY_CENTER) <= 7.8:
+		return "stone"
+	if biome_manager != null and biome_manager.sample_road_factor(world_pos.x, world_pos.z) > 0.35:
+		return "dirt"
 	var bid := biome_manager.sample_biome_id(world_pos.x, world_pos.z)
 	match bid:
 		BiomeData.BiomeId.BEACH:
@@ -766,6 +801,16 @@ func _apply_performance_to_all() -> void:
 		vfx_manager.apply_performance_settings(performance_manager)
 	if player != null and player.camera_manager != null:
 		player.camera_manager.apply_performance_settings(performance_manager)
+	for e in _enemy_pool:
+		if e != null:
+			e.apply_performance_settings(performance_manager)
+	for npc in _npcs:
+		if npc != null:
+			npc.apply_performance_settings(performance_manager)
+	if dungeon_manager != null:
+		for e_dm in dungeon_manager.get_overworld_landmark_enemies():
+			if e_dm != null:
+				e_dm.apply_performance_settings(performance_manager)
 
 
 func _get_audio_manager() -> Node:

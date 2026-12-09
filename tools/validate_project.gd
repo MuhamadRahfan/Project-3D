@@ -12,6 +12,7 @@ const SCRIPTS_TO_CHECK: Array[String] = [
 	"res://systems/game_settings.gd",
 	"res://systems/game_session.gd",
 	"res://systems/character_visual_helper.gd",
+	"res://systems/weapon_visual_helper.gd",
 	"res://world/biome_manager.gd",
 	"res://world/terrain_generator.gd",
 	"res://world/chunk_generator.gd",
@@ -130,6 +131,49 @@ func _initialize() -> void:
 			ok = false
 		else:
 			print("[OK] ui_icon: ", iname)
+
+	var audio_required: Array[String] = [
+		"res://assets/audio/combat/sword_swing_1.ogg",
+		"res://assets/audio/combat/sword_heavy_1.ogg",
+		"res://assets/audio/combat/sword_impact_1.ogg",
+		"res://assets/audio/combat/block_parry_1.ogg",
+		"res://assets/audio/combat/hit_armor_1.ogg",
+		"res://assets/audio/combat/hit_flesh_1.ogg",
+		"res://assets/audio/combat/dodge_1.ogg",
+		"res://assets/audio/combat/sword_draw_1.ogg",
+		"res://assets/audio/footsteps/step_grass_1.ogg",
+		"res://assets/audio/footsteps/step_dirt_1.ogg",
+		"res://assets/audio/footsteps/step_stone_1.ogg",
+		"res://assets/audio/footsteps/step_wood_1.ogg",
+		"res://assets/audio/footsteps/step_sand_1.ogg",
+		"res://assets/audio/footsteps/step_water_1.wav",
+		"res://assets/audio/footsteps/leaves_rustle_1.ogg",
+		"res://assets/audio/enemies/goblin_voice_1.wav",
+		"res://assets/audio/enemies/goblin_attack_1.wav",
+		"res://assets/audio/enemies/goblin_die_1.wav",
+		"res://assets/audio/enemies/monster_growl_1.ogg",
+		"res://assets/audio/enemies/monster_attack_1.ogg",
+		"res://assets/audio/enemies/monster_die_1.ogg",
+		"res://assets/audio/enemies/boss_intro.ogg",
+		"res://assets/audio/enemies/boss_attack_1.ogg",
+		"res://assets/audio/enemies/boss_die.ogg",
+		"res://assets/audio/env/wind_loop.ogg",
+		"res://assets/audio/env/forest_birds_loop.mp3",
+		"res://assets/audio/env/rain_loop.ogg",
+		"res://assets/audio/env/thunder_1.ogg",
+		"res://assets/audio/env/river_loop.ogg",
+		"res://assets/audio/env/campfire_loop.ogg",
+		"res://assets/audio/env/anvil_clink_1.ogg",
+		"res://assets/audio/ui/ui_click_1.ogg",
+		"res://assets/audio/ui/forge_upgrade.ogg",
+	]
+	for apath: String in audio_required:
+		var abs_a := ProjectSettings.globalize_path(apath)
+		if not ResourceLoader.exists(apath) and not FileAccess.file_exists(abs_a):
+			push_error("Missing required audio asset: " + apath)
+			ok = false
+		else:
+			print("[OK] audio: ", apath)
 
 	print("=== Validation Complete (ok=%s) ===" % str(ok))
 	quit(0 if ok else 1)
