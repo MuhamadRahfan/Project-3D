@@ -1074,14 +1074,22 @@ func _initialize() -> void:
 			eq_ok = false
 		else:
 			snode.free()
+	pc.setup_player(null, {
+		"hero_id": "Assassin",
+		"camera_mode": "TPP",
+		"pos": [16.0, 5.0, 16.0],
+		"hp": 120.0,
+		"stamina": 100.0,
+		"weapon_id": "sword_A",
+	})
 	for aid_p in ["knight_plate", "dark_knight", "grove_aegis"]:
-		player.rpg_equipment.grant_armor(aid_p, true)
-		player.equip_rpg_armor(aid_p)
-		if player._hand_l_attach == null or player._hand_l_attach.get_child_count() == 0:
+		pc.rpg_equipment.grant_armor(aid_p, true)
+		pc.equip_rpg_armor(aid_p)
+		if pc._hand_l_attach == null or pc._hand_l_attach.get_child_count() == 0:
 			push_error("Player %s did not mount off-hand shield!" % aid_p)
 			eq_ok = false
 		for req_part in ["Outfit_Armor_Chainmail_Undersuit", "Outfit_Armor_Chestplate", "Outfit_Armor_Pauldrons_LR", "Outfit_Armor_Arms_Gauntlets", "Outfit_Armor_Thighs_Knees", "Outfit_Armor_Greaves_Sabatons"]:
-			if player.find_child(req_part, true, false) == null:
+			if pc.find_child(req_part, true, false) == null:
 				push_error("Player %s missing armor part: %s" % [aid_p, req_part])
 				eq_ok = false
 	for ear_id in ["warrior", "dark_knight", "ancient_guardian"]:
