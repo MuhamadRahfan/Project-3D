@@ -559,11 +559,11 @@ func _update_rpg_monster_spawns(delta: float, ppos: Vector3, cur_biome: BiomeDat
 	var enemy_lvl := clampi(1 + int(dist_from_home / 42.0), 1, 10)
 	var arch := "goblin"
 	if cur_biome.biome_id == BiomeData.BiomeId.ABANDONED_AREA or cur_biome.biome_id == BiomeData.BiomeId.CAVE:
-		var pool: Array[String] = ["imp_fiend", "puglin_brute", "goblin_raider", "warrior", "mage", "rogue"]
+		var pool: Array[String] = ["imp_fiend", "puglin_brute", "goblin_raider", "warrior", "dark_knight", "ancient_guardian", "mage", "rogue", "abyssal_demon"]
 		arch = pool[_rng.randi_range(0, pool.size() - 1)]
 		enemy_lvl = maxi(enemy_lvl, 3)
 	elif dist_from_home > 55.0:
-		var pool2: Array[String] = ["goblin", "goblin_raider", "imp_fiend", "puglin_brute", "warrior", "rogue", "mage"]
+		var pool2: Array[String] = ["goblin", "goblin_raider", "imp_fiend", "puglin_brute", "warrior", "dark_knight", "ancient_guardian", "rogue", "mage", "abyssal_demon"]
 		arch = pool2[_rng.randi_range(0, pool2.size() - 1)]
 	else:
 		var r := _rng.randf()
@@ -698,7 +698,7 @@ func grant_enemy_loot(enemy: SurvivalEnemy, drop_pos: Vector3) -> void:
 	if player != null and enemy != null:
 		var exp_g := enemy.exp_reward
 		var gold_g := enemy.gold_reward
-		var ess_g := 2 if enemy.is_boss else (1 if enemy.archetype_id in ["warrior", "mage", "goblin_raider"] or _rng.randf() < 0.50 else 0)
+		var ess_g := 2 if enemy.is_boss else (1 if enemy.archetype_id in ["warrior", "mage", "goblin_raider", "puglin_brute", "abyssal_demon"] or _rng.randf() < 0.50 else 0)
 		var pot_g := 1 if (enemy.is_boss or _rng.randf() < 0.25) else 0
 		var reward := {"exp": exp_g, "gold": gold_g, "essence": ess_g, "potions": pot_g}
 		player.grant_rpg_reward(reward)

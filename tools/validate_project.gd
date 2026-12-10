@@ -175,5 +175,57 @@ func _initialize() -> void:
 		else:
 			print("[OK] audio: ", apath)
 
+	var monster_required: Array[String] = [
+		"res://assets/monsters/ultimate/Orc.gltf",
+		"res://assets/monsters/ultimate/BlueDemon.gltf",
+		"res://assets/monsters/ultimate/Demon.gltf",
+		"res://assets/monsters/ultimate/LICENSE.txt",
+	]
+	for mpath: String in monster_required:
+		var abs_m := ProjectSettings.globalize_path(mpath)
+		if not ResourceLoader.exists(mpath) and not FileAccess.file_exists(abs_m):
+			push_error("Missing required monster asset: " + mpath)
+			ok = false
+		else:
+			print("[OK] monster_asset: ", mpath)
+
+	var equipment_required: Array[String] = [
+		"res://assets/weapons/pbr/antique_estoc/antique_estoc_1k.gltf",
+		"res://assets/weapons/pbr/kite_shield/kite_shield_1k.gltf",
+		"res://assets/weapons/pbr/ornate_war_hammer/ornate_war_hammer_1k.gltf",
+		"res://assets/weapons/pbr/ornate_medieval_dagger/ornate_medieval_dagger_1k.gltf",
+		"res://assets/weapons/pbr/wooden_handle_saber/wooden_handle_saber_1k.gltf",
+		"res://assets/weapons/pbr/medieval-longsword.glb",
+		"res://assets/weapons/pbr/cursed-claymore.glb",
+		"res://assets/weapons/pbr/runic-fantasy-sword.glb",
+		"res://assets/weapons/pbr/dark-knight-halberd.glb",
+		"res://assets/weapons/pbr/viking-round-shield.glb",
+		"res://assets/weapons/pbr/knight-shield.glb",
+		"res://assets/weapons/pbr/fallen-black-knight-shield.glb",
+		"res://assets/weapons/pbr/skeleton_gear/Skeleton_Shield_Large_A.gltf",
+		"res://assets/weapons/pbr/skeleton_gear/Skeleton_Shield_Small_A.gltf",
+		"res://assets/weapons/pbr/skeleton_gear/Skeleton_Blade.gltf",
+		"res://assets/weapons/pbr/LICENSE.txt",
+		"res://assets/characters/armors/knight-great-helm.glb",
+		"res://assets/characters/armors/dwarven-helmet-hammered.glb",
+		"res://assets/characters/armors/warlord-draconic-helm.glb",
+		"res://assets/characters/armors/ubc_armor_knight.gltf",
+		"res://assets/characters/armors/ubc_armor_dark_knight.gltf",
+		"res://assets/characters/armors/ubc_armor_ancient_guardian.gltf",
+		"res://assets/characters/armors/LICENSE.txt",
+		"res://assets/textures/armor/Chainmail004_1K-JPG_Color.jpg",
+		"res://assets/textures/armor/Metal055A_1K-JPG_Color.jpg",
+		"res://assets/textures/armor/Metal046B_1K-JPG_Color.jpg",
+		"res://assets/textures/armor/Leather034C_1K-JPG_Color.jpg",
+		"res://assets/textures/armor/LICENSE.txt",
+	]
+	for epath: String in equipment_required:
+		var abs_e := ProjectSettings.globalize_path(epath)
+		if not ResourceLoader.exists(epath) and not FileAccess.file_exists(abs_e):
+			push_error("Missing required equipment asset: " + epath)
+			ok = false
+		else:
+			print("[OK] equipment_asset: ", epath)
+
 	print("=== Validation Complete (ok=%s) ===" % str(ok))
 	quit(0 if ok else 1)

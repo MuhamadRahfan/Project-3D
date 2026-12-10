@@ -1,0 +1,6 @@
+CC0 1.0 Universal (Public Domain) Helmet/Armor Assets:
+Stuffin3D (CC0 1.0): knight-great-helm.glb, dwarven-helmet-hammered.glb, warlord-draconic-helm.glb
+URLs: https://stuffin3d.com/en/model/knight-great-helm , https://stuffin3d.com/en/model/dwarven-helmet-hammered , https://stuffin3d.com/en/model/warlord-draconic-helm , https://stuffin3d.com/en/licence
+Quaternius Universal Base Characters (CC0 1.0) derived UBC 65-bone skinned armor sets:
+ubc_armor_knight.gltf, ubc_armor_dark_knight.gltf, ubc_armor_ancient_guardian.gltf
+URL: https://quaternius.com/packs/modularcharacteroutfitsfantasy.html

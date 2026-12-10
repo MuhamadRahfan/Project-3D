@@ -13,10 +13,24 @@ static var _collar_mesh: TorusMesh = null
 static var _spark_mesh: SphereMesh = null
 
 
+const _PATH_TO_WEAPON_ID: Dictionary = {
+	"ornate_war_hammer_1k": "hammer_A",
+	"ornate_medieval_dagger_1k": "dagger_B",
+	"medieval-longsword": "sword_B",
+	"runic-fantasy-sword": "sword_C",
+	"cursed-claymore": "sword_D",
+	"antique_estoc_1k": "sword_E",
+	"dark-knight-halberd": "halberd",
+	"wooden_handle_saber_1k": "saber_pbr",
+	"Skeleton_Blade": "skel_blade",
+}
+
+
 static func infer_weapon_id_from_path(model_path: String) -> String:
 	if model_path == "":
 		return ""
-	return model_path.get_file().get_basename()
+	var bname := model_path.get_file().get_basename()
+	return String(_PATH_TO_WEAPON_ID.get(bname, bname))
 
 
 static func get_weapon_profile(weapon_id: String) -> Dictionary:
@@ -32,7 +46,7 @@ static func get_weapon_profile(weapon_id: String) -> Dictionary:
 			rarity = "Legendary"
 		elif wid in ["sword_D", "axe_C", "staff_B", "hammer_C", "bow_B_withString"]:
 			rarity = "Epic"
-		elif wid in ["sword_B", "sword_C", "axe_B", "spear_A", "dagger_B", "hammer_B", "bow_A_withString", "staff_A"]:
+		elif wid in ["sword_B", "sword_C", "axe_B", "spear_A", "dagger_B", "hammer_B", "bow_A_withString", "staff_A", "saber_pbr"]:
 			rarity = "Rare"
 		else:
 			rarity = "Common"
@@ -53,6 +67,8 @@ static func get_weapon_profile(weapon_id: String) -> Dictionary:
 		kind = "dagger"
 	elif wid in ["sword_D", "sword_E"]:
 		kind = "sword_great"
+	elif wid in ["saber_pbr", "skel_blade"]:
+		kind = "saber"
 	elif wid.begins_with("axe"):
 		kind = "axe"
 	elif wid.begins_with("hammer"):
@@ -75,74 +91,156 @@ static func get_weapon_profile(weapon_id: String) -> Dictionary:
 	var aura_rad := 0.026
 	var collar_y := 0.085
 
-	if wid in SWORD_IDS:
-		var spec := _get_sword_geometry_spec(wid)
-		var grip_h: float = float(spec["grip_len"])
-		var blade_h: float = float(spec["blade_len"])
-		collar_y = grip_h * 0.5 + 0.015
-		aura_y = collar_y + blade_h * 0.46
-		aura_len = blade_h * 0.78
-		aura_rad = float(spec["blade_w"]) * 0.58
-		if kind == "sword_great":
-			fpp_scale = 0.64
-			fpp_offset = Vector3(-0.01, -0.01, -0.04)
+	match wid:
+		"sword_A":
+			var spec := _get_sword_geometry_spec(wid)
+			var grip_h: float = float(spec["grip_len"])
+			var blade_h: float = float(spec["blade_len"])
+			collar_y = grip_h * 0.5 + 0.015
+			aura_y = collar_y + blade_h * 0.46
+			aura_len = blade_h * 0.78
+			aura_rad = float(spec["blade_w"]) * 0.58
+		"sword_B":
+			# Stuffin3D medieval-longsword (0..1.20m) -> grip ~0.16m from pommel
+			tpp_scale = 0.88
+			tpp_offset = Vector3(0.0, -0.14, 0.0)
+			fpp_scale = 0.66
+			fpp_offset = Vector3(0.0, -0.11, -0.01)
+			collar_y = 0.12
+			aura_y = 0.55
+			aura_len = 0.76
+			aura_rad = 0.038
+		"sword_C":
+			# Stuffin3D runic-fantasy-sword (0..1.20m)
+			tpp_scale = 0.92
+			tpp_offset = Vector3(0.0, -0.15, 0.0)
+			fpp_scale = 0.66
+			fpp_offset = Vector3(0.0, -0.11, -0.02)
+			collar_y = 0.13
+			aura_y = 0.58
+			aura_len = 0.80
+			aura_rad = 0.044
+		"sword_D":
+			# Stuffin3D cursed-claymore (0..1.50m)
+			tpp_scale = 0.90
+			tpp_offset = Vector3(0.0, -0.18, 0.0)
+			fpp_scale = 0.58
+			fpp_offset = Vector3(-0.01, -0.12, -0.04)
 			fpp_rot_deg = Vector3(-20.0, 166.0, 12.0)
-	else:
-		match kind:
-			"dagger":
-				tpp_scale = 0.78
-				tpp_offset = Vector3(0.0, -0.01, 0.0)
-				fpp_scale = 0.64
-				fpp_offset = Vector3(0.01, -0.02, 0.01)
-				aura_y = 0.34
-				aura_len = 0.40
-				aura_rad = 0.045
-				collar_y = 0.08
-			"axe":
-				tpp_scale = 0.94 if wid == "axe_C" else 0.84
-				tpp_offset = Vector3(0.0, 0.03, 0.0)
-				fpp_scale = 0.62 if wid == "axe_C" else 0.58
-				fpp_offset = Vector3(0.0, -0.01, -0.02)
-				aura_y = 0.56 if wid == "axe_C" else 0.48
-				aura_len = 0.40
-				aura_rad = 0.12
-				collar_y = 0.20
-			"hammer":
-				tpp_scale = 0.88
-				tpp_offset = Vector3(0.0, 0.04, 0.0)
-				fpp_scale = 0.58
-				fpp_offset = Vector3(0.0, -0.01, -0.03)
-				aura_y = 0.58
-				aura_len = 0.38
-				aura_rad = 0.14
-				collar_y = 0.22
-			"polearm":
-				tpp_scale = 0.92
-				tpp_offset = Vector3(0.0, 0.12, 0.0)
-				fpp_scale = 0.52
-				fpp_offset = Vector3(-0.02, -0.08, -0.07)
-				fpp_rot_deg = Vector3(-24.0, 165.0, 10.0)
-				aura_y = 1.12 if wid == "halberd" else 1.04
-				aura_len = 0.60
-				aura_rad = 0.12 if wid == "halberd" else 0.08
-				collar_y = 0.54
-			"staff":
-				tpp_scale = 0.90
-				tpp_offset = Vector3(0.0, 0.08, 0.0)
-				fpp_scale = 0.54
-				fpp_offset = Vector3(0.0, -0.05, -0.04)
-				aura_y = 0.98
-				aura_len = 0.34
-				aura_rad = 0.11
-				collar_y = 0.66
-			"bow":
-				tpp_scale = 0.86
-				tpp_rot_deg = Vector3(0.0, 90.0, 0.0)
-				fpp_scale = 0.56
-				aura_y = 0.0
-				aura_len = 0.56
-				aura_rad = 0.07
-				collar_y = 0.0
+			collar_y = 0.18
+			aura_y = 0.74
+			aura_len = 0.98
+			aura_rad = 0.056
+		"sword_E":
+			# Poly Haven antique_estoc (-0.20..+1.29m, grip centered at Y=0)
+			tpp_scale = 0.94
+			tpp_offset = Vector3.ZERO
+			fpp_scale = 0.62
+			fpp_offset = Vector3(-0.01, -0.02, -0.04)
+			fpp_rot_deg = Vector3(-20.0, 166.0, 12.0)
+			collar_y = 0.12
+			aura_y = 0.66
+			aura_len = 0.96
+			aura_rad = 0.036
+		_:
+			match kind:
+				"dagger":
+					if wid == "dagger_B":
+						# Poly Haven ornate_medieval_dagger (-0.08..+0.27m)
+						tpp_scale = 1.24
+						tpp_offset = Vector3(0.0, 0.02, 0.0)
+						fpp_scale = 0.92
+						fpp_offset = Vector3(0.01, -0.01, 0.01)
+						aura_y = 0.18
+						aura_len = 0.24
+						aura_rad = 0.026
+						collar_y = 0.06
+					else:
+						tpp_scale = 0.78
+						tpp_offset = Vector3(0.0, -0.01, 0.0)
+						fpp_scale = 0.64
+						fpp_offset = Vector3(0.01, -0.02, 0.01)
+						aura_y = 0.34
+						aura_len = 0.40
+						aura_rad = 0.045
+						collar_y = 0.08
+				"saber":
+					# Poly Haven wooden_handle_saber (-0.096..+0.839) & Skeleton_Blade (-0.33..+1.17)
+					tpp_scale = 0.96 if wid == "saber_pbr" else 0.78
+					tpp_offset = Vector3.ZERO
+					fpp_scale = 0.68
+					aura_y = 0.44
+					aura_len = 0.66
+					aura_rad = 0.032
+					collar_y = 0.09
+				"axe":
+					tpp_scale = 0.94 if wid == "axe_C" else 0.84
+					tpp_offset = Vector3(0.0, 0.03, 0.0)
+					fpp_scale = 0.62 if wid == "axe_C" else 0.58
+					fpp_offset = Vector3(0.0, -0.01, -0.02)
+					aura_y = 0.56 if wid == "axe_C" else 0.48
+					aura_len = 0.40
+					aura_rad = 0.12
+					collar_y = 0.20
+				"hammer":
+					if wid == "hammer_A":
+						# Poly Haven ornate_war_hammer (-0.15..+0.56m)
+						tpp_scale = 1.08
+						tpp_offset = Vector3(0.0, 0.04, 0.0)
+						fpp_scale = 0.74
+						fpp_offset = Vector3(0.0, 0.0, -0.03)
+						aura_y = 0.46
+						aura_len = 0.28
+						aura_rad = 0.075
+						collar_y = 0.14
+					else:
+						tpp_scale = 0.88
+						tpp_offset = Vector3(0.0, 0.04, 0.0)
+						fpp_scale = 0.58
+						fpp_offset = Vector3(0.0, -0.01, -0.03)
+						aura_y = 0.58
+						aura_len = 0.38
+						aura_rad = 0.14
+						collar_y = 0.22
+				"polearm":
+					if wid == "halberd":
+						# Stuffin3D dark-knight-halberd (0..2.20m)
+						tpp_scale = 0.74
+						tpp_offset = Vector3(0.0, -0.54, 0.0)
+						fpp_scale = 0.44
+						fpp_offset = Vector3(-0.02, -0.38, -0.08)
+						fpp_rot_deg = Vector3(-24.0, 165.0, 10.0)
+						collar_y = 0.88
+						aura_y = 1.56
+						aura_len = 0.64
+						aura_rad = 0.16
+					else:
+						tpp_scale = 0.92
+						tpp_offset = Vector3(0.0, 0.12, 0.0)
+						fpp_scale = 0.52
+						fpp_offset = Vector3(-0.02, -0.08, -0.07)
+						fpp_rot_deg = Vector3(-24.0, 165.0, 10.0)
+						aura_y = 1.04
+						aura_len = 0.60
+						aura_rad = 0.08
+						collar_y = 0.54
+				"staff":
+					tpp_scale = 0.90
+					tpp_offset = Vector3(0.0, 0.08, 0.0)
+					fpp_scale = 0.54
+					fpp_offset = Vector3(0.0, -0.05, -0.04)
+					aura_y = 0.98
+					aura_len = 0.34
+					aura_rad = 0.11
+					collar_y = 0.66
+				"bow":
+					tpp_scale = 0.86
+					tpp_rot_deg = Vector3(0.0, 90.0, 0.0)
+					fpp_scale = 0.56
+					aura_y = 0.0
+					aura_len = 0.56
+					aura_rad = 0.07
+					collar_y = 0.0
 
 	var reach_bonus := float(cfg.get("reach", 0.15))
 	var reach_scale := clampf(0.95 + reach_bonus * 0.42, 0.88, 1.38)
@@ -166,6 +264,23 @@ static func get_weapon_profile(weapon_id: String) -> Dictionary:
 	}
 
 
+static func _has_model_asset(model_path: String) -> bool:
+	if model_path == "":
+		return false
+	return ResourceLoader.exists(model_path) or FileAccess.file_exists(ProjectSettings.globalize_path(model_path))
+
+
+static func _instantiate_model_scene(model_path: String) -> Node3D:
+	if model_path == "":
+		return null
+	if ResourceLoader.exists(model_path):
+		var packed := _load_cached_scene(model_path)
+		if packed != null:
+			return packed.instantiate() as Node3D
+	const _CVH_M := preload("res://systems/character_visual_helper.gd")
+	return _CVH_M._load_scene_instance(model_path)
+
+
 static func build_weapon_node(
 	model_path: String,
 	weapon_id: String = "",
@@ -174,9 +289,13 @@ static func build_weapon_node(
 	enable_light: bool = false
 ) -> Node3D:
 	var wid := weapon_id if weapon_id != "" else infer_weapon_id_from_path(model_path)
-	var is_realistic_sword := wid in SWORD_IDS
-	if not is_realistic_sword and (model_path == "" or not ResourceLoader.exists(model_path)):
-		return null
+	var has_file := _has_model_asset(model_path)
+	var use_pbr_model := has_file and model_path.contains("/pbr/")
+	var is_procedural_sword := (wid in SWORD_IDS) and not use_pbr_model
+	if not is_procedural_sword and not has_file:
+		if not (wid in SWORD_IDS):
+			return null
+		is_procedural_sword = true
 
 	var prof := get_weapon_profile(wid)
 	var rarity: String = String(prof["rarity"])
@@ -187,13 +306,12 @@ static func build_weapon_node(
 	holder.name = "WeaponVisual_" + (wid if wid != "" else "prop")
 
 	var model: Node3D = null
-	if is_realistic_sword:
+	if is_procedural_sword:
 		model = _build_realistic_sword_node(wid, rarity, accent, upg, is_fpp)
 	else:
-		var packed := _load_cached_scene(model_path)
-		if packed == null:
-			return holder
-		model = packed.instantiate() as Node3D
+		model = _instantiate_model_scene(model_path)
+		if model != null:
+			_strip_loose_accessories(model)
 
 	if model == null:
 		return holder
@@ -208,10 +326,100 @@ static func build_weapon_node(
 		model.rotation_degrees = prof["tpp_rot_deg"] as Vector3
 
 	holder.add_child(model)
-	if not is_realistic_sword:
+	if not is_procedural_sword:
 		_upgrade_weapon_materials(model, rarity, accent, upg, is_fpp)
 	_attach_weapon_tempering_fx(model, prof, rarity, accent, upg, is_fpp, enable_light)
 	return holder
+
+
+static func _strip_loose_accessories(root: Node) -> void:
+	for ch in root.get_children():
+		if String(ch.name).to_lower().contains("scabbard"):
+			root.remove_child(ch)
+			ch.queue_free()
+		else:
+			_strip_loose_accessories(ch)
+
+
+static func get_armor_shield_spec(armor_id: String) -> Dictionary:
+	match armor_id:
+		"leather_jerkin":
+			return {
+				"path": "res://assets/weapons/pbr/viking-round-shield.glb",
+				"scale": 0.68,
+				"offset": Vector3(0.0, -0.27, 0.0),
+				"rot_deg": Vector3(0.0, 180.0, 0.0),
+				"tint": Color(0.95, 0.92, 0.88),
+			}
+		"ironbark_mail":
+			return {
+				"path": "res://assets/weapons/pbr/viking-round-shield.glb",
+				"scale": 0.72,
+				"offset": Vector3(0.0, -0.28, 0.0),
+				"rot_deg": Vector3(0.0, 180.0, 0.0),
+				"tint": Color(0.86, 0.90, 0.95),
+			}
+		"knight_plate":
+			return {
+				"path": "res://assets/weapons/pbr/kite_shield/kite_shield_1k.gltf",
+				"scale": 0.50,
+				"offset": Vector3(0.0, -0.02, 0.0),
+				"rot_deg": Vector3.ZERO,
+				"tint": Color(0.98, 0.98, 1.02),
+			}
+		"dark_knight":
+			return {
+				"path": "res://assets/weapons/pbr/fallen-black-knight-shield.glb",
+				"scale": 0.74,
+				"offset": Vector3(0.0, -0.30, 0.0),
+				"rot_deg": Vector3(0.0, 180.0, 0.0),
+				"tint": Color(0.92, 0.88, 0.90),
+			}
+		"grove_aegis":
+			return {
+				"path": "res://assets/weapons/pbr/knight-shield.glb",
+				"scale": 0.78,
+				"offset": Vector3(0.0, -0.31, 0.0),
+				"rot_deg": Vector3(0.0, 180.0, 0.0),
+				"tint": Color(1.04, 0.96, 0.80),
+			}
+		_:
+			return {}
+
+
+static func build_shield_node(
+	model_path: String,
+	scale_val: float = 0.72,
+	offset_v: Vector3 = Vector3.ZERO,
+	rot_deg: Vector3 = Vector3.ZERO,
+	tint: Color = Color.WHITE
+) -> Node3D:
+	var model := _instantiate_model_scene(model_path)
+	if model == null:
+		return null
+	model.name = "ShieldVisual_" + model_path.get_file().get_basename()
+	model.scale = Vector3.ONE * scale_val
+	model.position = offset_v
+	model.rotation_degrees = rot_deg
+	var meshes: Array[MeshInstance3D] = []
+	_collect_meshes(model, meshes)
+	for mi in meshes:
+		if mi.mesh == null:
+			continue
+		for s in mi.mesh.get_surface_count():
+			var mat := mi.get_active_material(s)
+			if not (mat is BaseMaterial3D):
+				continue
+			var d := mat.duplicate(false) as BaseMaterial3D
+			var has_pbr := d.normal_enabled or d.metallic_texture != null or d.roughness_texture != null
+			if has_pbr:
+				d.albedo_color = d.albedo_color * tint
+			else:
+				d.albedo_color = d.albedo_color * tint
+				d.metallic = clampf(d.metallic + 0.35, 0.25, 0.78)
+				d.roughness = clampf(d.roughness, 0.35, 0.65)
+			mi.set_surface_override_material(s, d)
+	return model
 
 
 static func _get_sword_geometry_spec(wid: String) -> Dictionary:
@@ -656,13 +864,25 @@ static func _upgrade_weapon_materials(
 			if not (mat is BaseMaterial3D):
 				continue
 			var d := mat.duplicate(false) as BaseMaterial3D
-			d.metallic = met
-			d.roughness = rgh
-			d.albedo_color = d.albedo_color * tint
-			if emis_energy > 0.01:
-				d.emission_enabled = true
-				d.emission = accent
-				d.emission_energy_multiplier = emis_energy
+			var has_pbr := d.normal_enabled or d.metallic_texture != null or d.roughness_texture != null
+			if has_pbr:
+				d.albedo_color = d.albedo_color * tint
+				if d.roughness_texture != null:
+					d.roughness = clampf(1.0 - float(upg) * 0.03, 0.80, 1.0)
+				if d.metallic_texture != null:
+					d.metallic = 1.0
+				if emis_energy > 0.05 and upg > 0:
+					d.emission_enabled = true
+					d.emission = accent
+					d.emission_energy_multiplier = emis_energy * 0.35
+			else:
+				d.metallic = met
+				d.roughness = rgh
+				d.albedo_color = d.albedo_color * tint
+				if emis_energy > 0.01:
+					d.emission_enabled = true
+					d.emission = accent
+					d.emission_energy_multiplier = emis_energy
 			mi.set_surface_override_material(s, d)
 
 
@@ -772,6 +992,8 @@ static func get_fp_armor_colors(armor_id: String) -> Dictionary:
 			return {"sleeve": Color(0.34, 0.40, 0.46), "glove": Color(0.26, 0.24, 0.22), "metallic": 0.48, "roughness": 0.48}
 		"knight_plate":
 			return {"sleeve": Color(0.58, 0.62, 0.68), "glove": Color(0.48, 0.52, 0.58), "metallic": 0.78, "roughness": 0.34}
+		"dark_knight":
+			return {"sleeve": Color(0.18, 0.19, 0.22), "glove": Color(0.32, 0.12, 0.12), "metallic": 0.84, "roughness": 0.30}
 		"grove_aegis":
 			return {"sleeve": Color(0.76, 0.66, 0.36), "glove": Color(0.20, 0.24, 0.18), "metallic": 0.82, "roughness": 0.28}
 		_:

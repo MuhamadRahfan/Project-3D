@@ -14,7 +14,9 @@ const ARCHETYPES: Dictionary = {
 		"name": "Grove Goblin",
 		"model": "res://assets/enemies/fantasy-goblin.glb",
 		"anim": "res://assets/anim_generated/Goblin.res",
-		"weapon": "res://assets/weapons/dagger_A.gltf",
+		"weapon": "res://assets/weapons/pbr/wooden_handle_saber/wooden_handle_saber_1k.gltf",
+		"shield": "res://assets/weapons/pbr/skeleton_gear/Skeleton_Shield_Small_A.gltf",
+		"shield_scale": 0.68,
 		"hp": 58.0,
 		"speed": 4.4,
 		"damage": 13.0,
@@ -27,15 +29,15 @@ const ARCHETYPES: Dictionary = {
 	},
 	"goblin_raider": {
 		"name": "Goblin Marauder",
-		"model": "res://assets/enemies/fantasy-goblin.glb",
-		"anim": "res://assets/anim_generated/Goblin.res",
-		"weapon": "res://assets/weapons/axe_A.gltf",
+		"model": "res://assets/monsters/ultimate/Orc.gltf",
+		"anim": "",
+		"weapon": "",
 		"hp": 94.0,
 		"speed": 4.7,
 		"damage": 19.0,
 		"exp": 64,
 		"gold": 25,
-		"scale": 0.94,
+		"scale": 0.68,
 		"reach": 2.45,
 		"windup": 0.42,
 		"is_boss": false,
@@ -44,7 +46,9 @@ const ARCHETYPES: Dictionary = {
 		"name": "Risen Skeleton",
 		"model": "res://assets/enemies/Skeleton_Minion.glb",
 		"anim": "res://assets/anim_generated/Skeleton_Minion.res",
-		"weapon": "res://assets/weapons/dagger_A.gltf",
+		"weapon": "res://assets/weapons/pbr/skeleton_gear/Skeleton_Blade.gltf",
+		"shield": "res://assets/weapons/pbr/skeleton_gear/Skeleton_Shield_Small_A.gltf",
+		"shield_scale": 0.70,
 		"hp": 52.0,
 		"speed": 3.8,
 		"damage": 11.0,
@@ -59,7 +63,10 @@ const ARCHETYPES: Dictionary = {
 		"name": "Bone Vanguard",
 		"model": "res://assets/enemies/Skeleton_Warrior.glb",
 		"anim": "res://assets/anim_generated/Skeleton_Warrior.res",
-		"weapon": "res://assets/weapons/axe_A.gltf",
+		"weapon": "res://assets/weapons/pbr/medieval-longsword.glb",
+		"shield": "res://assets/weapons/pbr/skeleton_gear/Skeleton_Shield_Large_A.gltf",
+		"shield_scale": 0.80,
+		"armor_style": "knight",
 		"hp": 96.0,
 		"speed": 3.2,
 		"damage": 18.0,
@@ -70,11 +77,47 @@ const ARCHETYPES: Dictionary = {
 		"windup": 0.48,
 		"is_boss": false,
 	},
+	"dark_knight": {
+		"name": "Abyssal Dark Knight",
+		"model": "res://assets/enemies/Skeleton_Warrior.glb",
+		"anim": "res://assets/anim_generated/Skeleton_Warrior.res",
+		"weapon": "res://assets/weapons/pbr/cursed-claymore.glb",
+		"shield": "res://assets/weapons/pbr/fallen-black-knight-shield.glb",
+		"shield_scale": 0.72,
+		"armor_style": "dark_knight",
+		"hp": 155.0,
+		"speed": 3.6,
+		"damage": 24.0,
+		"exp": 110,
+		"gold": 48,
+		"scale": 1.24,
+		"reach": 2.85,
+		"windup": 0.46,
+		"is_boss": false,
+	},
+	"ancient_guardian": {
+		"name": "Ancient Guardian",
+		"model": "res://assets/enemies/Skeleton_Warrior.glb",
+		"anim": "res://assets/anim_generated/Skeleton_Warrior.res",
+		"weapon": "res://assets/weapons/pbr/dark-knight-halberd.glb",
+		"shield": "res://assets/weapons/pbr/knight-shield.glb",
+		"shield_scale": 0.74,
+		"armor_style": "ancient_guardian",
+		"hp": 165.0,
+		"speed": 3.3,
+		"damage": 25.0,
+		"exp": 120,
+		"gold": 52,
+		"scale": 1.28,
+		"reach": 3.00,
+		"windup": 0.50,
+		"is_boss": false,
+	},
 	"rogue": {
 		"name": "Crypt Stalker",
 		"model": "res://assets/enemies/Skeleton_Rogue.glb",
 		"anim": "res://assets/anim_generated/Skeleton_Rogue.res",
-		"weapon": "res://assets/weapons/dagger_B.gltf",
+		"weapon": "res://assets/weapons/pbr/ornate_medieval_dagger/ornate_medieval_dagger_1k.gltf",
 		"hp": 68.0,
 		"speed": 5.0,
 		"damage": 15.0,
@@ -119,7 +162,7 @@ const ARCHETYPES: Dictionary = {
 		"name": "Puglin Ravager",
 		"model": "res://assets/monsters/bestiary/Puglin.glb",
 		"anim": "res://assets/anim_generated/Puglin.res",
-		"weapon": "res://assets/weapons/hammer_A.gltf",
+		"weapon": "res://assets/weapons/pbr/ornate_war_hammer/ornate_war_hammer_1k.gltf",
 		"hp": 145.0,
 		"speed": 3.4,
 		"damage": 24.0,
@@ -130,17 +173,32 @@ const ARCHETYPES: Dictionary = {
 		"windup": 0.50,
 		"is_boss": false,
 	},
+	"abyssal_demon": {
+		"name": "Abyssal Demon",
+		"model": "res://assets/monsters/ultimate/Demon.gltf",
+		"anim": "",
+		"weapon": "",
+		"hp": 175.0,
+		"speed": 3.7,
+		"damage": 26.0,
+		"exp": 115,
+		"gold": 50,
+		"scale": 0.88,
+		"reach": 3.0,
+		"windup": 0.52,
+		"is_boss": false,
+	},
 	"hollow_sentinel": {
 		"name": "Hollow Sentinel — Crypt Warden",
-		"model": "res://assets/enemies/Skeleton_Warrior.glb",
-		"anim": "res://assets/anim_generated/Skeleton_Warrior.res",
-		"weapon": "res://assets/weapons/hammer_B.gltf",
+		"model": "res://assets/monsters/ultimate/BlueDemon.gltf",
+		"anim": "",
+		"weapon": "",
 		"hp": 320.0,
 		"speed": 3.5,
 		"damage": 24.0,
 		"exp": 260,
 		"gold": 140,
-		"scale": 1.52,
+		"scale": 0.96,
 		"reach": 3.2,
 		"windup": 0.65,
 		"is_boss": true,
@@ -150,6 +208,9 @@ const ARCHETYPES: Dictionary = {
 		"model": "res://assets/enemies/Skeleton_Mage.glb",
 		"anim": "res://assets/anim_generated/Skeleton_Mage.res",
 		"weapon": "res://assets/weapons/staff_B.gltf",
+		"shield": "res://assets/weapons/pbr/fallen-black-knight-shield.glb",
+		"shield_scale": 0.68,
+		"shield_offset": Vector3(0.0, -0.25, 0.0),
 		"hp": 520.0,
 		"speed": 3.3,
 		"damage": 28.0,
@@ -279,8 +340,9 @@ func _apply_mesh_lod_ranges() -> void:
 		_hp_label.visibility_range_end = _label_vis_range
 
 
-func _ensure_model(model_path: String, anim_path: String, weapon_path: String, scale_val: float) -> void:
-	if _model_root != null and _loaded_model_path == model_path:
+func _ensure_model(model_path: String, anim_path: String, weapon_path: String, scale_val: float, cfg: Dictionary = {}) -> void:
+	var cache_sig := archetype_id + "|" + model_path
+	if _model_root != null and _loaded_model_path == cache_sig:
 		_model_root.scale = Vector3.ONE * scale_val
 		_model_scale = scale_val
 		return
@@ -292,20 +354,21 @@ func _ensure_model(model_path: String, anim_path: String, weapon_path: String, s
 	_anim_tree = null
 	_action_anim_node = null
 	_model_scale = scale_val
-	_loaded_model_path = model_path
+	_loaded_model_path = cache_sig
 
-	if not ResourceLoader.exists(model_path):
+	const _CVH := preload("res://systems/character_visual_helper.gd")
+	const _WVH := preload("res://systems/weapon_visual_helper.gd")
+	_model_root = _CVH._load_scene_instance(model_path)
+	if _model_root == null:
 		return
-	var packed := load(model_path) as PackedScene
-	if packed == null:
-		return
-	_model_root = packed.instantiate() as Node3D
 	_model_root.scale = Vector3.ONE * scale_val
 	add_child(_model_root)
 
-	const _CVH := preload("res://systems/character_visual_helper.gd")
 	var skel := _find_skeleton(_model_root)
 	if skel != null and anim_path != "" and ResourceLoader.exists(anim_path):
+		var astyle := String(cfg.get("armor_style", ""))
+		if astyle != "":
+			_CVH.apply_elite_enemy_armor(_model_root, skel, astyle)
 		_anim_player = AnimationPlayer.new()
 		_anim_player.name = "SurvEnemyAnim"
 		_model_root.add_child(_anim_player)
@@ -315,15 +378,87 @@ func _ensure_model(model_path: String, anim_path: String, weapon_path: String, s
 			_anim_player.add_animation_library("", lib.duplicate(false))
 			_CVH.apply_loop_modes(_anim_player)
 			_build_enemy_animation_tree()
-		if weapon_path != "" and ResourceLoader.exists(weapon_path):
+		if weapon_path != "" and (ResourceLoader.exists(weapon_path) or FileAccess.file_exists(ProjectSettings.globalize_path(weapon_path))):
 			var hand := _CVH.create_hand_attachment(skel, true)
-			const _WVH := preload("res://systems/weapon_visual_helper.gd")
-			var wnode := _WVH.build_weapon_node(weapon_path, "", 3 if is_boss else 0, false, false)
+			var wnode := _WVH.build_weapon_node(weapon_path, "", 3 if (is_boss or astyle != "") else 0, false, false)
 			if hand != null and wnode != null:
 				hand.add_child(wnode)
+		var shield_path := String(cfg.get("shield", ""))
+		if shield_path != "" and (ResourceLoader.exists(shield_path) or FileAccess.file_exists(ProjectSettings.globalize_path(shield_path))):
+			var sh_attach := _CVH.create_shield_attachment(skel)
+			var snode := _WVH.build_shield_node(
+				shield_path,
+				float(cfg.get("shield_scale", 0.72)),
+				cfg.get("shield_offset", Vector3.ZERO) as Vector3,
+				cfg.get("shield_rot", Vector3.ZERO) as Vector3,
+				Color.WHITE
+			)
+			if sh_attach != null and snode != null:
+				sh_attach.add_child(snode)
+	elif anim_path == "":
+		_setup_embedded_animations()
 
 	_collect_meshes(_model_root, _meshes)
 	_apply_mesh_lod_ranges()
+
+
+func _setup_embedded_animations() -> void:
+	var embedded := _find_anim_player(_model_root)
+	if embedded == null:
+		return
+	_anim_player = embedded
+	var lib: AnimationLibrary = _anim_player.get_animation_library("") if _anim_player.has_animation_library("") else null
+	if lib == null:
+		var libs := _anim_player.get_animation_library_list()
+		if libs.is_empty():
+			return
+		lib = _anim_player.get_animation_library(libs[0])
+	if lib == null:
+		return
+
+	var alias_map: Dictionary = {
+		"Idle_A": ["Idle", "Stand"],
+		"Walking_A": ["Walk", "Idle"],
+		"Running_A": ["Run", "Walk"],
+		"Hit_A": ["HitReact", "Hit"],
+		"Death_A": ["Death", "Die"],
+		"Melee_1H_Attack_Chop": ["Weapon", "Punch", "Attack"],
+		"Melee_2H_Attack_Chop": ["Weapon", "Punch", "Attack"],
+		"Melee_2H_Attack_Spin": ["Punch", "Weapon", "Attack"],
+	}
+	for target_clip in alias_map.keys():
+		if _anim_player.has_animation(String(target_clip)):
+			continue
+		for src_name in alias_map[target_clip]:
+			if _anim_player.has_animation(String(src_name)):
+				var src_anim := _anim_player.get_animation(String(src_name))
+				if src_anim != null:
+					lib.add_animation(String(target_clip), src_anim.duplicate(false))
+					break
+
+	for cname in lib.get_animation_list():
+		var anim := lib.get_animation(cname)
+		if anim == null:
+			continue
+		var s := String(cname).to_lower()
+		if s.begins_with("idle") or s.begins_with("walk") or s.begins_with("run"):
+			anim.loop_mode = Animation.LOOP_LINEAR
+		else:
+			anim.loop_mode = Animation.LOOP_NONE
+
+	_build_enemy_animation_tree()
+
+
+func _find_anim_player(node: Node) -> AnimationPlayer:
+	if node == null:
+		return null
+	if node is AnimationPlayer:
+		return node as AnimationPlayer
+	for c in node.get_children():
+		var r := _find_anim_player(c)
+		if r != null:
+			return r
+	return null
 
 
 func _build_enemy_animation_tree() -> void:
@@ -399,7 +534,7 @@ func spawn_archetype(world_node: Node, pos: Vector3, p_archetype: String = "mini
 	gold_reward = roundi(float(cfg["gold"]) * (1.0 + float(enemy_level - 1) * 0.18))
 	var sc: float = float(cfg["scale"])
 
-	_ensure_model(String(cfg["model"]), String(cfg["anim"]), String(cfg["weapon"]), sc)
+	_ensure_model(String(cfg["model"]), String(cfg["anim"]), String(cfg["weapon"]), sc, cfg)
 	if _hp_label != null:
 		_hp_label.position.y = 2.15 * sc + 0.25
 		_refresh_overhead_label()
@@ -448,7 +583,8 @@ func deactivate() -> void:
 
 func get_lock_on_point() -> Vector3:
 	var base := global_position if is_inside_tree() else position
-	return base + Vector3(0.0, 1.08 * _model_scale, 0.0)
+	var lock_h := maxf(1.08 * _model_scale, 1.35) if _loaded_model_path.contains("monsters/ultimate/") else (1.08 * _model_scale)
+	return base + Vector3(0.0, lock_h, 0.0)
 
 
 func take_damage(amount: float, push_vel: Vector3) -> void:
@@ -510,7 +646,7 @@ func _is_goblin_type() -> bool:
 
 
 func _is_armored_type() -> bool:
-	return archetype_id in ["warrior", "hollow_sentinel", "necromancer_lord", "puglin_brute"]
+	return archetype_id in ["warrior", "dark_knight", "ancient_guardian", "hollow_sentinel", "necromancer_lord", "puglin_brute", "abyssal_demon"]
 
 
 func _play_sfx(sfx_name: String, vol_db: float = -4.0, pitch_var: float = 0.10) -> void:
@@ -691,7 +827,7 @@ func _physics_process(delta: float) -> void:
 		if _telegraph_mat != null:
 			if _is_aoe_windup:
 				_telegraph_mat.albedo_color = Color(0.76, 0.22, 0.98, 0.78)
-			elif is_boss or archetype_id in ["warrior", "goblin_raider", "puglin_brute"]:
+			elif is_boss or archetype_id in ["warrior", "dark_knight", "ancient_guardian", "goblin_raider", "puglin_brute", "abyssal_demon"]:
 				_telegraph_mat.albedo_color = Color(0.98, 0.28, 0.18, 0.74)
 			else:
 				_telegraph_mat.albedo_color = Color(0.98, 0.56, 0.18, 0.56)
@@ -707,8 +843,12 @@ func _pick_attack_clip() -> String:
 		"goblin":
 			candidates = ["Melee_Dualwield_Attack_Slice", "Melee_1H_Attack_Slice_Horizontal", "Melee_1H_Attack_Chop"]
 		"goblin_raider":
-			candidates = ["Melee_1H_Attack_Jump_Chop", "Melee_1H_Attack_Chop"]
-		"warrior", "hollow_sentinel":
+			candidates = ["Weapon", "Punch", "Melee_1H_Attack_Chop"]
+		"abyssal_demon":
+			candidates = ["Weapon", "Punch", "Melee_2H_Attack_Chop"]
+		"hollow_sentinel":
+			candidates = ["Punch", "Weapon", "Melee_2H_Attack_Spin" if _is_aoe_windup else "Melee_2H_Attack_Chop"]
+		"warrior", "dark_knight", "ancient_guardian":
 			candidates = ["Melee_2H_Attack_Spin" if _is_aoe_windup else "Melee_2H_Attack_Chop", "Melee_1H_Attack_Chop"]
 		"mage", "necromancer_lord":
 			candidates = ["Ranged_Magic_Spellcasting" if _is_aoe_windup else "Ranged_Magic_Shoot", "Melee_1H_Attack_Chop"]

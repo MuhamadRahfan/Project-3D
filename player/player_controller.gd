@@ -68,6 +68,7 @@ var _anim_tree: AnimationTree = null
 var _action_anim_node: AnimationNodeAnimation = null
 var _dodge_anim_node: AnimationNodeAnimation = null
 var _hand_r_attach: Node3D = null
+var _hand_l_attach: Node3D = null
 var _ground_ray: RayCast3D = null
 var _col_shape: CollisionShape3D = null
 
@@ -381,6 +382,7 @@ func _mount_character_model() -> void:
 		_character_root.queue_free()
 		_character_root = null
 	_hand_r_attach = null
+	_hand_l_attach = null
 	_anim_player = null
 	_anim_tree = null
 	_action_anim_node = null
@@ -428,7 +430,9 @@ func _mount_character_model() -> void:
 				_CVH.apply_loop_modes(_anim_player)
 				_build_animation_tree(vis)
 		_hand_r_attach = _CVH.create_hand_attachment(skel, true)
+		_hand_l_attach = _CVH.create_shield_attachment(skel)
 
+	_refresh_equipped_shield_visual()
 	camera_manager.bind_character_visual(_character_root)
 
 
@@ -446,6 +450,7 @@ func _refresh_character_armor_visual() -> void:
 		return
 	const _CVH := preload("res://systems/character_visual_helper.gd")
 	_CVH.apply_medieval_ubc_appearance(vis, skel, hero_id, armor_id)
+	_refresh_equipped_shield_visual()
 
 
 func _build_animation_tree(anim_host: Node3D) -> void:
@@ -638,6 +643,28 @@ func _refresh_equipped_weapon_visual() -> void:
 		if camera_manager != null:
 			camera_manager.set_fp_held_prop("")
 		loadout_changed.emit("Bare Hands", "")
+
+
+func _refresh_equipped_shield_visual() -> void:
+	if _hand_l_attach == null:
+		return
+	for ch in _hand_l_attach.get_children():
+		_hand_l_attach.remove_child(ch)
+		ch.queue_free()
+	var armor_id := rpg_equipment.equipped_armor_id if rpg_equipment != null else "adventurer_tunic"
+	const _WVH := preload("res://systems/weapon_visual_helper.gd")
+	var sspec: Dictionary = _WVH.get_armor_shield_spec(armor_id)
+	if sspec.is_empty():
+		return
+	var snode := _WVH.build_shield_node(
+		String(sspec.get("path", "")),
+		float(sspec.get("scale", 0.72)),
+		sspec.get("offset", Vector3.ZERO) as Vector3,
+		sspec.get("rot_deg", Vector3.ZERO) as Vector3,
+		sspec.get("tint", Color.WHITE) as Color
+	)
+	if snode != null:
+		_hand_l_attach.add_child(snode)
 
 
 func swap_weapon() -> void:

@@ -1,0 +1,7 @@
+CC0 1.0 Universal (Public Domain) Equipment & Weapons Sources:
+1. Poly Haven (CC0 1.0): antique_estoc, kite_shield, ornate_war_hammer, ornate_medieval_dagger, wooden_handle_saber
+   URLs: https://polyhaven.com/a/antique_estoc , https://polyhaven.com/a/kite_shield , https://polyhaven.com/a/ornate_war_hammer , https://polyhaven.com/a/ornate_medieval_dagger , https://polyhaven.com/a/wooden_handle_saber
+2. Stuffin3D (CC0 1.0): medieval-longsword, cursed-claymore, runic-fantasy-sword, dark-knight-halberd, viking-round-shield, knight-shield, fallen-black-knight-shield
+   URL: https://stuffin3d.com/license
+3. KayKit Character Pack Skeletons 1.0 (CC0 1.0): Skeleton_Shield_Large_A, Skeleton_Shield_Small_A, Skeleton_Blade
+   URL: https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0

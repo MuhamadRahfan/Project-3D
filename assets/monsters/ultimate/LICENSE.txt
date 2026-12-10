@@ -1,0 +1,11 @@
+Asset Pack: Quaternius — Ultimate Monsters Pack (Orc, Demon, BlueDemon)
+Author: Quaternius (Tomas Laulhe)
+Official Source: https://quaternius.com/packs/ultimatemonsters.html
+glTF 2.0 Export Mirror: https://github.com/511action/descent-3d-assets (commit 97316ae)
+License: CC0 1.0 Universal (Public Domain Dedication)
+License URL: https://creativecommons.org/publicdomain/zero/1.0/
+
+Included Files:
+- Orc.gltf (7,344 triangles, 43-bone rig, 1024x1024 embedded Atlas_Monsters PNG, 14 animations)
+- Demon.gltf (6,712 triangles, 43-bone rig, 1024x1024 embedded Atlas_Monsters PNG, 14 animations)
+- BlueDemon.gltf (5,800 triangles, 43-bone rig, 1024x1024 embedded Atlas_Monsters PNG, 14 animations)

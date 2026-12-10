@@ -16,7 +16,7 @@ const DUNGEON_CATALOG: Dictionary = {
 		"portal_xz": Vector2(46.0, -24.0),
 		"boss_id": "hollow_sentinel",
 		"boss_level": 3,
-		"guardian_types": ["imp_fiend", "warrior"],
+		"guardian_types": ["ancient_guardian", "warrior"],
 		"accent": Color(0.32, 0.86, 1.0),
 	},
 	"blighted_sanctum": {
@@ -26,7 +26,7 @@ const DUNGEON_CATALOG: Dictionary = {
 		"portal_xz": Vector2(-46.0, -44.0),
 		"boss_id": "necromancer_lord",
 		"boss_level": 6,
-		"guardian_types": ["puglin_brute", "mage"],
+		"guardian_types": ["dark_knight", "abyssal_demon"],
 		"accent": Color(0.84, 0.30, 1.0),
 	},
 }

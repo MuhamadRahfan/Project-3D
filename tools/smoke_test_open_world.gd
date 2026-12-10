@@ -1009,6 +1009,99 @@ func _initialize() -> void:
 	else:
 		print("[OK] Performance Optimization (Low/Medium/High/PC, LOD/Shadow/Entity Culling, MultiMesh VFX) & Realistic Medieval Sword PBR Upgrade verified.")
 
+	# 18. Ultimate Monsters & Boss GLTF Integration Test (Orc Marauder, Abyssal Demon, Hollow Sentinel BlueDemon)
+	var ult_ok := true
+	for ult_arch in ["goblin_raider", "abyssal_demon", "hollow_sentinel"]:
+		var ue := SurvivalEnemy.new()
+		root.add_child(ue)
+		var u_defeated: Array[bool] = [false]
+		ue.defeated.connect(func(_e: SurvivalEnemy, _p: Vector3): u_defeated[0] = true)
+		ue.spawn_archetype(null, Vector3(20.0, 5.0, 20.0), ult_arch, 4, ult_arch == "hollow_sentinel")
+		var usk := ue._find_skeleton(ue._model_root)
+		var uap := ue._anim_player
+		var u_clips_ok: bool = (
+			uap != null
+			and uap.has_animation("Idle_A")
+			and uap.has_animation("Walking_A")
+			and uap.has_animation("Running_A")
+			and uap.has_animation("Hit_A")
+			and uap.has_animation("Death_A")
+			and (uap.has_animation("Weapon") or uap.has_animation("Punch"))
+		)
+		var u_tree_ok: bool = (ue._anim_tree != null and ue._anim_tree.active)
+		var u_lock_ok: bool = (ue.get_lock_on_point().y > ue.global_position.y + 0.8)
+		var uhp_0: float = ue.hp
+		ue.take_damage(30.0, Vector3.ZERO)
+		var udmg_ok: bool = ue.hp < uhp_0
+		ue.take_damage(ue.max_hp + 100.0, Vector3.ZERO)
+		if not (usk != null and usk.get_bone_count() >= 20 and u_clips_ok and u_tree_ok and u_lock_ok and udmg_ok and u_defeated[0]):
+			push_error("Ultimate Monster integration FAILED for %s! sk=%s clips=%s tree=%s lock=%s dmg=%s def=%s" % [
+				ult_arch, str(usk != null), str(u_clips_ok), str(u_tree_ok), str(u_lock_ok), str(udmg_ok), str(u_defeated[0])
+			])
+			ult_ok = false
+		ue.queue_free()
+	if ult_ok:
+		print("[OK] Ultimate Monsters & Boss Integration (Orc.gltf, Demon.gltf, BlueDemon.gltf + embedded AnimationTree & combat/loot) verified.")
+	else:
+		ok = false
+
+	# 19. Medieval Armor, Shield & PBR Weapons Integration Check
+	const _WVH_E := preload("res://systems/weapon_visual_helper.gd")
+	const _CVH_E := preload("res://systems/character_visual_helper.gd")
+	var eq_ok := true
+	for wid_e in ["sword_B", "sword_C", "sword_D", "sword_E", "hammer_A", "dagger_B", "halberd"]:
+		var mp_e := String((RPGEquipment.WEAPON_CATALOG[wid_e] as Dictionary).get("model_path", ""))
+		var wn_e := _WVH_E.build_weapon_node(mp_e, wid_e, 3, false, false)
+		if wn_e == null or wn_e.get_child_count() == 0:
+			push_error("Failed building PBR weapon visual in CI: " + wid_e)
+			eq_ok = false
+		elif wid_e == "dagger_B" and wn_e.find_child("*scabbard*", true, false) != null:
+			push_error("dagger_B still contains floating scabbard child!")
+			eq_ok = false
+		if wn_e != null:
+			wn_e.free()
+	for aid_e in ["leather_jerkin", "ironbark_mail", "knight_plate", "dark_knight", "grove_aegis"]:
+		var sspec := _WVH_E.get_armor_shield_spec(aid_e)
+		var snode := _WVH_E.build_shield_node(
+			String(sspec.get("path", "")),
+			float(sspec.get("scale", 0.72)),
+			sspec.get("offset", Vector3.ZERO) as Vector3,
+			sspec.get("rot_deg", Vector3.ZERO) as Vector3,
+			sspec.get("tint", Color.WHITE) as Color
+		)
+		if snode == null:
+			push_error("Failed building armor shield visual for: " + aid_e)
+			eq_ok = false
+		else:
+			snode.free()
+	for aid_p in ["knight_plate", "dark_knight", "grove_aegis"]:
+		player.rpg_equipment.grant_armor(aid_p, true)
+		player.equip_rpg_armor(aid_p)
+		if player._hand_l_attach == null or player._hand_l_attach.get_child_count() == 0:
+			push_error("Player %s did not mount off-hand shield!" % aid_p)
+			eq_ok = false
+		for req_part in ["Outfit_Armor_Chainmail_Undersuit", "Outfit_Armor_Chestplate", "Outfit_Armor_Pauldrons_LR", "Outfit_Armor_Arms_Gauntlets", "Outfit_Armor_Thighs_Knees", "Outfit_Armor_Greaves_Sabatons"]:
+			if player.find_child(req_part, true, false) == null:
+				push_error("Player %s missing armor part: %s" % [aid_p, req_part])
+				eq_ok = false
+	for ear_id in ["warrior", "dark_knight", "ancient_guardian"]:
+		var w_sk := SurvivalEnemy.new()
+		root.add_child(w_sk)
+		w_sk.spawn_archetype(null, Vector3(12.0, 4.0, 12.0), ear_id, 3, false)
+		var sk_sh := w_sk.find_child("ShieldSlotAttach", true, false)
+		if sk_sh == null or sk_sh.get_child_count() == 0:
+			push_error("%s did not mount off-hand shield!" % ear_id)
+			eq_ok = false
+		for ep_name in ["Elite_Knight_Body", "Elite_Knight_ArmLeft", "Elite_Knight_ArmRight", "Elite_Knight_LegLeft", "Elite_Knight_LegRight", "Elite_Knight_Cape"]:
+			if w_sk.find_child(ep_name, true, false) == null:
+				push_error("%s missing elite armor part: %s" % [ear_id, ep_name])
+				eq_ok = false
+		w_sk.queue_free()
+	if not eq_ok:
+		ok = false
+	else:
+		print("[OK] Full-Body Medieval Armors, Elite Armor Variations, Helms, Shields & PBR Weapons verified.")
+
 	cm.unload_all_chunks()
 	print("=== Smoke Test Complete (ok=%s) ===" % str(ok))
 	quit(0 if ok else 1)
