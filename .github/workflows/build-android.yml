@@ -122,6 +122,10 @@ jobs:
         run: |
           godot --headless --path . --script res://tools/test_terrain_integrity.gd
 
+      - name: Run Jump System regression test
+        run: |
+          godot --headless --path . --script res://tools/test_jump_system.gd
+
       - name: Run Open World Survival headless smoke test
         run: |
           godot --headless --path . --script res://tools/smoke_test_open_world.gd

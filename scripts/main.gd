@@ -85,6 +85,7 @@ func _connect_signals() -> void:
 	_hud.lock_on_pressed.connect(p.toggle_lock_on)
 	_hud.interact_pressed.connect(p.trigger_interact)
 	_hud.jump_pressed.connect(p.trigger_jump)
+	_hud.jump_held_changed.connect(p.set_mobile_jump_held)
 	_hud.sprint_held_changed.connect(p.set_mobile_sprint_held)
 	_hud.touch_look_dragged.connect(cam.apply_touch_look)
 	_hud.camera_toggle_pressed.connect(func():

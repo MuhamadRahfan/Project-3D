@@ -11,11 +11,19 @@ signal sprint_state_changed(active: bool)
 signal rpg_state_changed(level: int, cur_exp: int, next_exp: int, gold: int, potions: int, sp: int, essence: int)
 signal skill_cooldowns_changed(cd1: float, max1: float, cd2: float, max2: float, cd3: float, max3: float)
 signal lock_on_changed(target_name: String, locked: bool)
+signal jumped
+signal jump_landed
 
 const GRAVITY := 22.0
 const WALK_SPEED := 6.0
 const SPRINT_SPEED := 9.2
 const JUMP_VELOCITY := 8.2
+const JUMP_STAMINA_COST := 8.0
+const JUMP_COYOTE_TIME := 0.12
+const JUMP_BUFFER_TIME := 0.15
+const JUMP_MIN_AIR_TIME := 0.08
+const JUMP_MAX_LOCK_TIME := 6.0
+const FLOOR_SNAP_LENGTH := 0.3
 
 const ITEM_CATALOG: Dictionary = {
 	"potion": {
@@ -92,6 +100,14 @@ var _step_timer: float = 0.0
 var _blend_loco: Vector2 = Vector2.ZERO
 var _air_blend: float = 0.0
 var _was_grounded: bool = true
+var _jump_buffer: float = 0.0
+var _jump_airborne: bool = false  # true from jump start until landing is confirmed (jump locked)
+var _jump_air_time: float = 0.0
+var _jump_vy: float = 0.0  # ballistic jump vertical speed (immune to slope sliding)
+var _jump_latched: bool = false  # jump press not yet released -> ignore further presses
+var jump_held_mobile: bool = false
+var _coyote_timer: float = 0.0
+var _swim_jump_timer: float = 0.0
 var _was_in_water: bool = false
 var _air_fall_speed: float = 0.0
 var _current_anim: String = ""
@@ -109,6 +125,10 @@ func ensure_ready() -> void:
 	collision_layer = 1
 	collision_mask = 2 | 4 | 8
 	floor_max_angle = deg_to_rad(52.0)
+	floor_snap_length = FLOOR_SNAP_LENGTH
+	floor_stop_on_slope = true
+	floor_constant_speed = true
+	floor_block_on_wall = true
 
 	ensure_rpg_initialized()
 
@@ -364,6 +384,14 @@ func setup_player(world_node: Node, saved_data: Dictionary) -> void:
 		position = pos
 	velocity = Vector3.ZERO
 	_roll_timer = 0.0
+	_jump_buffer = 0.0
+	_jump_airborne = false
+	_jump_air_time = 0.0
+	_jump_vy = 0.0
+	_jump_latched = false
+	jump_held_mobile = false
+	_coyote_timer = 0.0
+	_swim_jump_timer = 0.0
 	_stamina_regen_delay = 0.0
 	_active_attack.clear()
 	clear_lock_on()
@@ -708,7 +736,14 @@ func _physics_process(delta: float) -> void:
 
 	_validate_lock_on()
 
-	is_grounded = is_on_floor() or (_ground_ray != null and _ground_ray.is_colliding())
+	_jump_buffer = maxf(0.0, _jump_buffer - delta)
+	_swim_jump_timer = maxf(0.0, _swim_jump_timer - delta)
+	_coyote_timer = maxf(0.0, _coyote_timer - delta)
+	_update_jump_input_latch()
+	is_grounded = _compute_grounded()
+	if is_on_floor() and not _jump_airborne:
+		_coyote_timer = JUMP_COYOTE_TIME
+	_try_consume_jump()
 	var sea_y: float = float(_world_ref.get_sea_level())
 	var water_depth: float = sea_y - global_position.y
 	is_in_water = water_depth > 0.12
@@ -779,15 +814,22 @@ func _physics_process(delta: float) -> void:
 	velocity.x = move_dir.x * spd * move_scale + _dash_vel.x
 	velocity.z = move_dir.z * spd * move_scale + _dash_vel.z
 
-	if is_swimming:
+	_tick_jump_state(delta)
+	# Floor snap must never glue a character that is still rising from a jump back to the slope.
+	floor_snap_length = 0.0 if (_jump_airborne and _jump_vy > 0.0) else FLOOR_SNAP_LENGTH
+
+	if is_swimming and _swim_jump_timer <= 0.0 and (not _jump_airborne or _jump_vy <= 0.0):
 		var target_swim_y := sea_y - 0.98
 		var buoy := clampf((target_swim_y - global_position.y) * 9.0, -3.5, 6.5)
 		velocity.y = lerpf(velocity.y, buoy, minf(1.0, delta * 6.5))
 		_air_fall_speed = 0.0
-	elif not is_on_floor():
+	elif _jump_airborne or not is_on_floor():
 		velocity.y -= GRAVITY * delta
 		_air_fall_speed = maxf(_air_fall_speed, -velocity.y)
-	elif velocity.y < 0.0:
+	else:
+		# Grounded (incl. slopes): drop the +velocity.y that move_and_slide() leaves after projecting
+		# onto an upward slope, otherwise we leave the ground at crests ("floating") and
+		# floor snap is skipped because the velocity faces up.
 		velocity.y = -0.2
 
 	if global_position.y < -16.0:
@@ -805,7 +847,13 @@ func _physics_process(delta: float) -> void:
 	water_ripple_strength = lerpf(water_ripple_strength, target_ripple, minf(1.0, delta * 5.0))
 
 	# Touchdown detection
-	var now_grounded := is_on_floor() or (_ground_ray != null and _ground_ray.is_colliding())
+	_try_confirm_landing()
+	var now_grounded := _compute_grounded()
+	is_grounded = now_grounded
+	if is_on_floor() and not _jump_airborne:
+		_coyote_timer = JUMP_COYOTE_TIME
+	if _try_consume_jump():
+		now_grounded = false
 	if now_grounded and not _was_grounded and _air_fall_speed > 3.5:
 		camera_manager.trigger_land_dip(clampf(_air_fall_speed * 0.018, 0.08, 0.24))
 		if is_in_water:
@@ -907,19 +955,115 @@ func _update_locomotion_animation(delta: float, grounded: bool, is_moving: bool,
 		_play_anim("Idle_A", false, 0.20)
 
 
+## Jump PRESS edge (keyboard / touch). One physical press produces at most one jump request:
+## a press whose button has not been released yet is ignored (no hold-to-spam).
 func trigger_jump() -> void:
 	if _is_dead:
 		return
 	if is_inside_tree() and get_tree().paused:
 		return
-	if (is_grounded or is_swimming) and stamina >= 8.0:
-		velocity.y = JUMP_VELOCITY * (0.82 if is_swimming else 1.0)
-		stamina = maxf(0.0, stamina - 8.0)
-		_action_anim_lock = 0.18
-		_play_anim("Jump_Start", true, 0.06, 1.15)
-		_play_sfx("dodge", -6.0, 0.10)
-		if _world_ref != null and _world_ref.has_method("spawn_step_vfx"):
-			_world_ref.spawn_step_vfx(global_position, is_in_water or is_swimming)
+	if _jump_latched:
+		return
+	_jump_latched = true
+	# Short buffer so a press just before touchdown still counts (consumed at most once).
+	_jump_buffer = JUMP_BUFFER_TIME
+	_try_consume_jump()
+
+
+## Keyboard release re-arms the next jump press (unless the touch button is still held).
+func _input(event: InputEvent) -> void:
+	if _jump_latched and not jump_held_mobile and event.is_action_released("jump"):
+		_jump_latched = false
+
+
+## Mobile JUMP button hold state (held_changed). Releasing re-arms the next press.
+func set_mobile_jump_held(held: bool) -> void:
+	if _is_dead or (is_inside_tree() and get_tree().paused):
+		jump_held_mobile = false
+		return
+	jump_held_mobile = held
+	if not held:
+		_jump_latched = false
+
+
+## Re-arms the jump press latch once no jump source (keyboard or touch) is physically held.
+## Polling covers releases swallowed while paused / in menus.
+func _update_jump_input_latch() -> void:
+	if not _jump_latched:
+		return
+	var key_held := InputMap.has_action("jump") and Input.is_action_pressed("jump")
+	if not (key_held or jump_held_mobile):
+		_jump_latched = false
+
+
+func _try_consume_jump() -> bool:
+	if _jump_buffer <= 0.0 or _is_dead:
+		return false
+	# Once a jump starts, jumping stays locked until landing is confirmed.
+	if _jump_airborne or _roll_timer > 0.0:
+		return false
+	if stamina < JUMP_STAMINA_COST:
+		return false
+	# Real floor contact (is_on_floor() already respects floor_max_angle) or a short
+	# coyote window after walking off a ledge. The ground ray is NOT a jump source.
+	var can_ground_jump := is_on_floor() or _coyote_timer > 0.0
+	if not (can_ground_jump or is_swimming):
+		return false
+	_jump_buffer = 0.0
+	_coyote_timer = 0.0
+	_jump_airborne = true
+	_jump_air_time = 0.0
+	var swim_jump := is_swimming and not is_on_floor()
+	_swim_jump_timer = 0.28 if swim_jump else 0.0
+	_jump_vy = JUMP_VELOCITY * (0.82 if swim_jump else 1.0)
+	velocity.y = _jump_vy
+	floor_snap_length = 0.0
+	is_grounded = false
+	_was_grounded = false
+	_air_fall_speed = 0.0
+	stamina = maxf(0.0, stamina - JUMP_STAMINA_COST)
+	_stamina_regen_delay = maxf(_stamina_regen_delay, 0.35)
+	_action_anim_lock = 0.18
+	_play_anim("Jump_Start", true, 0.06, 1.15)
+	_play_sfx("dodge", -6.0, 0.10)
+	if _world_ref != null and _world_ref.has_method("spawn_step_vfx"):
+		_world_ref.spawn_step_vfx(global_position, is_in_water or swim_jump)
+	jumped.emit()
+	return true
+
+
+## Advances the ballistic jump clock. `_jump_vy` is the jump's own vertical speed (gravity only);
+## unlike `velocity.y` it is NOT rewritten by move_and_slide() sliding along slopes, so a slope
+## contact while still rising can never be mistaken for a landing.
+func _tick_jump_state(delta: float) -> void:
+	if not _jump_airborne:
+		return
+	_jump_air_time += delta
+	_jump_vy -= GRAVITY * delta
+
+
+## Called right after move_and_slide(): unlocks jumping only once the character has passed the
+## apex of the jump and truly touches the floor (or water surface when swimming).
+func _try_confirm_landing() -> void:
+	if not _jump_airborne:
+		return
+	if _jump_air_time < JUMP_MIN_AIR_TIME or _jump_vy > 0.0:
+		return
+	if is_on_floor() or (is_swimming and _swim_jump_timer <= 0.0) or _jump_air_time > JUMP_MAX_LOCK_TIME:
+		_jump_airborne = false
+		_jump_vy = 0.0
+		_jump_air_time = 0.0
+		jump_landed.emit()
+
+
+## Ground check for animation / landing FX. Jump eligibility uses is_on_floor() directly.
+## While a jump is in flight the character is never considered grounded.
+func _compute_grounded() -> bool:
+	if _jump_airborne:
+		return false
+	if is_on_floor():
+		return true
+	return _ground_ray != null and _ground_ray.is_colliding() and velocity.y <= 0.1
 
 
 func trigger_manual_attack() -> void:

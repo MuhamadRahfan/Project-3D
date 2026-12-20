@@ -4,6 +4,7 @@ extends CanvasLayer
 signal attack_pressed
 signal interact_pressed
 signal jump_pressed
+signal jump_held_changed(is_held: bool)
 signal sprint_held_changed(is_held: bool)
 signal touch_look_dragged(relative_delta: Vector2)
 signal camera_toggle_pressed
@@ -415,6 +416,7 @@ func _build_hud() -> void:
 
 	_jump_btn = _create_touch_button("jump", "JUMP", "jump", MenuTheme.BORDER_GOLD, 76.0)
 	_jump_btn.pressed.connect(func(): jump_pressed.emit())
+	_jump_btn.held_changed.connect(func(held: bool): jump_held_changed.emit(held))
 
 	_interact_btn = _create_touch_button("interact", "USE", "interact", MenuTheme.TEXT_TITLE, 74.0)
 	_interact_btn.pressed.connect(func(): interact_pressed.emit())
