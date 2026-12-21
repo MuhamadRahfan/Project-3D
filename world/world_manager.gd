@@ -10,7 +10,7 @@ signal boss_hp_changed(boss_name: String, cur_hp: float, max_hp: float, phase: i
 
 const MAX_SURVIVAL_ENEMIES := 6
 const SANCTUARY_CENTER := Vector2(16.0, 16.0)
-const SANCTUARY_SAFE_RADIUS := 20.0
+const SANCTUARY_SAFE_RADIUS := 26.0
 
 const WAYSTONE_CATALOG: Dictionary = {
 	"sanctuary": {"id": "sanctuary", "name": "Sanctuary Hearth", "xz": Vector2(16.0, 10.5)},
@@ -38,7 +38,13 @@ var _sanctuary_root: Node3D = null
 var _waystones_root: Node3D = null
 var _waystone_nodes: Dictionary = {} # wid -> {"node": Node3D, "pos": Vector3, "label": Label3D, "mat": StandardMaterial3D}
 var _npcs: Array[RPGNPC] = []
+var _doors: Array = []
+var _stations: Array = []
+var _building_footprints: Array = []
+var _enterable_buildings: Array = []
+var _decorative_buildings: Array = []
 var _current_biome_id: int = -1
+var _current_zone_id: String = ""
 var _enemy_pool: Array[SurvivalEnemy] = []
 var _threat_spawn_timer: float = 4.0
 var _rng := RandomNumberGenerator.new()
@@ -256,9 +262,14 @@ func _build_sanctuary_hub() -> void:
 		ch.queue_free()
 	_npcs.clear()
 
-	# Build Medieval Dark Fantasy Village, Tavern, Smithy, Gatehouses, Watchtowers, Castle Keep, Ruins & Stone Bridges
+	# Build Medieval Dark Fantasy Village, Functional Enterable Houses, Smithy, Trading Post & Regional Landmarks
 	const _MB := preload("res://world/medieval_builder.gd")
-	_MB.build_sanctuary_village(_sanctuary_root, self, performance_manager)
+	var reg: Dictionary = _MB.build_sanctuary_village(_sanctuary_root, self, performance_manager)
+	_doors = reg.get("doors", []) as Array
+	_stations = reg.get("stations", []) as Array
+	_building_footprints = reg.get("footprints", []) as Array
+	_enterable_buildings = reg.get("enterable", []) as Array
+	_decorative_buildings = reg.get("decorative", []) as Array
 
 	var npc_specs: Array[Dictionary] = [
 		{
@@ -290,6 +301,26 @@ func _build_sanctuary_hub() -> void:
 			"anim": "res://assets/anim_generated/UBC_Female.res",
 			"weapon": "res://assets/weapons/bow_A_withString.gltf",
 			"accent": Color(0.36, 0.88, 0.64),
+		},
+		{
+			"id": "merchant_maren",
+			"name": "Merchant Maren",
+			"role": "Trade & Supplies",
+			"xz": Vector2(20.6, 23.4),
+			"model": "res://assets/characters/ubc/Superhero_Female_FullBody.gltf",
+			"anim": "res://assets/anim_generated/UBC_Female.res",
+			"weapon": "res://assets/weapons/wand_A.gltf",
+			"accent": Color(0.96, 0.78, 0.30),
+		},
+		{
+			"id": "innkeeper_bramble",
+			"name": "Innkeeper Bramble",
+			"role": "Hearthstone Inn",
+			"xz": Vector2(8.8, 15.0),
+			"model": "res://assets/characters/ubc/Superhero_Male_FullBody.gltf",
+			"anim": "res://assets/anim_generated/UBC_Male.res",
+			"weapon": "res://assets/weapons/staff_B.gltf",
+			"accent": Color(0.98, 0.68, 0.38),
 		},
 	]
 
@@ -492,6 +523,19 @@ func _process(delta: float) -> void:
 			if quest_system != null:
 				quest_system.on_biome_discovered()
 
+	if not in_dungeon:
+		var zid := biome_manager.get_world_zone_id(ppos.x, ppos.z)
+		if zid != _current_zone_id:
+			_current_zone_id = zid
+			var zname := biome_manager.get_world_zone_name(ppos.x, ppos.z)
+			if save_system != null and zid != "wild_frontier":
+				if not save_system.progress_data.has("zones_discovered"):
+					save_system.progress_data["zones_discovered"] = []
+				var zlist: Array = save_system.progress_data["zones_discovered"] as Array
+				if not zlist.has(zid):
+					zlist.append(zid)
+					toast_message.emit("Discovered Region: " + zname)
+
 	environment_manager.update_environment(delta, ppos, cur_biome)
 
 	var wm := environment_manager.weather_manager
@@ -527,8 +571,28 @@ func _process(delta: float) -> void:
 			dungeon_manager.update_overworld_encounters(ppos)
 
 
+func _is_valid_spawn_point(sx: float, sz: float) -> bool:
+	var p2 := Vector2(sx, sz)
+	if p2.distance_to(SANCTUARY_CENTER) < SANCTUARY_SAFE_RADIUS + 4.0:
+		return false
+	for fp_v in _building_footprints:
+		var fp: Dictionary = fp_v as Dictionary
+		if p2.distance_to(fp["pos"] as Vector2) < float(fp["radius"]) + 2.0:
+			return false
+	var sy := sample_ground_height(sx, sz)
+	if sy < terrain_config.sea_level + 0.35:
+		return false
+	# Reject unwalkable cliffs/steep faces so enemies never spawn out of reach
+	var hx := sample_ground_height(sx + 1.0, sz)
+	var hz := sample_ground_height(sx, sz + 1.0)
+	var n := Vector3(sy - hx, 1.0, sy - hz).normalized()
+	if (1.0 - n.y) > 0.30:
+		return false
+	return true
+
+
 func _update_rpg_monster_spawns(delta: float, ppos: Vector3, cur_biome: BiomeData) -> void:
-	# Sanctuary Village stays peaceful; outside Sanctuary, dark fantasy monsters & Bestiary fiends roam!
+	# Sanctuary Village stays peaceful; outside Sanctuary, zone-appropriate monsters roam!
 	if is_in_sanctuary(ppos):
 		return
 	_threat_spawn_timer -= delta
@@ -544,24 +608,39 @@ func _update_rpg_monster_spawns(delta: float, ppos: Vector3, cur_biome: BiomeDat
 	if slot == null:
 		return
 
-	var ang := _rng.randf() * TAU
-	var dist := _rng.randf_range(16.0, 26.0)
-	var sx := ppos.x + cos(ang) * dist
-	var sz := ppos.z + sin(ang) * dist
-	if Vector2(sx, sz).distance_to(SANCTUARY_CENTER) < SANCTUARY_SAFE_RADIUS + 4.0:
+	var sx := 0.0
+	var sz := 0.0
+	var found := false
+	for _attempt in 6:
+		var ang := _rng.randf() * TAU
+		var dist := _rng.randf_range(16.0, 26.0)
+		sx = ppos.x + cos(ang) * dist
+		sz = ppos.z + sin(ang) * dist
+		if _is_valid_spawn_point(sx, sz):
+			found = true
+			break
+	if not found:
 		return
 	var sy := sample_ground_height(sx, sz)
-	if sy < terrain_config.sea_level + 0.3:
-		return
 
-	# Scale monster archetype & level by distance from Sanctuary and biome
+	# Scale monster archetype & level by world zone, biome, and distance from Sanctuary
 	var dist_from_home := Vector2(sx, sz).distance_to(SANCTUARY_CENTER)
+	var zone_id := biome_manager.get_world_zone_id(sx, sz)
 	var enemy_lvl := clampi(1 + int(dist_from_home / 42.0), 1, 10)
 	var arch := "goblin"
-	if cur_biome.biome_id == BiomeData.BiomeId.ABANDONED_AREA or cur_biome.biome_id == BiomeData.BiomeId.CAVE:
-		var pool: Array[String] = ["imp_fiend", "puglin_brute", "goblin_raider", "warrior", "dark_knight", "ancient_guardian", "mage", "rogue", "abyssal_demon"]
-		arch = pool[_rng.randi_range(0, pool.size() - 1)]
-		enemy_lvl = maxi(enemy_lvl, 3)
+
+	if zone_id == "cragpeak_highlands":
+		var pool_crag: Array[String] = ["puglin_brute", "dark_knight", "ancient_guardian", "warrior", "abyssal_demon"]
+		arch = pool_crag[_rng.randi_range(0, pool_crag.size() - 1)]
+		enemy_lvl = clampi(maxi(enemy_lvl, 4), 4, 8)
+	elif zone_id == "ruined_settlement" or cur_biome.biome_id == BiomeData.BiomeId.ABANDONED_AREA or cur_biome.biome_id == BiomeData.BiomeId.CAVE:
+		var pool_ruin: Array[String] = ["warrior", "mage", "ancient_guardian", "imp_fiend", "puglin_brute", "dark_knight"]
+		arch = pool_ruin[_rng.randi_range(0, pool_ruin.size() - 1)]
+		enemy_lvl = clampi(maxi(enemy_lvl, 3), 3, 6)
+	elif zone_id == "ancient_forest":
+		var pool_for: Array[String] = ["goblin", "goblin_raider", "imp_fiend", "rogue", "minion"]
+		arch = pool_for[_rng.randi_range(0, pool_for.size() - 1)]
+		enemy_lvl = clampi(enemy_lvl, 1, 4)
 	elif dist_from_home > 55.0:
 		var pool2: Array[String] = ["goblin", "goblin_raider", "imp_fiend", "puglin_brute", "warrior", "dark_knight", "ancient_guardian", "rogue", "mage", "abyssal_demon"]
 		arch = pool2[_rng.randi_range(0, pool2.size() - 1)]
@@ -638,19 +717,55 @@ func try_player_interact(p: PlayerController) -> String:
 			dungeon_manager.enter_dungeon(portal_hit, p)
 			return ""
 
-	# 2. Check Sanctuary NPCs (Story, Forge, Side Quests)
+	# 2 & 3. Compare nearest Interactive Door (within 2.3m) vs nearest Sanctuary NPC (within 4.2m)
+	# so a door never hijacks an interaction when the player is standing closer to an NPC.
+	var nearest_door: Node3D = null
+	var best_door_d := 2.3
+	for d_v in _doors:
+		var door := d_v as Node3D
+		if door == null or not is_instance_valid(door):
+			continue
+		var dpos: Vector3 = door.global_position if door.is_inside_tree() else door.position
+		var dist := p.global_position.distance_to(dpos)
+		if dist < minf(best_door_d, float(door.get("interact_radius"))):
+			best_door_d = dist
+			nearest_door = door
+
 	var nearest_npc: RPGNPC = null
-	var best_d := 4.4
+	var best_npc_d := 4.2
 	for npc in _npcs:
 		var d := p.global_position.distance_to(npc.global_position)
-		if d < best_d:
-			best_d = d
+		if d < best_npc_d:
+			best_npc_d = d
 			nearest_npc = npc
+
+	if nearest_door != null and (nearest_npc == null or best_door_d < best_npc_d):
+		var opened: bool = bool(nearest_door.call("toggle"))
+		var am_d := _get_audio_manager()
+		if am_d != null and am_d.has_method("play_sfx"):
+			am_d.call("play_sfx", "click", -3.0, 0.08)
+		return "%s %s" % ["Opened" if opened else "Closed", String(nearest_door.get("door_label"))]
+
 	if nearest_npc != null:
 		npc_interaction_requested.emit(nearest_npc.npc_id)
 		return ""
 
-	# 3. Waystone Checkpoint Network (Activate, Rest, Flask Refill, Respawn Anchor & Save)
+	# 4. Check Functional Building Stations (Inn Rest, Forge Anvil, Merchant Counter, Lore Tome, Loot Chests)
+	var nearest_st: Node3D = null
+	var best_st_d := 3.5
+	for st_v in _stations:
+		var st := st_v as Node3D
+		if st == null or not is_instance_valid(st):
+			continue
+		var spos: Vector3 = st.global_position if st.is_inside_tree() else st.position
+		var dist := p.global_position.distance_to(spos)
+		if dist < minf(best_st_d, float(st.get("interact_radius"))):
+			best_st_d = dist
+			nearest_st = st
+	if nearest_st != null:
+		return _interact_building_station(p, nearest_st)
+
+	# 5. Waystone Checkpoint Network (Activate, Rest, Flask Refill, Respawn Anchor & Save)
 	for wid_v in WAYSTONE_CATALOG.keys():
 		var wid := String(wid_v)
 		var wcfg: Dictionary = WAYSTONE_CATALOG[wid] as Dictionary
@@ -683,6 +798,59 @@ func try_player_interact(p: PlayerController) -> String:
 			]
 
 	return "Nothing nearby to interact with..."
+
+
+func _interact_building_station(p: PlayerController, st: Node3D) -> String:
+	var st_type := String(st.get("station_type"))
+	var st_id := String(st.get("station_id"))
+	var st_name := String(st.get("display_name"))
+	match st_type:
+		"inn_rest":
+			p.hp = p.max_hp
+			p.stamina = p.max_stamina
+			p.ensure_rpg_initialized()
+			if p.rpg_equipment.potions < 3:
+				p.rpg_equipment.potions = 3
+			p._emit_all_state()
+			spawn_heal_vfx(p.global_position)
+			var am := _get_audio_manager()
+			if am != null and am.has_method("play_sfx"):
+				am.call("play_sfx", "pickup_chime", -2.5, 0.05)
+			save_current_world()
+			return "Rested at %s — Full HP, Stamina & 3 Flasks restored!" % st_name
+		"forge_anvil":
+			npc_interaction_requested.emit("blacksmith_garrick")
+			return ""
+		"merchant_counter":
+			npc_interaction_requested.emit("merchant_maren")
+			return ""
+		"lore_tome":
+			return "Chronicles of Eternal Ruin: Ancient Forest lies West, Ruined Settlement NE, Cragpeak Highlands SE."
+		"loot_chest":
+			var opened_list: Array = []
+			if save_system != null:
+				if not save_system.progress_data.has("opened_chests"):
+					save_system.progress_data["opened_chests"] = []
+				opened_list = save_system.progress_data["opened_chests"] as Array
+			if bool(st.get("is_looted")) or opened_list.has(st_id):
+				st.set("is_looted", true)
+				return "%s is already empty." % st_name
+			st.set("is_looted", true)
+			if not opened_list.has(st_id):
+				opened_list.append(st_id)
+			p.ensure_rpg_initialized()
+			var lg := int(st.get("loot_gold"))
+			var lp := int(st.get("loot_potions"))
+			p.rpg_equipment.gold += lg
+			p.rpg_equipment.potions += lp
+			p._emit_all_state()
+			spawn_heal_vfx(p.global_position)
+			var am_c := _get_audio_manager()
+			if am_c != null and am_c.has_method("play_sfx"):
+				am_c.call("play_sfx", "pickup_chime", -2.0, 0.06)
+			save_current_world()
+			return "Looted %s: +%d Gold, +%d Crimson Flask!" % [st_name, lg, lp]
+	return ""
 
 
 func notify_equipment_upgraded() -> void:

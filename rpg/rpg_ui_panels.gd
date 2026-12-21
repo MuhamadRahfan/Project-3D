@@ -191,6 +191,59 @@ func open_npc_dialogue(npc_id: String, world: WorldManager = null) -> void:
 					)
 			_add_dlg_choice("VIEW ALL QUESTS", false, func(): open_rpg_hub("quests"))
 
+		"merchant_maren":
+			_dlg_name.text = "Merchant Maren"
+			_dlg_role.text = "Sanctuary Trading Post • Potions & Trade"
+			_dlg_body.text = "\"Welcome to the Trading Post! Step inside anytime to browse supplies. Stock up on Crimson Flasks before climbing Cragpeak Highlands or exploring the Ruined Settlement.\""
+			_add_dlg_choice("BUY CRIMSON FLASK (25 Gold)", true, func():
+				_buy_health_potion()
+				open_npc_dialogue("merchant_maren")
+			)
+			_add_dlg_choice("BUY SUPPLY BUNDLE — 3x FLASKS (65 Gold)", false, func():
+				var pl := _world_ref.player
+				if pl.rpg_equipment.gold >= 65:
+					pl.rpg_equipment.gold -= 65
+					pl.rpg_equipment.potions += 3
+					pl._emit_all_state()
+					_world_ref.toast_message.emit("Purchased 3x Crimson Flasks (-65G)")
+				else:
+					_world_ref.toast_message.emit("Need 65 Gold for Supply Bundle.")
+				open_npc_dialogue("merchant_maren")
+			)
+			_add_dlg_choice("SELL 1 MONSTER ESSENCE (+20 Gold)", false, func():
+				var pl := _world_ref.player
+				if pl.rpg_equipment.monster_essence >= 1:
+					pl.rpg_equipment.monster_essence -= 1
+					pl.rpg_equipment.gold += 20
+					pl._emit_all_state()
+					_world_ref.toast_message.emit("Sold 1 Monster Essence (+20G)")
+				else:
+					_world_ref.toast_message.emit("No Monster Essence to trade.")
+				open_npc_dialogue("merchant_maren")
+			)
+			_add_dlg_choice("OPEN EQUIPMENT & GEAR", false, func(): open_rpg_hub("forge"))
+
+		"innkeeper_bramble":
+			_dlg_name.text = "Innkeeper Bramble"
+			_dlg_role.text = "Hearthstone Tavern & Inn • Rest & Rumors"
+			_dlg_body.text = "\"Warm hearth, sturdy roof, and a soft bed upstairs! Rest here to mend your wounds, refill your flasks, and record your journey before venturing out.\""
+			_add_dlg_choice("REST AT HEARTHSTONE INN (Full HP/Stamina + 3 Flasks + Save)", true, func():
+				var pl := _world_ref.player
+				pl.hp = pl.max_hp
+				pl.stamina = pl.max_stamina
+				if pl.rpg_equipment.potions < 3:
+					pl.rpg_equipment.potions = 3
+				pl._emit_all_state()
+				_world_ref.spawn_heal_vfx(pl.global_position)
+				_world_ref.save_current_world()
+				_world_ref.toast_message.emit("Rested at Hearthstone Inn — HP, Stamina & Flasks restored!")
+				close_all()
+			)
+			_add_dlg_choice("ASK ABOUT NEARBY REGIONS", false, func():
+				_world_ref.toast_message.emit("Roads: Ancient Forest (W), Ruined Settlement (NE), Cragpeak Highlands (SE).")
+				close_all()
+			)
+
 	_add_dlg_choice("FAREWELL", false, func(): close_all())
 
 	_dlg_overlay.visible = true

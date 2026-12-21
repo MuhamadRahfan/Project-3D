@@ -297,6 +297,7 @@ func _commit_single_chunk(data: Dictionary) -> WorldChunk:
 	var col_r := performance_manager.get_int("collider_chunk_radius", 2) if performance_manager != null else 2
 	var dist := maxi(absi(coord.x - _last_center_coord.x), absi(coord.y - _last_center_coord.y))
 	ch.set_prop_colliders_enabled(dist <= col_r)
+	ch.set_terrain_collider_enabled(dist <= col_r + 1)
 	ch.set_chunk_distance_lod(dist, performance_manager)
 	_active_chunks[coord] = ch
 	chunk_loaded.emit(coord)
@@ -310,6 +311,7 @@ func _update_collider_culling(center: Vector2i) -> void:
 		var ch: WorldChunk = _active_chunks[c]
 		var dist := maxi(absi(c.x - center.x), absi(c.y - center.y))
 		ch.set_prop_colliders_enabled(dist <= col_r)
+		ch.set_terrain_collider_enabled(dist <= col_r + 1)
 		ch.set_chunk_distance_lod(dist, performance_manager)
 
 

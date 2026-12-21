@@ -166,6 +166,11 @@ func set_prop_colliders_enabled(enabled: bool) -> void:
 			cs.disabled = not enabled
 
 
+func set_terrain_collider_enabled(enabled: bool) -> void:
+	if _terrain_col != null and _terrain_col.disabled == enabled:
+		_terrain_col.disabled = not enabled
+
+
 func set_chunk_distance_lod(chunk_dist: int, perf: PerformanceManager) -> void:
 	if _terrain_mi != null:
 		var allow_shadow := (chunk_dist <= 1) and (perf == null or perf.get_bool("shadows_enabled", false))

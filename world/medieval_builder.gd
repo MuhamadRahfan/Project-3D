@@ -3,6 +3,7 @@ extends RefCounted
 
 const VIL := "res://assets/medieval/village/"
 const PROP := "res://assets/medieval/props/"
+const _BS := preload("res://world/building_system.gd")
 
 static var _mesh_cache: Dictionary = {} # path -> Array[Dictionary] {mesh, xform}
 
@@ -101,11 +102,17 @@ static func build_cottage(
 	two_story: bool = false,
 	brick_ground: bool = false,
 	vis_range: float = 130.0,
-	prop_range: float = 75.0
+	prop_range: float = 75.0,
+	interior_preset: String = "",
+	door_id: String = "",
+	door_label: String = "House Door",
+	doors_out: Array = [],
+	stations_out: Array = []
 ) -> Node3D:
 	var root := Node3D.new()
 	root.position = origin
 	root.rotation.y = yaw
+	root.set_meta("building_role", "enterable" if interior_preset != "" else "decorative")
 	parent.add_child(root)
 
 	var body := StaticBody3D.new()
@@ -154,7 +161,7 @@ static func build_cottage(
 	add_box_collider(body, Vector3(0.0, wall_h * 0.5, -half_d), Vector3(w_m, wall_h, 0.45))
 	add_box_collider(body, Vector3(-half_w, wall_h * 0.5, 0.0), Vector3(0.45, wall_h, d_m))
 	add_box_collider(body, Vector3(half_w, wall_h * 0.5, 0.0), Vector3(0.45, wall_h, d_m))
-	# Front side segments leaving 1.6m doorway open at door_ix
+	# Front side segments leaving 1.7m doorway open at door_ix
 	var door_cx := -half_w + 1.0 + float(door_ix) * 2.0
 	var left_w := (door_cx - 0.85) - (-half_w)
 	if left_w > 0.25:
@@ -163,13 +170,20 @@ static func build_cottage(
 	if right_w > 0.25:
 		add_box_collider(body, Vector3(half_w - right_w * 0.5, wall_h * 0.5, half_d), Vector3(right_w, wall_h, 0.45))
 
-	# Second story if tavern/inn
+	# Interactive swinging door in the doorway
+	if door_id != "":
+		_BS.attach_interactive_door(root, Vector3(door_cx, 0.0, half_d), door_id, door_label, brick_ground, prop_range, doors_out)
+
+	# Second story if tavern/inn (skip stairwell opening on right-middle tiles so player walks upstairs cleanly)
 	if two_story:
 		for iz in d_tiles:
 			for ix in w_tiles:
+				if ix == w_tiles - 1 and iz >= 1 and iz <= d_tiles - 2:
+					continue
 				var fx := -half_w + 1.0 + float(ix) * 2.0
 				var fz := -half_d + 1.0 + float(iz) * 2.0
 				spawn_asset(root, VIL + "Floor_WoodDark.gltf", Vector3(fx, 3.05, fz), 0.0, Vector3.ONE, vis_range)
+		_BS.build_second_story_access(root, body, w_m, d_m, vis_range)
 		for ix in w_tiles:
 			var wx := -half_w + 1.0 + float(ix) * 2.0
 			spawn_asset(root, VIL + "Wall_Plaster_Window_Wide_Flat.gltf", Vector3(wx, 3.05, half_d), 0.0, Vector3.ONE, vis_range)
@@ -198,6 +212,10 @@ static func build_cottage(
 	spawn_asset(root, roof_path, Vector3(0.0, roof_y, 0.0), roof_rot, Vector3.ONE, vis_range)
 	spawn_asset(root, VIL + "Prop_Chimney.gltf", Vector3(-half_w + 0.9, roof_y + 1.4, -half_d + 0.9), 0.0, Vector3.ONE, vis_range)
 
+	# Interior furnishings & interactive stations
+	if interior_preset != "":
+		_BS.furnish_interior(root, body, interior_preset, w_m, d_m, two_story, prop_range, stations_out)
+
 	# Porch lantern + barrel props outside doorway
 	spawn_asset(root, PROP + "Lantern_Wall.gltf", Vector3(door_cx + 1.05, 1.9, half_d + 0.12), 0.0, Vector3.ONE, prop_range)
 	spawn_asset(root, PROP + "Barrel.gltf", Vector3(-half_w + 0.65, 0.0, half_d + 0.65), 0.2, Vector3.ONE, prop_range)
@@ -205,10 +223,11 @@ static func build_cottage(
 	return root
 
 
-static func build_smithy(parent: Node3D, origin: Vector3, yaw: float, vis_range: float = 120.0, prop_range: float = 75.0) -> Node3D:
+static func build_smithy(parent: Node3D, origin: Vector3, yaw: float, vis_range: float = 120.0, prop_range: float = 75.0, stations_out: Array = []) -> Node3D:
 	var root := Node3D.new()
 	root.position = origin
 	root.rotation.y = yaw
+	root.set_meta("building_role", "enterable")
 	parent.add_child(root)
 
 	var body := StaticBody3D.new()
@@ -240,6 +259,7 @@ static func build_smithy(parent: Node3D, origin: Vector3, yaw: float, vis_range:
 	spawn_asset(root, PROP + "Torch_Metal.gltf", Vector3(0.0, 1.9, -1.78), 0.0, Vector3.ONE, prop_range)
 	add_box_collider(body, Vector3(0.2, 0.5, 0.4), Vector3(1.1, 1.0, 0.8))
 	add_warm_lantern_light(root, Vector3(0.0, 2.2, -0.5), Color(1.0, 0.54, 0.18), 1.8, 13.0)
+	_BS.attach_station(root, Vector3(0.2, 0.65, 0.4), "smithy_anvil", "forge_anvil", "Blacksmith's Forge Anvil", stations_out, 3.2)
 	return root
 
 
@@ -420,47 +440,145 @@ static func build_ancient_ruins_landmark(parent: Node3D, origin: Vector3, yaw: f
 	return root
 
 
-static func build_sanctuary_village(parent: Node3D, world_ref: Node, perf: PerformanceManager) -> void:
+static func build_camp_landmark(
+	parent: Node3D,
+	origin: Vector3,
+	yaw: float,
+	station_id: String,
+	chest_label: String,
+	gold: int,
+	potions: int,
+	prop_range: float,
+	stations_out: Array
+) -> Node3D:
+	var root := Node3D.new()
+	root.position = origin
+	root.rotation.y = yaw
+	root.set_meta("building_role", "enterable")
+	parent.add_child(root)
+
+	spawn_asset(root, PROP + "Cauldron.gltf", Vector3(0.0, 0.0, 0.0), 0.0, Vector3.ONE, prop_range)
+	spawn_asset(root, PROP + "Bench.gltf", Vector3(-1.4, 0.0, 0.4), 0.5, Vector3.ONE, prop_range)
+	spawn_asset(root, PROP + "Crate_Wooden.gltf", Vector3(1.4, 0.0, -0.5), -0.3, Vector3.ONE, prop_range)
+	spawn_asset(root, PROP + "Barrel.gltf", Vector3(1.5, 0.0, 0.6), 0.2, Vector3.ONE, prop_range)
+	spawn_asset(root, PROP + "Chest_Wood.gltf", Vector3(0.0, 0.0, -1.55), 0.0, Vector3.ONE, prop_range)
+	spawn_asset(root, PROP + "Banner_1.gltf", Vector3(-1.6, 0.0, -1.4), 0.4, Vector3.ONE, prop_range)
+	add_warm_lantern_light(root, Vector3(0.0, 1.4, 0.0), Color(1.0, 0.58, 0.20), 1.5, 11.0)
+	_BS.attach_station(root, Vector3(0.0, 0.5, -1.55), station_id, "loot_chest", chest_label, stations_out, 3.0, gold, potions)
+	return root
+
+
+static func build_sanctuary_village(parent: Node3D, world_ref: Node, perf: PerformanceManager) -> Dictionary:
 	var vis_r := perf.get_float("tree_visibility_range", 130.0) if perf != null else 130.0
 	var prop_r := perf.get_float("prop_visibility_range", 75.0) if perf != null else 75.0
 	var h := func(x: float, z: float) -> float:
 		return maxf(float(world_ref.sample_ground_height(x, z)), float(world_ref.get_sea_level()) + 0.5)
 
-	# 1. Hearthstone Tavern & Inn (West-North of Sanctuary Waystone, facing plaza)
-	build_cottage(parent, Vector3(5.0, h.call(5.0, 11.5), 11.5), deg_to_rad(28.0), 3, 4, true, true, vis_r, prop_r)
-	# Outdoor tavern tables, benches & barrels
+	var doors: Array = []
+	var stations: Array = []
+	var footprints: Array = []
+	var enterable_names: Array[String] = []
+	var decorative_names: Array[String] = []
+
+	# === A. SANCTUARY VILLAGE (Safe Hub — Enterable Functional Buildings) ===
+
+	# 1. Hearthstone Tavern & Inn (2-story enterable with door, interior stairs, downstairs hearth, upstairs bed & chest)
+	build_cottage(
+		parent, Vector3(5.0, h.call(5.0, 11.5), 11.5), deg_to_rad(28.0), 3, 4, true, true, vis_r, prop_r,
+		"tavern_inn", "tavern_door", "Hearthstone Tavern Door", doors, stations
+	)
+	footprints.append({"pos": Vector2(5.0, 11.5), "radius": 5.2})
+	enterable_names.append("Hearthstone Tavern & Inn (2F + Stairs + Inn Rest + Chest)")
 	spawn_asset(parent, PROP + "Table_Large.gltf", Vector3(8.5, h.call(8.5, 17.0), 17.0), 0.4, Vector3.ONE, prop_r)
 	spawn_asset(parent, PROP + "Bench.gltf", Vector3(8.5, h.call(8.5, 18.2), 18.2), 0.4, Vector3.ONE, prop_r)
 	spawn_asset(parent, PROP + "Barrel_Apples.gltf", Vector3(10.5, h.call(10.5, 16.0), 16.0), 0.1, Vector3.ONE, prop_r)
 
-	# 2. Elder Rowan's Study Cottage (North behind Elder Rowan)
-	build_cottage(parent, Vector3(16.0, h.call(16.0, 6.2), 6.2), 0.0, 2, 2, false, false, vis_r, prop_r)
+	# 2. Elder Rowan's Study Cottage (Enterable with door, bookshelves, study desk & interactive Lore Tome)
+	build_cottage(
+		parent, Vector3(16.0, h.call(16.0, 6.2), 6.2), 0.0, 2, 2, false, false, vis_r, prop_r,
+		"elder_study", "elder_study_door", "Elder Rowan's Study Door", doors, stations
+	)
+	footprints.append({"pos": Vector2(16.0, 6.2), "radius": 3.4})
+	enterable_names.append("Elder Rowan's Study (Door + Bookshelves + Lore Tome)")
 	spawn_asset(parent, PROP + "BookStand.gltf", Vector3(14.3, h.call(14.3, 10.6), 10.6), 0.2, Vector3.ONE, prop_r)
 
-	# 3. Blacksmith Garrick's Smithy (East of plaza, next to Garrick at (21.2, 14.0))
-	build_smithy(parent, Vector3(26.5, h.call(26.5, 12.0), 12.0), deg_to_rad(-42.0), vis_r, prop_r)
+	# 3. Blacksmith Garrick's Smithy (Open-front enterable forge with interactive Forge Anvil)
+	build_smithy(parent, Vector3(26.5, h.call(26.5, 12.0), 12.0), deg_to_rad(-42.0), vis_r, prop_r, stations)
+	footprints.append({"pos": Vector2(26.5, 12.0), "radius": 4.2})
+	enterable_names.append("Blacksmith Garrick's Smithy (Open Forge + Interactive Anvil)")
 
-	# 4. Village Barn, Stable & Wagon (South-East)
-	build_cottage(parent, Vector3(27.5, h.call(27.5, 22.0), 22.0), deg_to_rad(-115.0), 2, 3, false, true, vis_r, prop_r)
+	# 4. Merchant Maren's Trading Post & Market Barn (Enterable with door, shelves, supplies & Trade Counter)
+	build_cottage(
+		parent, Vector3(27.5, h.call(27.5, 22.0), 22.0), deg_to_rad(-115.0), 2, 3, false, true, vis_r, prop_r,
+		"merchant_post", "merchant_door", "Trading Post Door", doors, stations
+	)
+	footprints.append({"pos": Vector2(27.5, 22.0), "radius": 4.2})
+	enterable_names.append("Merchant Maren's Trading Post (Door + Trade Counter)")
 	spawn_asset(parent, VIL + "Prop_Wagon.gltf", Vector3(22.5, h.call(22.5, 24.5), 24.5), deg_to_rad(32.0), Vector3.ONE, prop_r)
 	spawn_asset(parent, PROP + "Stall_Empty.gltf", Vector3(19.5, h.call(19.5, 22.0), 22.0), deg_to_rad(-165.0), Vector3.ONE, prop_r)
 	spawn_asset(parent, PROP + "FarmCrate_Apple.gltf", Vector3(20.6, h.call(20.6, 22.2), 22.2), 0.2, Vector3.ONE, prop_r)
 
-	# 5. Villager Timber Cottage (South-West)
-	build_cottage(parent, Vector3(6.0, h.call(6.0, 24.5), 24.5), deg_to_rad(132.0), 2, 2, false, false, vis_r, prop_r)
+	# 5. Villager Timber Cottage (Enterable with door, bed, interior props & Supply Chest)
+	build_cottage(
+		parent, Vector3(6.0, h.call(6.0, 24.5), 24.5), deg_to_rad(132.0), 2, 2, false, false, vis_r, prop_r,
+		"villager_cottage", "villager_cottage_door", "Villager Cottage Door", doors, stations
+	)
+	footprints.append({"pos": Vector2(6.0, 24.5), "radius": 3.4})
+	enterable_names.append("Villager Timber Cottage (Door + Interior + Supply Chest)")
 
-	# 6. North & South Village Gatehouses + Perimeter Wooden Fences
-	build_gatehouse(parent, Vector3(16.0, h.call(16.0, -3.5), -3.5), 0.0, vis_r, prop_r)
-	build_gatehouse(parent, Vector3(16.0, h.call(16.0, 32.5), 32.5), PI, vis_r, prop_r)
+	# 6. North & South Village Gatehouses + Perimeter Wooden Fences (Explicitly Decorative Archways)
+	var g_north := build_gatehouse(parent, Vector3(16.0, h.call(16.0, -3.5), -3.5), 0.0, vis_r, prop_r)
+	g_north.set_meta("building_role", "decorative")
+	var g_south := build_gatehouse(parent, Vector3(16.0, h.call(16.0, 32.5), 32.5), PI, vis_r, prop_r)
+	g_south.set_meta("building_role", "decorative")
+	decorative_names.append("North & South Sanctuary Gatehouses (Open Stone Archways)")
 	for fz in [-3.5, 32.5]:
 		for fx in [8.5, 10.6, 21.4, 23.5]:
 			spawn_asset(parent, VIL + "Prop_WoodenFence_Single.gltf", Vector3(fx, h.call(fx, fz), fz), 0.0, Vector3.ONE, prop_r)
 
-	# 7. Watchtowers & Landmarks across the Open World
-	build_watchtower(parent, Vector3(-58.0, h.call(-58.0, -14.0), -14.0), deg_to_rad(65.0), vis_r, prop_r)
-	build_watchtower(parent, Vector3(12.0, h.call(12.0, 62.0), 62.0), deg_to_rad(180.0), vis_r, prop_r)
-	build_castle_keep(parent, Vector3(-46.0, h.call(-46.0, -44.0), -44.0), deg_to_rad(35.0), vis_r, prop_r)
-	build_ancient_ruins_landmark(parent, Vector3(46.0, h.call(46.0, -24.0), -24.0), deg_to_rad(-25.0), vis_r, prop_r)
+	# === B. CRAGPEAK HIGHLANDS LANDMARKS ===
+	build_camp_landmark(
+		parent, Vector3(76.0, h.call(76.0, 56.0), 56.0), deg_to_rad(-135.0),
+		"cragpeak_summit_chest", "Cragpeak Summit Relic Chest", 120, 2, prop_r, stations
+	)
+	footprints.append({"pos": Vector2(76.0, 56.0), "radius": 3.5})
+	enterable_names.append("Cragpeak Summit Camp & Relic Chest (76, 56)")
+
+	# === C. ANCIENT FOREST LANDMARKS ===
+	build_camp_landmark(
+		parent, Vector3(-34.0, h.call(-34.0, 6.0), 6.0), deg_to_rad(45.0),
+		"forest_hunter_chest", "Ancient Forest Ranger Cache", 65, 2, prop_r, stations
+	)
+	footprints.append({"pos": Vector2(-34.0, 6.0), "radius": 3.5})
+	enterable_names.append("Ancient Forest Ranger Camp & Cache (-34, 6)")
+
+	# === D. RUINED SETTLEMENT LANDMARKS ===
+	# Enterable Abandoned Stone House with Door + Relic Chest inside Ruined Settlement
+	build_cottage(
+		parent, Vector3(36.0, h.call(36.0, -32.0), -32.0), deg_to_rad(25.0), 2, 2, false, true, vis_r, prop_r,
+		"ruined_house", "ruined_house_door", "Abandoned House Door", doors, stations
+	)
+	footprints.append({"pos": Vector2(36.0, -32.0), "radius": 3.8})
+	enterable_names.append("Ruined Settlement Abandoned House (36, -32 — Door + Relic Chest)")
+
+	# Regional Open-World Stone Landmarks (Explicitly Decorative Towers / Open Courtyard Arenas)
+	var wt_west := build_watchtower(parent, Vector3(-58.0, h.call(-58.0, -14.0), -14.0), deg_to_rad(65.0), vis_r, prop_r)
+	wt_west.set_meta("building_role", "decorative")
+	footprints.append({"pos": Vector2(-58.0, -14.0), "radius": 3.6})
+	var wt_south := build_watchtower(parent, Vector3(12.0, h.call(12.0, 62.0), 62.0), deg_to_rad(180.0), vis_r, prop_r)
+	wt_south.set_meta("building_role", "decorative")
+	footprints.append({"pos": Vector2(12.0, 62.0), "radius": 3.6})
+	var wt_highland := build_watchtower(parent, Vector3(60.0, h.call(60.0, 48.0), 48.0), deg_to_rad(-45.0), vis_r, prop_r)
+	wt_highland.set_meta("building_role", "decorative")
+	footprints.append({"pos": Vector2(60.0, 48.0), "radius": 3.6})
+	decorative_names.append("West, South & Cragpeak Stone Watchtowers (Sealed Masonry Lookouts)")
+
+	var keep := build_castle_keep(parent, Vector3(-46.0, h.call(-46.0, -44.0), -44.0), deg_to_rad(35.0), vis_r, prop_r)
+	keep.set_meta("building_role", "decorative")
+	decorative_names.append("Blighted Castle Keep (-46, -44 — Open Boss Courtyard Arena)")
+	var crypt := build_ancient_ruins_landmark(parent, Vector3(46.0, h.call(46.0, -24.0), -24.0), deg_to_rad(-25.0), vis_r, prop_r)
+	crypt.set_meta("building_role", "decorative")
+	decorative_names.append("Ancient Crypt Ruins Arches (46, -24 — Open Boss Arena)")
 
 	var am: Node = (world_ref as Node).get_node_or_null("/root/AudioManager") if (world_ref is Node and (world_ref as Node).is_inside_tree()) else null
 	if am != null and am.has_method("register_spatial_loop"):
@@ -495,3 +613,11 @@ static func build_sanctuary_village(parent: Node3D, world_ref: Node, perf: Perfo
 					placed_bridges.append(pt)
 					d += 20.0
 				d += step_m
+
+	return {
+		"doors": doors,
+		"stations": stations,
+		"footprints": footprints,
+		"enterable": enterable_names,
+		"decorative": decorative_names,
+	}

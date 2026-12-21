@@ -200,12 +200,13 @@ void fragment() {
 	flat_alb = mix(flat_alb, flat_alb * moss_tint + vec3(0.015, 0.025, 0.010), moss_v * 0.45 * (1.0 - h_gs * 0.4));
 
 	// Conditional road sampling (skips 2-4 texture fetches across 90%+ of open world)
+	float h_rd = 0.0;
 	if (road_v > 0.02) {
 		vec3 d_alb, d_nrm;
 		float d_h, d_rgh;
 		sample_ground_layer(tex_road_alb, tex_road_nrr, xz, 0.30, anti_tile * 0.75, 0.92, quality_level >= 2 && !far_lod, d_alb, d_nrm, d_h, d_rgh);
-		float road_edge = road_v + (patch_n - 0.5) * 0.28 * smoothstep(0.02, 0.45, road_v) * (1.0 - smoothstep(0.65, 0.98, road_v));
-		float h_rd = clamp((d_h - flat_h) * 0.45 + (road_edge - 0.44) * 2.1 + 0.5, 0.0, 1.0);
+		float road_edge = road_v + (patch_n - 0.5) * 0.24 * smoothstep(0.02, 0.45, road_v) * (1.0 - smoothstep(0.65, 0.98, road_v));
+		h_rd = clamp((d_h - flat_h) * 0.42 + (road_edge - 0.44) * 2.1 + 0.5, 0.0, 1.0);
 		h_rd = smoothstep(0.16, 0.84, h_rd) * smoothstep(0.02, 0.14, road_v);
 		flat_alb = mix(flat_alb, d_alb, h_rd);
 		flat_nrm = normalize(mix(flat_nrm, d_nrm, h_rd));
@@ -213,15 +214,15 @@ void fragment() {
 		flat_rgh = mix(flat_rgh, d_rgh, h_rd);
 	}
 
-	// Apply subtle desaturated biome tint from vertex color
-	vec3 biome_tint = clamp(v_color.rgb, vec3(0.45), vec3(1.45));
-	flat_alb *= biome_tint;
+	// Apply subtle desaturated biome tint from vertex color (dampened on roads so trails stay legible)
+	vec3 biome_tint = clamp(v_color.rgb, vec3(0.50), vec3(1.35));
+	flat_alb *= mix(biome_tint, vec3(1.0), h_rd * 0.68);
 
-	// Triplanar Cliff Rock on steep slopes & rocky mountain strata
+	// Triplanar Cliff Rock on steep slopes & upper mountain strata (suppressed slightly on graded mountain roads)
 	float slope = clamp(1.0 - wn.y, 0.0, 1.0);
-	float rock_mask = smoothstep(0.16, 0.40, slope + (patch_n - 0.5) * 0.10);
-	float mtn_rock = smoothstep(13.5, 21.0, v_world_pos.y) * smoothstep(0.32, 0.68, patch_n) * 0.65;
-	rock_mask = clamp(max(rock_mask, mtn_rock), 0.0, 1.0);
+	float rock_mask = smoothstep(0.18, 0.42, slope + (patch_n - 0.5) * 0.10);
+	float mtn_rock = smoothstep(12.5, 20.5, v_world_pos.y) * smoothstep(0.24, 0.66, patch_n) * 0.78;
+	rock_mask = clamp(max(rock_mask, mtn_rock) * (1.0 - h_rd * 0.65), 0.0, 1.0);
 
 	vec3 col = flat_alb;
 	vec3 final_wnrm = normalize(vec3(wn.x + flat_nrm.x * 0.55, wn.y, wn.z + flat_nrm.z * 0.55));
@@ -233,16 +234,21 @@ void fragment() {
 		float r_h, r_rgh;
 		sample_triplanar_rock(v_world_pos, wn, 0.18, 0.95, quality_level == 0 || far_lod, r_alb, r_nrm, r_h, r_rgh);
 		r_alb *= mix(vec3(0.88, 0.90, 0.94), vec3(1.06, 1.02, 0.98), macro_n);
-		float snow_m = smoothstep(24.0, 32.0, v_world_pos.y) * smoothstep(0.34, 0.12, slope) * smoothstep(0.36, 0.70, macro_n);
-		r_alb = mix(r_alb, vec3(0.68, 0.72, 0.76), snow_m * 0.78);
 
-		float h_rk = clamp((r_h - flat_h) * 0.5 + (rock_mask - 0.5) * 1.8 + 0.5, 0.0, 1.0);
+		float h_rk = clamp((r_h - flat_h) * 0.48 + (rock_mask - 0.5) * 1.8 + 0.5, 0.0, 1.0);
 		h_rk = smoothstep(0.15, 0.85, h_rk) * smoothstep(0.02, 0.18, rock_mask);
 
 		col = mix(col, r_alb, h_rk);
 		final_wnrm = normalize(mix(final_wnrm, r_nrm, h_rk));
 		rough = mix(rough, r_rgh, h_rk);
 		ao_val = mix(ao_val, mix(0.76, 1.05, r_h), h_rk);
+	}
+
+	// Alpine snow on high mountain peaks & upper gentle ridges (independent of rock_mask so flat peaks stay snow-capped)
+	float snow_m = smoothstep(22.5, 31.0, v_world_pos.y + (macro_n - 0.5) * 3.0) * smoothstep(0.42, 0.14, slope);
+	if (snow_m > 0.01) {
+		col = mix(col, vec3(0.84, 0.88, 0.92), snow_m * 0.85);
+		rough = mix(rough, 0.72, snow_m * 0.75);
 	}
 
 	col *= mix(0.88, 1.12, macro_n) * ao_val;
