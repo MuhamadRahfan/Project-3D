@@ -22,16 +22,16 @@ const SPRINT_MODE_NAMES: Array[String] = ["Toggle", "Hold", "Auto-Push"]
 const TOUCH_MODE_NAMES: Array[String] = ["Auto", "Always On", "Hidden"]
 
 const DEFAULT_LAYOUT: Dictionary = {
-	"joystick": [0.135, 0.76],
-	"sprint": [0.235, 0.62],
-	"attack": [0.895, 0.78],
-	"heavy": [0.735, 0.69],
-	"jump": [0.785, 0.80],
-	"interact": [0.815, 0.61],
-	"eat": [0.925, 0.56],
-	"fire": [0.925, 0.43],
-	"wall": [0.855, 0.46],
-	"lock": [0.925, 0.31],
+	"joystick": [0.130, 0.745],
+	"sprint": [0.250, 0.815],
+	"attack": [0.900, 0.760],
+	"wall": [0.755, 0.790],
+	"jump": [0.805, 0.600],
+	"heavy": [0.665, 0.835],
+	"interact": [0.700, 0.630],
+	"eat": [0.925, 0.520],
+	"fire": [0.860, 0.440],
+	"lock": [0.930, 0.375],
 }
 
 var joystick_sensitivity: float = 1.0

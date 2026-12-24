@@ -114,11 +114,11 @@ func _draw() -> void:
 	if vp.x <= 1.0 or vp.y <= 1.0:
 		return
 	var rect := Rect2(vp.x * min_x_ratio, top_margin_px, vp.x * (1.0 - min_x_ratio) - 8.0, vp.y - top_margin_px - 8.0)
-	draw_rect(rect, Color(0.24, 0.56, 0.72, 0.08), true)
-	draw_rect(rect, Color(0.45, 0.82, 0.96, 0.32), false, 1.5)
+	draw_rect(rect, Color(0.84, 0.70, 0.38, 0.07), true)
+	draw_rect(rect, Color(0.88, 0.75, 0.46, 0.38), false, 1.6)
 	var font := ThemeDB.fallback_font
 	if font != null:
-		var txt := "CAMERA SWIPE ZONE"
+		var txt := "CAMERA SWIPE ZONE (GESER AREA INI)"
 		var fsize := 13
 		var tsize := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
-		draw_string(font, Vector2(rect.position.x + rect.size.x * 0.5 - tsize.x * 0.5, rect.position.y + 24.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0.72, 0.92, 0.98, 0.72))
+		draw_string(font, Vector2(rect.position.x + rect.size.x * 0.5 - tsize.x * 0.5, rect.position.y + 24.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0.96, 0.86, 0.58, 0.86))

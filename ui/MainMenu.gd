@@ -91,24 +91,36 @@ func ensure_built() -> void:
 	left_col.add_child(logo_card)
 
 	var logo_v := VBoxContainer.new()
-	logo_v.add_theme_constant_override("separation", 5)
+	logo_v.add_theme_constant_override("separation", 6)
+	logo_v.alignment = BoxContainer.ALIGNMENT_CENTER
 	logo_card.add_child(logo_v)
 
-	var title := Label.new()
-	title.text = "ETERNAL RUIN"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 36)
-	title.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
-	title.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.98))
-	title.add_theme_constant_override("outline_size", 7)
-	logo_v.add_child(title)
+	var logo_tex := MenuTheme.load_ui_texture("res://assets/branding/game_logo.png")
+	if logo_tex != null:
+		var logo_rect := TextureRect.new()
+		logo_rect.texture = logo_tex
+		logo_rect.custom_minimum_size = Vector2(210, 210)
+		logo_rect.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		logo_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		logo_v.add_child(logo_rect)
+	else:
+		var title := Label.new()
+		title.text = "ETERNAL RUIN"
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.add_theme_font_size_override("font_size", 36)
+		title.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
+		title.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.98))
+		title.add_theme_constant_override("outline_size", 7)
+		logo_v.add_child(title)
 
-	var subtitle := Label.new()
-	subtitle.text = "THE LAST AGE • DARK FANTASY ACTION RPG"
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 11)
-	subtitle.add_theme_color_override("font_color", MenuTheme.TEXT_MUTED)
-	logo_v.add_child(subtitle)
+		var subtitle := Label.new()
+		subtitle.text = "THE LAST AGE • DARK FANTASY ACTION RPG"
+		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		subtitle.add_theme_font_size_override("font_size", 11)
+		subtitle.add_theme_color_override("font_color", MenuTheme.TEXT_MUTED)
+		logo_v.add_child(subtitle)
 
 	_save_badge = Label.new()
 	_save_badge.text = "Embark on the Eternal Ruin Prologue"

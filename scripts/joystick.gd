@@ -318,35 +318,66 @@ func _draw() -> void:
 	if eff_r < 12.0:
 		return
 	var op := opacity_scale
-	# Unobtrusive when idle, crisp when active
-	var idle_factor := lerpf(0.54, 1.0, _active_alpha)
-	var base_a := clampf(0.40 * op * idle_factor, 0.12, 0.72)
-	var ring_a := clampf((0.46 + 0.40 * _active_alpha) * op, 0.18, 0.92)
-	var knob_a := clampf((0.64 + 0.34 * _active_alpha) * op, 0.25, 0.98)
+	# Unobtrusive when idle, rich golden gleam when active
+	var idle_factor := lerpf(0.76, 1.0, _active_alpha)
+	var base_a := clampf(0.56 * op * idle_factor, 0.22, 0.80)
+	var ring_a := clampf((0.68 + 0.30 * _active_alpha) * op, 0.28, 0.96)
+	var knob_a := clampf((0.76 + 0.22 * _active_alpha) * op, 0.32, 0.98)
 
-	# Outer translucent glass disc
-	draw_circle(_base_center, eff_r, Color(0.05, 0.09, 0.09, base_a))
-	draw_arc(_base_center, eff_r, 0.0, TAU, 44, Color(0.76, 0.92, 0.84, ring_a), 2.2, true)
-	draw_arc(_base_center, eff_r * 0.62, 0.0, TAU, 32, Color(0.68, 0.84, 0.76, ring_a * 0.28), 1.2, true)
+	var gold_outer := Color(0.84, 0.72, 0.44, ring_a)
+	var gold_bright := Color(0.98, 0.88, 0.58, clampf(ring_a * 1.05, 0.0, 1.0))
+	var gold_dim := Color(0.68, 0.56, 0.32, ring_a * 0.44)
 
-	# Subtle 4-way cardinal directional ticks
-	var tick_col := Color(0.84, 0.94, 0.88, ring_a * 0.60)
+	# Soft dark drop-halo + translucent obsidian base disc
+	draw_circle(_base_center, eff_r + 3.5, Color(0.02, 0.02, 0.03, base_a * 0.48))
+	draw_circle(_base_center, eff_r, Color(0.055, 0.058, 0.068, base_a))
+	# Inner subtle shading ring
+	draw_arc(_base_center, eff_r * 0.92, 0.0, TAU, 48, Color(0.64, 0.52, 0.30, ring_a * 0.32), 1.3, true)
+	# Crisp antique-gold outer bezel ring
+	draw_arc(_base_center, eff_r, 0.0, TAU, 56, gold_outer, 2.5, true)
+	# Subtle top & bottom metallic gold glint arcs
+	draw_arc(_base_center, eff_r, -PI * 0.72, -PI * 0.28, 22, Color(gold_bright.r, gold_bright.g, gold_bright.b, ring_a * 0.70), 3.0, true)
+	draw_arc(_base_center, eff_r, PI * 0.28, PI * 0.72, 22, Color(gold_bright.r, gold_bright.g, gold_bright.b, ring_a * 0.46), 2.4, true)
+
+	# Delicate inner crosshairs & 4 cardinal golden arrowheads/chevrons (N/E/S/W)
 	for i in range(4):
-		var ang := float(i) * (PI * 0.5)
+		var ang := float(i) * (PI * 0.5) - PI * 0.5
 		var dir := Vector2(cos(ang), sin(ang))
-		draw_line(_base_center + dir * (eff_r * 0.78), _base_center + dir * (eff_r * 0.94), tick_col, 2.0, true)
+		var perp := Vector2(-dir.y, dir.x)
+		# Thin spoke from center zone toward chevron
+		draw_line(_base_center + dir * (eff_r * 0.42), _base_center + dir * (eff_r * 0.64), gold_dim, 1.2, true)
+		# Cardinal chevron arrowhead
+		var tip := _base_center + dir * (eff_r * 0.83)
+		var back := _base_center + dir * (eff_r * 0.69)
+		var wing := eff_r * 0.105
+		var chev_pts := PackedVector2Array([
+			back - perp * wing,
+			tip,
+			back + perp * wing,
+		])
+		draw_polyline(chev_pts, Color(gold_bright.r, gold_bright.g, gold_bright.b, ring_a * 0.78), 2.1, true)
+		# Tiny diamond stud on the outer gold rim
+		var d_c := _base_center + dir * eff_r
+		var ds := 3.0
+		var stud := PackedVector2Array([
+			d_c + dir * ds,
+			d_c + perp * (ds * 0.75),
+			d_c - dir * ds,
+			d_c - perp * (ds * 0.75),
+		])
+		draw_colored_polygon(stud, Color(gold_bright.r, gold_bright.g, gold_bright.b, ring_a * 0.88))
 
-	# Dynamic directional glow arc following thumb angle
+	# Dynamic warm-gold directional glow arc following thumb angle
 	var mag := output.length()
 	if _is_active and mag > 0.08:
 		var ang := atan2(output.y, output.x)
-		var arc_col := Color(0.98, 0.78, 0.28, 0.92 * op) if is_auto_sprinting else Color(0.36, 0.90, 0.62, 0.82 * op)
-		draw_arc(_base_center, eff_r - 1.5, ang - 0.45, ang + 0.45, 18, arc_col, 3.8, true)
+		var arc_col := Color(1.0, 0.84, 0.34, 0.96 * op) if is_auto_sprinting else Color(0.94, 0.80, 0.44, 0.86 * op)
+		draw_arc(_base_center, eff_r - 1.2, ang - 0.48, ang + 0.48, 20, arc_col, 3.8, true)
 
 	# Auto-sprint forward chevron indicator when auto-push mode is active
 	if auto_sprint_enabled and _is_active:
 		var sp_y := _base_center.y - eff_r - 12.0
-		var sp_col := Color(1.0, 0.84, 0.32, 0.95 * op) if is_auto_sprinting else Color(0.78, 0.90, 0.84, 0.45 * op)
+		var sp_col := Color(1.0, 0.86, 0.36, 0.96 * op) if is_auto_sprinting else Color(0.84, 0.74, 0.48, 0.48 * op)
 		var chev := PackedVector2Array([
 			Vector2(_base_center.x - 10.0, sp_y + 5.0),
 			Vector2(_base_center.x, sp_y - 5.0),
@@ -354,19 +385,20 @@ func _draw() -> void:
 		])
 		draw_polyline(chev, sp_col, 2.6, true)
 
-	# Inner thumbstick knob (soft halo + core + specular)
+	# Center thumbstick knob (obsidian core + subtle highlight + crisp pale-gold rim)
 	var knob_pos := _base_center + _knob_offset
-	var knob_r := eff_r * 0.38
-	var knob_tint := Color(1.0, 0.86, 0.42, knob_a) if is_auto_sprinting else Color(0.86, 0.96, 0.90, knob_a)
-	draw_circle(knob_pos, knob_r * 1.18, Color(knob_tint.r, knob_tint.g, knob_tint.b, knob_a * 0.20))
-	draw_circle(knob_pos, knob_r, Color(0.16, 0.24, 0.22, clampf(knob_a * 0.90, 0.25, 0.95)))
-	draw_arc(knob_pos, knob_r, 0.0, TAU, 32, knob_tint, 2.6, true)
-	draw_circle(knob_pos, knob_r * 0.44, Color(knob_tint.r, knob_tint.g, knob_tint.b, knob_a * 0.72))
+	var knob_r := eff_r * 0.35
+	var knob_rim := Color(1.0, 0.88, 0.46, knob_a) if is_auto_sprinting else Color(0.88, 0.78, 0.54, knob_a)
+	draw_circle(knob_pos, knob_r * 1.16, Color(0.02, 0.02, 0.03, knob_a * 0.36))
+	draw_circle(knob_pos, knob_r, Color(0.16, 0.17, 0.19, clampf(knob_a * 0.90, 0.30, 0.96)))
+	draw_circle(knob_pos, knob_r * 0.76, Color(0.22, 0.23, 0.25, clampf(knob_a * 0.55, 0.18, 0.72)))
+	draw_arc(knob_pos, knob_r, 0.0, TAU, 36, knob_rim, 2.4, true)
+	draw_arc(knob_pos, knob_r - 3.0, -PI * 0.78, -PI * 0.22, 16, Color(0.98, 0.92, 0.76, knob_a * 0.35), 1.5, true)
 
 	# Edit mode highlight ring
 	if edit_mode:
 		var pulse := 0.55 + 0.45 * sin(_pulse_phase)
-		draw_arc(_base_center, eff_r + 5.0, 0.0, TAU, 40, Color(0.98, 0.88, 0.34, 0.55 + 0.35 * pulse), 2.4, true)
+		draw_arc(_base_center, eff_r + 6.0, 0.0, TAU, 44, Color(0.98, 0.88, 0.34, 0.55 + 0.35 * pulse), 2.4, true)
 		var font := ThemeDB.fallback_font
 		if font != null:
 			var txt := "JOYSTICK"

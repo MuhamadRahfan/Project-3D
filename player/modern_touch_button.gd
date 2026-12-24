@@ -16,6 +16,8 @@ var opacity_scale: float = 0.82
 var is_toggled_active: bool = false
 var edit_mode: bool = false
 var allow_mouse_click: bool = false
+var is_primary_hero: bool = false
+var show_label: bool = true
 
 var _active_touch_index: int = -1
 var _mouse_dragging: bool = false
@@ -249,71 +251,115 @@ func _draw() -> void:
 		return
 	var c := size * 0.5
 	var op := opacity_scale
-	var highlight := maxf(_press_anim, 0.72 if is_toggled_active else 0.0)
+	var highlight := maxf(_press_anim, 0.78 if is_toggled_active else 0.0)
+	var gold_outer := Color(0.86, 0.73, 0.44, clampf((0.82 + highlight * 0.18) * op, 0.34, 1.0))
+	var gold_bright := Color(1.0, 0.90, 0.58, clampf((0.86 + highlight * 0.14) * op, 0.38, 1.0))
+	var gold_dim := Color(0.64, 0.52, 0.28, clampf((0.42 + highlight * 0.28) * op, 0.16, 0.85))
 
-	# Outer soft glow on active/press or edit mode
-	if highlight > 0.05:
-		var glow_r := r * (1.05 + highlight * 0.08)
-		draw_circle(c, glow_r, Color(accent_color.r, accent_color.g, accent_color.b, 0.24 * highlight * op))
+	# Outer soft dark shadow + warm golden aura glow (stronger on Attack hero or active press)
+	draw_circle(c, r + 2.5, Color(0.02, 0.02, 0.03, 0.36 * op))
+	var aura_strength := (0.20 if is_primary_hero else 0.06) + highlight * 0.28
+	if aura_strength > 0.04:
+		var glow_col := accent_color.lerp(Color(0.98, 0.84, 0.44), 0.65)
+		draw_arc(c, r + 1.5, 0.0, TAU, 48, Color(glow_col.r, glow_col.g, glow_col.b, aura_strength * op), 5.5 if is_primary_hero else 3.5, true)
 
 	# Expanding tap ripple
 	if _ripple_t < 1.0:
-		var rip_r := lerpf(r * 0.72, r * 1.24, _ripple_t)
-		var rip_a := (1.0 - _ripple_t) * 0.55 * op
-		draw_arc(c, rip_r, 0.0, TAU, 36, Color(accent_color.r, accent_color.g, accent_color.b, rip_a), 2.5, true)
+		var rip_r := lerpf(r * 0.76, r * 1.26, _ripple_t)
+		var rip_a := (1.0 - _ripple_t) * 0.62 * op
+		draw_arc(c, rip_r, 0.0, TAU, 40, Color(gold_bright.r, gold_bright.g, gold_bright.b, rip_a), 2.5, true)
 
-	# Translucent circular Charcoal Black backdrop tinted with accent
+	# Deep obsidian translucent circular medallion backdrop
 	var bg_col := Color(
-		lerpf(0.06, accent_color.r * 0.42, 0.22 + highlight * 0.44),
-		lerpf(0.07, accent_color.g * 0.42, 0.22 + highlight * 0.44),
-		lerpf(0.09, accent_color.b * 0.42, 0.22 + highlight * 0.44),
-		clampf((0.60 + highlight * 0.26) * op, 0.18, 0.94)
+		lerpf(0.055, accent_color.r * 0.34, 0.10 + highlight * 0.42),
+		lerpf(0.058, accent_color.g * 0.34, 0.10 + highlight * 0.42),
+		lerpf(0.068, accent_color.b * 0.34, 0.10 + highlight * 0.42),
+		clampf((0.68 + highlight * 0.22) * op, 0.24, 0.94)
 	)
 	draw_circle(c, r - 2.0, bg_col)
+	# Subtle recessed dark inner medallion disc
+	draw_circle(c, r - 7.5, Color(0.03, 0.035, 0.042, clampf(0.32 * op, 0.10, 0.50)))
 
-	# Subtle top specular crescent
-	draw_arc(c, r - 5.5, -PI * 0.82, -PI * 0.18, 22, Color(MenuTheme.TEXT_TITLE.r, MenuTheme.TEXT_TITLE.g, MenuTheme.TEXT_TITLE.b, (0.18 + highlight * 0.16) * op), 2.0, true)
+	# Inner antique-gold bezel ring
+	draw_arc(c, r - 6.5, 0.0, TAU, 44, gold_dim, 1.25, true)
 
-	# Outer rim border ring in Antique Gold / Accent
-	var border_col := Color(
-		lerpf(MenuTheme.BORDER_GOLD.r, accent_color.r, 0.38 + highlight * 0.45),
-		lerpf(MenuTheme.BORDER_GOLD.g, accent_color.g, 0.38 + highlight * 0.45),
-		lerpf(MenuTheme.BORDER_GOLD.b, accent_color.b, 0.38 + highlight * 0.45),
-		clampf((0.68 + highlight * 0.30) * op, 0.28, 0.98)
-	)
-	draw_arc(c, r - 2.5, 0.0, TAU, 40, border_col, 2.6 if highlight > 0.2 else 2.0, true)
+	# Outer metallic antique-gold border ring
+	var border_col := gold_outer.lerp(accent_color, highlight * 0.32)
+	var border_w := (3.2 if is_primary_hero else 2.2) + highlight * 0.8
+	draw_arc(c, r - 2.2, 0.0, TAU, 48, border_col, border_w, true)
 
-	# Edit mode dashed/pulsing selection halo
+	# Gleaming top & bottom metallic gold specular flare arcs (signature mockup rim light)
+	var flare_a := clampf(((0.72 if is_primary_hero else 0.48) + highlight * 0.26) * op, 0.18, 1.0)
+	draw_arc(c, r - 2.2, -PI * 0.72, -PI * 0.28, 22, Color(gold_bright.r, gold_bright.g, gold_bright.b, flare_a), border_w + 0.6, true)
+	draw_arc(c, r - 2.2, PI * 0.28, PI * 0.72, 22, Color(gold_bright.r, gold_bright.g, gold_bright.b, flare_a * 0.72), border_w * 0.85, true)
+
+	# Ornate 4-point cardinal gold diamond studs on hero primary medallion (Attack)
+	if is_primary_hero:
+		for i in range(4):
+			var ang := float(i) * (PI * 0.5) - PI * 0.5
+			var dir := Vector2(cos(ang), sin(ang))
+			var perp := Vector2(-dir.y, dir.x)
+			var stud_c := c + dir * (r - 2.0)
+			var ds := 4.4
+			var stud := PackedVector2Array([
+				stud_c + dir * (ds * 1.15),
+				stud_c + perp * (ds * 0.72),
+				stud_c - dir * (ds * 0.90),
+				stud_c - perp * (ds * 0.72),
+			])
+			draw_colored_polygon(stud, gold_bright)
+
+	# Edit mode pulsing selection halo
 	if edit_mode:
 		var pulse := 0.55 + 0.45 * sin(_pulse_phase)
-		draw_arc(c, r + 3.0, 0.0, TAU, 36, Color(0.98, 0.88, 0.34, 0.55 + 0.35 * pulse), 2.2, true)
+		draw_arc(c, r + 4.0, 0.0, TAU, 36, Color(0.98, 0.88, 0.34, 0.55 + 0.35 * pulse), 2.2, true)
 
-	# Draw Asset Pack PNG icon when mapped, otherwise crisp procedural vector icon
-	var has_lbl := label_text != "" and r >= 26.0
+	# Clean icon-only mode on core medallions unless showing cooldown timer or in layout edit mode
+	var is_cooldown_txt := label_text.ends_with("s") and label_text.length() <= 5 and label_text[0].is_valid_int()
+	var has_lbl := label_text != "" and r >= 24.0 and (show_label or edit_mode or is_cooldown_txt)
 	var icon_center := Vector2(c.x, c.y - (r * 0.14 if has_lbl else 0.0))
-	var icon_r := r * (0.44 if has_lbl else 0.50)
-	var fg_alpha := clampf((0.90 + highlight * 0.10) * op, 0.35, 1.0)
+	var icon_r := r * (0.44 if has_lbl else (0.58 if is_primary_hero else 0.54))
+	var fg_alpha := clampf((0.92 + highlight * 0.08) * op, 0.38, 1.0)
+	if is_cooldown_txt:
+		fg_alpha *= 0.48
 	var tex_icon: Texture2D = _resolve_pack_icon()
 	if tex_icon != null:
 		var tex_rect := Rect2(icon_center - Vector2(icon_r, icon_r), Vector2(icon_r * 2.0, icon_r * 2.0))
-		var tint_col := Color(MenuTheme.TEXT_TITLE.r, MenuTheme.TEXT_TITLE.g, MenuTheme.TEXT_TITLE.b, fg_alpha) if is_toggled_active else Color(0.94, 0.90, 0.84, fg_alpha)
+		var tint_col := Color(1.0, 0.93, 0.70, fg_alpha) if (is_toggled_active or highlight > 0.25) else Color(0.98, 0.95, 0.88, fg_alpha)
 		draw_texture_rect(tex_icon, tex_rect, false, tint_col)
 	else:
 		_draw_icon(icon_center, icon_r, fg_alpha)
 
-	# Crisp label below icon
+	# Crisp label / cooldown timer below icon (or centered if cooldown)
 	if has_lbl:
 		var font := ThemeDB.fallback_font
 		if font != null:
-			var fsize := clampi(int(round(r * 0.24)), 9, 13)
+			var fsize := clampi(int(round(r * (0.34 if is_cooldown_txt else 0.23))), 9, 15)
 			var txt := label_text.left(7)
 			var tsize := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
-			var pos := Vector2(c.x - tsize.x * 0.5, c.y + r * 0.64)
-			draw_string(font, pos + Vector2(1.0, 1.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0.02, 0.03, 0.04, 0.80 * fg_alpha))
-			draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(MenuTheme.TEXT_MAIN.r, MenuTheme.TEXT_MAIN.g, MenuTheme.TEXT_MAIN.b, fg_alpha))
+			var pos := Vector2(c.x - tsize.x * 0.5, c.y + (fsize * 0.36 if is_cooldown_txt else r * 0.64))
+			draw_string(font, pos + Vector2(1.0, 1.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0.02, 0.03, 0.04, 0.88 * op))
+			var lbl_col := gold_bright if is_cooldown_txt else Color(MenuTheme.TEXT_MAIN.r, MenuTheme.TEXT_MAIN.g, MenuTheme.TEXT_MAIN.b, clampf(0.92 * op, 0.38, 1.0))
+			draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, lbl_col)
 
 
 func _resolve_pack_icon() -> Texture2D:
+	# Prefer bespoke dark-fantasy control silhouettes matching the HUD design
+	var custom_path := ""
+	match icon_kind:
+		"attack":
+			custom_path = "res://assets/branding/controls/attack_sword.png"
+		"jump":
+			custom_path = "res://assets/branding/controls/jump_figure.png"
+		"dodge":
+			custom_path = "res://assets/branding/controls/dodge_roll.png"
+		"sprint":
+			custom_path = "res://assets/branding/controls/sprint_runner.png"
+	if custom_path != "":
+		var custom_tex := MenuTheme.load_ui_texture(custom_path)
+		if custom_tex != null:
+			return custom_tex
+
 	var mapped := ""
 	match icon_kind:
 		"attack":

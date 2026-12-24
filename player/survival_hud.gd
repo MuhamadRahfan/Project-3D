@@ -46,6 +46,7 @@ var _lock_label: Label = null
 var _tl_panel: PanelContainer = null
 var _tc_panel: PanelContainer = null
 var _tr_v: VBoxContainer = null
+var _compass_radar: Control = null
 var _quest_panel: PanelContainer = null
 var _quest_title_lbl: Label = null
 var _quest_detail_lbl: Label = null
@@ -271,7 +272,7 @@ func recompute_layout(override_vp_size: Vector2 = Vector2.ZERO) -> void:
 		_quest_panel.offset_right = _safe_rect.position.x + 282.0
 		_quest_panel.offset_top = _safe_rect.position.y + 134.0
 	if _tc_panel != null:
-		var tc_w := minf(380.0, _safe_rect.size.x * 0.34)
+		var tc_w := minf(340.0, _safe_rect.size.x * 0.30)
 		_tc_panel.anchor_left = 0.0
 		_tc_panel.anchor_right = 0.0
 		_tc_panel.offset_left = _safe_rect.position.x + (_safe_rect.size.x - tc_w) * 0.5
@@ -285,7 +286,7 @@ func recompute_layout(override_vp_size: Vector2 = Vector2.ZERO) -> void:
 		_boss_panel.offset_right = _boss_panel.offset_left + boss_w
 		_boss_panel.offset_top = _safe_rect.position.y + 92.0
 	if _tr_v != null:
-		var tr_w := minf(306.0, _safe_rect.size.x * 0.295)
+		var tr_w := minf(296.0, _safe_rect.size.x * 0.295)
 		_tr_v.anchor_left = 0.0
 		_tr_v.anchor_right = 0.0
 		_tr_v.offset_left = _safe_rect.end.x - tr_w - 6.0
@@ -300,8 +301,8 @@ func recompute_layout(override_vp_size: Vector2 = Vector2.ZERO) -> void:
 		_active_weapon_banner.offset_top = _safe_rect.end.y - 46.0
 		_active_weapon_banner.offset_bottom = _safe_rect.end.y - 10.0
 	if _pickup_panel != null:
-		var tr_w := 272.0
-		_pickup_base_y = _safe_rect.position.y + 136.0
+		var tr_w := 268.0
+		_pickup_base_y = _safe_rect.position.y + 188.0
 		_pickup_panel.anchor_left = 0.0
 		_pickup_panel.anchor_right = 0.0
 		_pickup_panel.offset_left = _safe_rect.end.x - tr_w - 6.0
@@ -397,41 +398,47 @@ func _build_hud() -> void:
 	touch_look_pad.look_dragged.connect(func(rel: Vector2): touch_look_dragged.emit(rel))
 	_touch_layer.add_child(touch_look_pad)
 
-	# Left-side Modern Dynamic Virtual Joystick
+	# Left-side Dark-Fantasy Compass Virtual Joystick
 	joystick = TouchJoystick.new()
 	joystick.name = "VirtualJoystick"
+	joystick.max_radius = 74.0
 	joystick.layout_dragged.connect(_on_control_layout_dragged)
 	_touch_layer.add_child(joystick)
 
-	# Left-side Sprint Circular Button
-	_sprint_btn = _create_touch_button("sprint", "RUN", "sprint", MenuTheme.GOLD_STAMINA, 66.0)
+	# Left-side Sprint Circular Medallion (clean runner silhouette beside joystick)
+	_sprint_btn = _create_touch_button("sprint", "SPRINT", "sprint", MenuTheme.BORDER_GOLD, 62.0)
+	_sprint_btn.show_label = false
 	_sprint_btn.held_changed.connect(func(held: bool): sprint_held_changed.emit(held))
 
-	# Right-side Ergonomic Primary Circular Action Buttons
-	_attack_btn = _create_touch_button("attack", "LIGHT", "attack", MenuTheme.CRIMSON_HP, 100.0)
+	# Right-side Ergonomic Dark-Fantasy Action Arc: Hero Attack + Dodge/Roll + Jump
+	_attack_btn = _create_touch_button("attack", "ATTACK", "attack", MenuTheme.BORDER_GOLD, 116.0)
+	_attack_btn.is_primary_hero = true
+	_attack_btn.show_label = false
 	_attack_btn.pressed.connect(func(): attack_pressed.emit())
 
-	_heavy_btn = _create_touch_button("heavy", "HEAVY", "sword", Color(0.76, 0.24, 0.22), 68.0)
-	_heavy_btn.pressed.connect(func(): heavy_attack_pressed.emit())
+	_wall_btn = _create_touch_button("wall", "DODGE", "dodge", MenuTheme.BORDER_GOLD, 78.0)
+	_wall_btn.show_label = false
+	_wall_btn.pressed.connect(func(): skill_3_pressed.emit())
 
-	_jump_btn = _create_touch_button("jump", "JUMP", "jump", MenuTheme.BORDER_GOLD, 76.0)
+	_jump_btn = _create_touch_button("jump", "JUMP", "jump", MenuTheme.BORDER_GOLD, 74.0)
+	_jump_btn.show_label = false
 	_jump_btn.pressed.connect(func(): jump_pressed.emit())
 	_jump_btn.held_changed.connect(func(held: bool): jump_held_changed.emit(held))
 
-	_interact_btn = _create_touch_button("interact", "USE", "interact", MenuTheme.TEXT_TITLE, 74.0)
+	# Secondary Compact RPG Combat & Utility Medallions (preserves all saved control_ids)
+	_heavy_btn = _create_touch_button("heavy", "HEAVY", "sword", Color(0.82, 0.34, 0.26), 54.0)
+	_heavy_btn.pressed.connect(func(): heavy_attack_pressed.emit())
+
+	_interact_btn = _create_touch_button("interact", "USE", "interact", MenuTheme.TEXT_TITLE, 58.0)
 	_interact_btn.pressed.connect(func(): interact_pressed.emit())
 
-	# Right-side Compact Circular Action RPG Skill & Potion Shortcuts (keep control_ids "eat"/"fire"/"wall" for saved layout compatibility!)
-	_eat_btn = _create_touch_button("eat", "FLASK", "potion", Color(0.84, 0.26, 0.28), 56.0)
+	_eat_btn = _create_touch_button("eat", "FLASK", "potion", Color(0.84, 0.26, 0.28), 52.0)
 	_eat_btn.pressed.connect(func(): eat_pressed.emit())
 
-	_fire_btn = _create_touch_button("fire", "CLEAVE", "attack", MenuTheme.BRONZE_EXP, 56.0)
+	_fire_btn = _create_touch_button("fire", "CLEAVE", "sword", MenuTheme.BRONZE_EXP, 50.0)
 	_fire_btn.pressed.connect(func(): skill_1_pressed.emit())
 
-	_wall_btn = _create_touch_button("wall", "ROLL", "dodge", MenuTheme.TEXT_TITLE, 56.0)
-	_wall_btn.pressed.connect(func(): skill_3_pressed.emit())
-
-	_lock_btn = _create_touch_button("lock", "LOCK", "lock_on", MenuTheme.GOLD_STAMINA, 52.0)
+	_lock_btn = _create_touch_button("lock", "LOCK", "lock_on", MenuTheme.GOLD_STAMINA, 48.0)
 	_lock_btn.pressed.connect(func(): lock_on_pressed.emit())
 
 	# Soulslike Lock-On Reticle Overlay (tracks locked target in 3D->2D screen space)
@@ -470,25 +477,58 @@ func _build_hud() -> void:
 	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_crosshair)
 
-	# Top-left: Hero Vitals (HP, Stamina, EXP) + Level Badge + Active Weapon + Swap
+	# Top-left: Floating Dark-Fantasy Crest Medallion + Crimson HP / Steel-Blue Stamina / EXP + Active Weapon
 	_tl_panel = PanelContainer.new()
 	_tl_panel.position = Vector2(16, 14)
-	_tl_panel.custom_minimum_size = Vector2(280, 126)
-	_tl_panel.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_dark_gold", 14, 10, 18.0, Color(0.95, 0.92, 0.88, 0.94)))
+	_tl_panel.custom_minimum_size = Vector2(268, 112)
+	var tl_empty := StyleBoxEmpty.new()
+	tl_empty.content_margin_left = 4
+	tl_empty.content_margin_right = 4
+	tl_empty.content_margin_top = 2
+	tl_empty.content_margin_bottom = 2
+	_tl_panel.add_theme_stylebox_override("panel", tl_empty)
 	_root.add_child(_tl_panel)
 
 	var tl_v := VBoxContainer.new()
-	tl_v.add_theme_constant_override("separation", 5)
+	tl_v.add_theme_constant_override("separation", 4)
 	_tl_panel.add_child(tl_v)
 
-	_hp_bar = _make_bar(MenuTheme.CRIMSON_HP, 15)
-	tl_v.add_child(_make_labeled_bar("HP", _hp_bar, "heart"))
+	var brand_lbl := Label.new()
+	brand_lbl.text = "ETERNAL RUIN"
+	brand_lbl.add_theme_font_size_override("font_size", 13)
+	brand_lbl.add_theme_color_override("font_color", Color(0.94, 0.82, 0.54, 0.98))
+	brand_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.95))
+	brand_lbl.add_theme_constant_override("outline_size", 4)
+	tl_v.add_child(brand_lbl)
 
-	_stamina_bar = _make_bar(MenuTheme.GOLD_STAMINA, 13)
-	tl_v.add_child(_make_labeled_bar("STM", _stamina_bar, "stamina"))
+	var crest_row := HBoxContainer.new()
+	crest_row.add_theme_constant_override("separation", 8)
+	crest_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	tl_v.add_child(crest_row)
 
-	_hunger_bar = _make_bar(MenuTheme.BRONZE_EXP, 12)
-	tl_v.add_child(_make_labeled_bar("EXP", _hunger_bar, "status"))
+	var crest_tex := MenuTheme.load_ui_texture("res://assets/branding/controls/crest_emblem.png")
+	if crest_tex != null:
+		var crest_rect := TextureRect.new()
+		crest_rect.texture = crest_tex
+		crest_rect.custom_minimum_size = Vector2(46, 46)
+		crest_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		crest_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		crest_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		crest_row.add_child(crest_rect)
+
+	var bars_col := VBoxContainer.new()
+	bars_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bars_col.add_theme_constant_override("separation", 4)
+	crest_row.add_child(bars_col)
+
+	_hp_bar = _make_bar(Color(0.72, 0.16, 0.15, 1.0), 13)
+	bars_col.add_child(_hp_bar)
+
+	_stamina_bar = _make_bar(Color(0.16, 0.42, 0.66, 1.0), 10)
+	bars_col.add_child(_stamina_bar)
+
+	_hunger_bar = _make_bar(MenuTheme.BRONZE_EXP, 6)
+	bars_col.add_child(_hunger_bar)
 
 	_weapon_row = HBoxContainer.new()
 	_weapon_row.add_theme_constant_override("separation", 6)
@@ -496,27 +536,31 @@ func _build_hud() -> void:
 
 	_level_badge = Label.new()
 	_level_badge.text = "LV.1"
-	_level_badge.add_theme_font_size_override("font_size", 14)
+	_level_badge.add_theme_font_size_override("font_size", 12)
 	_level_badge.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
+	_level_badge.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.92))
+	_level_badge.add_theme_constant_override("outline_size", 3)
 	_weapon_row.add_child(_level_badge)
 
-	var sw_icon := MenuTheme.make_icon_rect("sword", Vector2(16, 16), MenuTheme.TEXT_TITLE)
+	var sw_icon := MenuTheme.make_icon_rect("sword", Vector2(14, 14), MenuTheme.TEXT_TITLE)
 	if sw_icon != null:
 		_weapon_row.add_child(sw_icon)
 
 	_weapon_label = Label.new()
 	_weapon_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_weapon_label.clip_text = true
-	_weapon_label.add_theme_font_size_override("font_size", 13)
+	_weapon_label.add_theme_font_size_override("font_size", 12)
 	_weapon_label.add_theme_color_override("font_color", MenuTheme.TEXT_MAIN)
+	_weapon_label.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.90))
+	_weapon_label.add_theme_constant_override("outline_size", 3)
 	_weapon_label.text = "Bare Hands"
 	_weapon_row.add_child(_weapon_label)
 
 	_swap_btn = Button.new()
-	_swap_btn.custom_minimum_size = Vector2(58, 26)
+	_swap_btn.custom_minimum_size = Vector2(54, 24)
 	_swap_btn.focus_mode = Control.FOCUS_NONE
 	_swap_btn.text = "SWAP"
-	MenuTheme.style_button(_swap_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_GOLD, 11, 26)
+	MenuTheme.style_button(_swap_btn, Color(0.06, 0.065, 0.075, 0.84), MenuTheme.BORDER_GOLD, 10, 24)
 	_swap_btn.pressed.connect(func(): swap_weapon_pressed.emit())
 	_weapon_row.add_child(_swap_btn)
 
@@ -622,42 +666,25 @@ func _build_hud() -> void:
 	_boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bv.add_child(_boss_bar)
 
-	# Top-right: Gold / Potions / Materials + Camera Toggle + Character Status + Journal + Inventory + Menu
+	# Top-right: Quick RPG Controls + Circular Gold Pause Button (||) + Live Circular Compass Radar
 	_tr_v = VBoxContainer.new()
-	_tr_v.offset_left = 964
+	_tr_v.offset_left = 972
 	_tr_v.offset_right = 1274
 	_tr_v.offset_top = 14
 	_tr_v.add_theme_constant_override("separation", 6)
+	_tr_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_tr_v)
-
-	_res_panel = PanelContainer.new()
-	_res_panel.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_dark_gold", 10, 6, 16.0, Color(0.94, 0.90, 0.85, 0.92)))
-	_tr_v.add_child(_res_panel)
-
-	var res_hb := HBoxContainer.new()
-	res_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	res_hb.add_theme_constant_override("separation", 8)
-	_res_panel.add_child(res_hb)
-	var pot_icon := MenuTheme.make_icon_rect("potion", Vector2(20, 20), Color(0.92, 0.36, 0.36))
-	if pot_icon != null:
-		res_hb.add_child(pot_icon)
-
-	_res_label = Label.new()
-	_res_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_res_label.add_theme_font_size_override("font_size", 12)
-	_res_label.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
-	_res_label.text = "Gold: 0  •  Essence: 0\nCrimson Flasks: 0"
-	res_hb.add_child(_res_label)
 
 	var top_btns := HBoxContainer.new()
 	top_btns.add_theme_constant_override("separation", 4)
+	top_btns.alignment = BoxContainer.ALIGNMENT_END
 	_tr_v.add_child(top_btns)
 
 	_cam_btn = Button.new()
 	_cam_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cam_btn.focus_mode = Control.FOCUS_NONE
 	_cam_btn.text = "CAM"
-	MenuTheme.style_button(_cam_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 11, 36)
+	MenuTheme.style_button(_cam_btn, Color(0.055, 0.058, 0.068, 0.80), MenuTheme.BORDER_SUBTLE, 10, 34)
 	_cam_btn.pressed.connect(func(): camera_toggle_pressed.emit())
 	top_btns.add_child(_cam_btn)
 
@@ -665,7 +692,7 @@ func _build_hud() -> void:
 	_rpg_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rpg_btn.focus_mode = Control.FOCUS_NONE
 	_rpg_btn.text = "STAT"
-	MenuTheme.style_button(_rpg_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_GOLD, 11, 36, "status")
+	MenuTheme.style_button(_rpg_btn, Color(0.055, 0.058, 0.068, 0.80), MenuTheme.BORDER_GOLD, 10, 34, "status")
 	_rpg_btn.pressed.connect(func(): rpg_menu_requested.emit())
 	top_btns.add_child(_rpg_btn)
 
@@ -673,7 +700,7 @@ func _build_hud() -> void:
 	_journal_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_journal_btn.focus_mode = Control.FOCUS_NONE
 	_journal_btn.text = "QST"
-	MenuTheme.style_button(_journal_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 11, 36, "journal")
+	MenuTheme.style_button(_journal_btn, Color(0.055, 0.058, 0.068, 0.80), MenuTheme.BORDER_SUBTLE, 10, 34, "journal")
 	_journal_btn.pressed.connect(func(): journal_requested.emit())
 	top_btns.add_child(_journal_btn)
 
@@ -681,17 +708,66 @@ func _build_hud() -> void:
 	inv_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	inv_btn.focus_mode = Control.FOCUS_NONE
 	inv_btn.text = "INV"
-	MenuTheme.style_button(inv_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 11, 36, "inventory")
+	MenuTheme.style_button(inv_btn, Color(0.055, 0.058, 0.068, 0.80), MenuTheme.BORDER_SUBTLE, 10, 34, "inventory")
 	inv_btn.pressed.connect(toggle_inventory)
 	top_btns.add_child(inv_btn)
 
 	var menu_btn := Button.new()
-	menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu_btn.custom_minimum_size = Vector2(38, 38)
 	menu_btn.focus_mode = Control.FOCUS_NONE
-	menu_btn.text = "MENU"
-	MenuTheme.style_button(menu_btn, MenuTheme.BG_CARD, MenuTheme.BORDER_SUBTLE, 11, 36, "settings")
+	menu_btn.text = "II"
+	menu_btn.add_theme_font_size_override("font_size", 14)
+	menu_btn.add_theme_color_override("font_color", Color(0.96, 0.86, 0.58))
+	var pause_sb := StyleBoxFlat.new()
+	pause_sb.bg_color = Color(0.06, 0.065, 0.075, 0.84)
+	pause_sb.border_color = Color(0.86, 0.73, 0.44, 0.94)
+	pause_sb.set_border_width_all(2)
+	pause_sb.set_corner_radius_all(19)
+	var pause_hover := pause_sb.duplicate() as StyleBoxFlat
+	pause_hover.bg_color = Color(0.16, 0.13, 0.08, 0.92)
+	var pause_press := pause_sb.duplicate() as StyleBoxFlat
+	pause_press.bg_color = Color(0.24, 0.19, 0.11, 0.96)
+	menu_btn.add_theme_stylebox_override("normal", pause_sb)
+	menu_btn.add_theme_stylebox_override("hover", pause_hover)
+	menu_btn.add_theme_stylebox_override("pressed", pause_press)
 	menu_btn.pressed.connect(open_menu)
 	top_btns.add_child(menu_btn)
+
+	var radar_row := HBoxContainer.new()
+	radar_row.alignment = BoxContainer.ALIGNMENT_END
+	radar_row.add_theme_constant_override("separation", 8)
+	radar_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tr_v.add_child(radar_row)
+
+	_res_panel = PanelContainer.new()
+	_res_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_res_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.055, 0.058, 0.068, 0.78), MenuTheme.BORDER_SUBTLE))
+	_res_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	radar_row.add_child(_res_panel)
+
+	var res_hb := HBoxContainer.new()
+	res_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	res_hb.add_theme_constant_override("separation", 6)
+	res_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_res_panel.add_child(res_hb)
+	var pot_icon := MenuTheme.make_icon_rect("potion", Vector2(18, 18), Color(0.92, 0.36, 0.36))
+	if pot_icon != null:
+		res_hb.add_child(pot_icon)
+
+	_res_label = Label.new()
+	_res_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_res_label.add_theme_font_size_override("font_size", 11)
+	_res_label.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
+	_res_label.text = "Gold: 0  •  Essence: 0\nCrimson Flasks: 0"
+	_res_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	res_hb.add_child(_res_label)
+
+	_compass_radar = CircularCompassRadar.new()
+	_compass_radar.name = "CircularCompassRadar"
+	_compass_radar.custom_minimum_size = Vector2(96, 96)
+	_compass_radar.size = Vector2(96, 96)
+	_compass_radar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	radar_row.add_child(_compass_radar)
 
 	# Bottom-center Single Active Weapon Indicator (replaces legacy 9-slot quickbar)
 	_active_weapon_banner = PanelContainer.new()
@@ -772,7 +848,10 @@ func _register_touch_exclusions() -> void:
 	if _boss_panel != null:
 		common_hud.append(_boss_panel)
 	if _tr_v != null:
-		common_hud.append(_tr_v)
+		if _tr_v.get_child_count() > 0 and _tr_v.get_child(0) is Control:
+			common_hud.append(_tr_v.get_child(0) as Control)
+		else:
+			common_hud.append(_tr_v)
 	if _active_weapon_banner != null:
 		common_hud.append(_active_weapon_banner)
 
@@ -1703,14 +1782,14 @@ func set_boss_bar(boss_name: String, cur_hp: float, max_hp: float, phase: int, v
 func set_skill_cooldowns(cd1: float, _max1: float, _cd2: float, _max2: float, cd3: float, _max3: float) -> void:
 	if _fire_btn != null:
 		if cd1 > 0.05:
-			_fire_btn.set_label_and_icon("%.1fs" % cd1, "attack", Color(0.46, 0.36, 0.32))
+			_fire_btn.set_label_and_icon("%.1fs" % cd1, "sword", Color(0.46, 0.36, 0.32))
 		else:
-			_fire_btn.set_label_and_icon("CLEAVE", "attack", MenuTheme.BRONZE_EXP)
+			_fire_btn.set_label_and_icon("CLEAVE", "sword", MenuTheme.BRONZE_EXP)
 	if _wall_btn != null:
 		if cd3 > 0.05:
 			_wall_btn.set_label_and_icon("%.1fs" % cd3, "dodge", Color(0.38, 0.38, 0.42))
 		else:
-			_wall_btn.set_label_and_icon("ROLL", "dodge", MenuTheme.TEXT_TITLE)
+			_wall_btn.set_label_and_icon("DODGE", "dodge", MenuTheme.BORDER_GOLD)
 
 
 func set_lock_on_state(target_name: String, locked: bool) -> void:
@@ -1858,18 +1937,21 @@ func _process(delta: float) -> void:
 			var em: EnvironmentManager = _world_ref.environment_manager as EnvironmentManager
 			var wn: String = em.weather_manager.get_weather_name() if em.weather_manager != null else "Clear"
 			_env_label.text = "Day %d  •  %s  •  %s" % [em.day_count, em.get_time_phase(), wn]
-		if _lock_reticle != null and _world_ref.player.camera_manager != null:
+		if _world_ref.player.camera_manager != null:
 			var cam_m: CameraManager = _world_ref.player.camera_manager as CameraManager
-			if cam_m.is_locked_on():
-				var proj: Dictionary = cam_m.get_lock_screen_pos()
-				if bool(proj.get("visible", false)):
-					var s_pos: Vector2 = proj["pos"] as Vector2
-					_lock_reticle.position = s_pos - _lock_reticle.size * 0.5
-					_lock_reticle.visible = true
+			if _compass_radar != null and _compass_radar.has_method("set_heading"):
+				_compass_radar.call("set_heading", -cam_m.yaw)
+			if _lock_reticle != null:
+				if cam_m.is_locked_on():
+					var proj: Dictionary = cam_m.get_lock_screen_pos()
+					if bool(proj.get("visible", false)):
+						var s_pos: Vector2 = proj["pos"] as Vector2
+						_lock_reticle.position = s_pos - _lock_reticle.size * 0.5
+						_lock_reticle.visible = true
+					else:
+						_lock_reticle.visible = false
 				else:
 					_lock_reticle.visible = false
-			else:
-				_lock_reticle.visible = false
 
 
 func _attach_button_anim(btn: Button) -> void:
@@ -1910,12 +1992,12 @@ func _make_bar(col: Color, h: int) -> ProgressBar:
 	bar.show_percentage = false
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = col
-	fill.set_corner_radius_all(4)
+	fill.set_corner_radius_all(2)
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.06, 0.07, 0.09, 0.94)
-	bg.border_color = MenuTheme.BORDER_SUBTLE
+	bg.bg_color = Color(0.04, 0.045, 0.055, 0.88)
+	bg.border_color = Color(0.76, 0.62, 0.36, 0.92)
 	bg.set_border_width_all(1)
-	bg.set_corner_radius_all(4)
+	bg.set_corner_radius_all(2)
 	bar.add_theme_stylebox_override("fill", fill)
 	bar.add_theme_stylebox_override("background", bg)
 	return bar
@@ -1949,3 +2031,60 @@ func _panel_style(bg_col: Color, border_col: Color) -> StyleBoxFlat:
 	sb.content_margin_top = 6
 	sb.content_margin_bottom = 6
 	return sb
+
+
+class CircularCompassRadar extends Control:
+	var heading_rad: float = 0.0
+
+	func set_heading(rad: float) -> void:
+		if absf(heading_rad - rad) > 0.008:
+			heading_rad = rad
+			queue_redraw()
+
+	func _draw() -> void:
+		var r := minf(size.x, size.y) * 0.5 - 3.0
+		if r < 12.0:
+			return
+		var c := size * 0.5
+		var gold_outer := Color(0.84, 0.72, 0.44, 0.88)
+		var gold_bright := Color(0.98, 0.88, 0.58, 0.96)
+
+		# Translucent dark obsidian disc
+		draw_circle(c, r + 2.0, Color(0.02, 0.02, 0.03, 0.34))
+		draw_circle(c, r, Color(0.06, 0.065, 0.075, 0.62))
+
+		# Subtle forward view-cone wedge pointing upward (player look direction)
+		var cone_pts := PackedVector2Array([c])
+		var cone_half := 0.46
+		for i in range(9):
+			var a := -PI * 0.5 - cone_half + (cone_half * 2.0) * (float(i) / 8.0)
+			cone_pts.append(c + Vector2(cos(a), sin(a)) * (r - 2.0))
+		draw_colored_polygon(cone_pts, Color(0.86, 0.76, 0.52, 0.11))
+
+		# Subtle inner ring & outer antique-gold rim
+		draw_arc(c, r * 0.62, 0.0, TAU, 36, Color(0.76, 0.64, 0.38, 0.16), 1.0, true)
+		draw_arc(c, r, 0.0, TAU, 48, gold_outer, 2.0, true)
+
+		# 4 cardinal diamond ticks rotating with world North
+		for i in range(4):
+			var ang := heading_rad + float(i) * (PI * 0.5) - PI * 0.5
+			var dir := Vector2(cos(ang), sin(ang))
+			var perp := Vector2(-dir.y, dir.x)
+			var tc := c + dir * r
+			var ds := 3.6 if i == 0 else 2.6
+			var stud := PackedVector2Array([
+				tc + dir * ds,
+				tc + perp * (ds * 0.72),
+				tc - dir * ds,
+				tc - perp * (ds * 0.72),
+			])
+			draw_colored_polygon(stud, gold_bright if i == 0 else gold_outer)
+
+		# Crisp centered golden player directional arrow
+		var arrow := PackedVector2Array([
+			c + Vector2(0.0, -10.0),
+			c + Vector2(6.5, 8.0),
+			c + Vector2(0.0, 4.2),
+			c + Vector2(-6.5, 8.0),
+		])
+		draw_colored_polygon(arrow, gold_bright)

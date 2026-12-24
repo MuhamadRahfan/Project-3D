@@ -14,7 +14,7 @@ config/name="ETERNAL RUIN"
 config/version="2.0.0"
 run/main_scene="res://scenes/MainMenu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
-config/icon="res://icon.svg"
+config/icon="res://assets/branding/app_icon.png"
 
 [autoload]
 
