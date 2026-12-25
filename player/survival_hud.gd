@@ -71,10 +71,14 @@ var _level_badge: Label = null
 var _rpg_btn: Button = null
 var _journal_btn: Button = null
 var _weapon_row: HBoxContainer = null
+var _tl_weapon_icon: TextureRect = null
 var _weapon_label: Label = null
 var _swap_btn: Button = null
 var _active_weapon_banner: PanelContainer = null
+var _active_weapon_icon_frame: PanelContainer = null
+var _active_weapon_icon_rect: TextureRect = null
 var _active_weapon_banner_lbl: Label = null
+var _active_weapon_sub_lbl: Label = null
 
 var _inv_overlay: ColorRect = null
 var _inv_panel: PanelContainer = null
@@ -165,6 +169,18 @@ func bind_world(world: Node) -> void:
 	_world_ref = world
 	if _preset_label != null and world != null and world.performance_manager != null:
 		_preset_label.text = "Graphics Preset: " + world.performance_manager.get_preset_name()
+	if world != null and world.get("player") != null and world.player.get("rpg_equipment") != null:
+		var eq: RPGEquipment = world.player.rpg_equipment as RPGEquipment
+		var wid := eq.equipped_weapon_id
+		if wid != "" and RPGEquipment.WEAPON_CATALOG.has(wid):
+			var disp := eq.get_weapon_display_name(wid)
+			var next_name := ""
+			if eq.owned_weapons.size() > 1:
+				var cur_i := eq.owned_weapons.find(wid)
+				var next_wid := eq.owned_weapons[(cur_i + 1) % eq.owned_weapons.size()]
+				if RPGEquipment.WEAPON_CATALOG.has(next_wid):
+					next_name = String((RPGEquipment.WEAPON_CATALOG[next_wid] as Dictionary)["short_name"])
+			set_loadout(disp, next_name)
 
 
 func bind_control_settings(settings: ControlSettings) -> void:
@@ -293,12 +309,13 @@ func recompute_layout(override_vp_size: Vector2 = Vector2.ZERO) -> void:
 		_tr_v.offset_right = _safe_rect.end.x - 6.0
 		_tr_v.offset_top = _safe_rect.position.y + 6.0
 	if _active_weapon_banner != null:
-		var wb_w := minf(280.0, _safe_rect.size.x * 0.30)
+		var wb_w := minf(276.0, maxf(212.0, _safe_rect.size.x * 0.25))
+		var wb_h := clampf(62.0 * _ui_scale, 54.0, 68.0)
 		_active_weapon_banner.anchor_left = 0.0
 		_active_weapon_banner.anchor_right = 0.0
 		_active_weapon_banner.offset_left = _safe_rect.position.x + (_safe_rect.size.x - wb_w) * 0.5
 		_active_weapon_banner.offset_right = _active_weapon_banner.offset_left + wb_w
-		_active_weapon_banner.offset_top = _safe_rect.end.y - 46.0
+		_active_weapon_banner.offset_top = _safe_rect.end.y - wb_h - 10.0
 		_active_weapon_banner.offset_bottom = _safe_rect.end.y - 10.0
 	if _pickup_panel != null:
 		var tr_w := 268.0
@@ -542,9 +559,9 @@ func _build_hud() -> void:
 	_level_badge.add_theme_constant_override("outline_size", 3)
 	_weapon_row.add_child(_level_badge)
 
-	var sw_icon := MenuTheme.make_icon_rect("sword", Vector2(14, 14), MenuTheme.TEXT_TITLE)
-	if sw_icon != null:
-		_weapon_row.add_child(sw_icon)
+	_tl_weapon_icon = MenuTheme.make_icon_rect("sword", Vector2(16, 16), Color.WHITE)
+	if _tl_weapon_icon != null:
+		_weapon_row.add_child(_tl_weapon_icon)
 
 	_weapon_label = Label.new()
 	_weapon_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -769,27 +786,70 @@ func _build_hud() -> void:
 	_compass_radar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	radar_row.add_child(_compass_radar)
 
-	# Bottom-center Single Active Weapon Indicator (replaces legacy 9-slot quickbar)
+	# Bottom-center Single Active Weapon Card (modern dark fantasy — no hotbar or multi-slot bar)
 	_active_weapon_banner = PanelContainer.new()
 	_active_weapon_banner.name = "ActiveWeaponBanner"
 	_active_weapon_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_active_weapon_banner.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_wide", 12, 4, 14.0, Color(0.95, 0.90, 0.85, 0.88)))
+	var wb_sb := StyleBoxFlat.new()
+	wb_sb.bg_color = Color(0.042, 0.046, 0.056, 0.90)
+	wb_sb.border_color = Color(0.76, 0.62, 0.36, 0.92)
+	wb_sb.set_border_width_all(2)
+	wb_sb.set_corner_radius_all(6)
+	wb_sb.content_margin_left = 8
+	wb_sb.content_margin_right = 12
+	wb_sb.content_margin_top = 6
+	wb_sb.content_margin_bottom = 6
+	wb_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+	wb_sb.shadow_size = 6
+	wb_sb.shadow_offset = Vector2(0, 2)
+	_active_weapon_banner.add_theme_stylebox_override("panel", wb_sb)
 	_root.add_child(_active_weapon_banner)
 
 	var wb_hb := HBoxContainer.new()
-	wb_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	wb_hb.add_theme_constant_override("separation", 8)
+	wb_hb.alignment = BoxContainer.ALIGNMENT_BEGIN
+	wb_hb.add_theme_constant_override("separation", 10)
 	wb_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_active_weapon_banner.add_child(wb_hb)
-	var wb_icon := MenuTheme.make_icon_rect("sword", Vector2(18, 18), MenuTheme.TEXT_TITLE)
-	if wb_icon != null:
-		wb_hb.add_child(wb_icon)
+
+	_active_weapon_icon_frame = PanelContainer.new()
+	_active_weapon_icon_frame.custom_minimum_size = Vector2(46, 46)
+	_active_weapon_icon_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_active_weapon_icon_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_active_weapon_icon_frame.add_theme_stylebox_override("panel", _weapon_icon_frame_style(MenuTheme.BORDER_GOLD))
+	wb_hb.add_child(_active_weapon_icon_frame)
+
+	_active_weapon_icon_rect = TextureRect.new()
+	_active_weapon_icon_rect.custom_minimum_size = Vector2(38, 38)
+	_active_weapon_icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_active_weapon_icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_active_weapon_icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_active_weapon_icon_rect.texture = MenuTheme.get_icon("sword")
+	_active_weapon_icon_frame.add_child(_active_weapon_icon_rect)
+
+	var wb_text_v := VBoxContainer.new()
+	wb_text_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wb_text_v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	wb_text_v.add_theme_constant_override("separation", 1)
+	wb_text_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wb_hb.add_child(wb_text_v)
+
+	_active_weapon_sub_lbl = Label.new()
+	_active_weapon_sub_lbl.text = "EQUIPPED WEAPON"
+	_active_weapon_sub_lbl.clip_text = true
+	_active_weapon_sub_lbl.add_theme_font_size_override("font_size", 10)
+	_active_weapon_sub_lbl.add_theme_color_override("font_color", Color(0.76, 0.66, 0.46, 0.95))
+	_active_weapon_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wb_text_v.add_child(_active_weapon_sub_lbl)
+
 	_active_weapon_banner_lbl = Label.new()
-	_active_weapon_banner_lbl.add_theme_font_size_override("font_size", 13)
-	_active_weapon_banner_lbl.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
-	_active_weapon_banner_lbl.text = "ACTIVE WEAPON: Bare Hands"
+	_active_weapon_banner_lbl.clip_text = true
+	_active_weapon_banner_lbl.add_theme_font_size_override("font_size", 14)
+	_active_weapon_banner_lbl.add_theme_color_override("font_color", Color(0.95, 0.90, 0.78, 1.0))
+	_active_weapon_banner_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.92))
+	_active_weapon_banner_lbl.add_theme_constant_override("outline_size", 3)
+	_active_weapon_banner_lbl.text = "Bare Hands"
 	_active_weapon_banner_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	wb_hb.add_child(_active_weapon_banner_lbl)
+	wb_text_v.add_child(_active_weapon_banner_lbl)
 
 	# Floating animated item pickup notification banner
 	_pickup_panel = PanelContainer.new()
@@ -1813,16 +1873,113 @@ func set_inventory(_w: int, _s: int, _o: int, _b: int) -> void:
 
 
 func set_loadout(active_name: String, backup_name: String) -> void:
+	var info := _resolve_weapon_info(active_name)
+	var wid: String = String(info.get("id", ""))
+	var rarity: String = String(info.get("rarity", ""))
+	var rarity_col: Color = info.get("accent", MenuTheme.BORDER_GOLD) as Color
+	var w_tex := _load_weapon_icon(wid)
+
 	if _weapon_label != null:
 		_weapon_label.text = active_name
+	if _tl_weapon_icon != null:
+		_tl_weapon_icon.texture = w_tex
+		_tl_weapon_icon.modulate = Color.WHITE if wid != "" else MenuTheme.TEXT_TITLE
 	if _active_weapon_banner_lbl != null:
-		_active_weapon_banner_lbl.text = "ACTIVE WEAPON: " + active_name
+		_active_weapon_banner_lbl.text = active_name
+	if _active_weapon_sub_lbl != null:
+		if wid == "":
+			_active_weapon_sub_lbl.text = "UNARMED"
+			_active_weapon_sub_lbl.add_theme_color_override("font_color", MenuTheme.TEXT_MUTED)
+		else:
+			_active_weapon_sub_lbl.text = "EQUIPPED • " + rarity.to_upper()
+			_active_weapon_sub_lbl.add_theme_color_override("font_color", rarity_col.lerp(Color(0.95, 0.88, 0.72), 0.25))
+	if _active_weapon_icon_rect != null:
+		_active_weapon_icon_rect.texture = w_tex
+		_active_weapon_icon_rect.modulate = Color.WHITE if wid != "" else Color(0.75, 0.70, 0.60, 0.78)
+	if _active_weapon_icon_frame != null:
+		_active_weapon_icon_frame.add_theme_stylebox_override("panel", _weapon_icon_frame_style(rarity_col))
 	if _swap_btn != null:
 		_swap_btn.text = "SWAP" if backup_name == "" else backup_name.left(6).to_upper()
 	if _weapon_row != null and is_inside_tree():
 		_weapon_row.modulate = Color(1.0, 1.0, 1.0, 0.45)
 		var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		tw.tween_property(_weapon_row, "modulate", Color.WHITE, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if _active_weapon_banner != null and is_inside_tree():
+		_active_weapon_banner.pivot_offset = _active_weapon_banner.size * 0.5
+		_active_weapon_banner.scale = Vector2(0.96, 0.96)
+		var tw2 := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw2.tween_property(_active_weapon_banner, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _resolve_weapon_info(active_name: String) -> Dictionary:
+	var clean := active_name.strip_edges()
+	var plus_idx := clean.find(" +")
+	if plus_idx != -1:
+		clean = clean.substr(0, plus_idx).strip_edges()
+
+	# First check live player equipment if names match
+	if _world_ref != null and _world_ref.get("player") != null and _world_ref.player.get("rpg_equipment") != null:
+		var eq: RPGEquipment = _world_ref.player.rpg_equipment as RPGEquipment
+		var eq_id := eq.equipped_weapon_id
+		if eq_id != "" and RPGEquipment.WEAPON_CATALOG.has(eq_id):
+			var eq_cfg: Dictionary = RPGEquipment.WEAPON_CATALOG[eq_id] as Dictionary
+			if clean == "" or String(eq_cfg.get("name", "")) == clean or String(eq_cfg.get("short_name", "")) == clean:
+				return {
+					"id": eq_id,
+					"rarity": String(eq_cfg.get("rarity", "Common")),
+					"accent": _rarity_border_color(String(eq_cfg.get("rarity", "Common"))),
+				}
+
+	# Match against RPGEquipment catalog by display name or short_name (works in standalone tests too)
+	for wid_v in RPGEquipment.WEAPON_CATALOG.keys():
+		var wid := String(wid_v)
+		var cfg: Dictionary = RPGEquipment.WEAPON_CATALOG[wid] as Dictionary
+		if String(cfg.get("name", "")) == clean or String(cfg.get("short_name", "")) == clean:
+			var rar := String(cfg.get("rarity", "Common"))
+			return {
+				"id": wid,
+				"rarity": rar,
+				"accent": _rarity_border_color(rar),
+			}
+
+	return {
+		"id": "",
+		"rarity": "Common",
+		"accent": MenuTheme.BORDER_SUBTLE,
+	}
+
+
+func _rarity_border_color(rarity: String) -> Color:
+	match rarity:
+		"Legendary":
+			return Color(0.96, 0.76, 0.28, 0.98)
+		"Epic":
+			return Color(0.74, 0.44, 0.92, 0.96)
+		"Rare":
+			return Color(0.38, 0.72, 0.96, 0.96)
+		_:
+			return Color(0.76, 0.64, 0.40, 0.92)
+
+
+func _load_weapon_icon(weapon_id: String) -> Texture2D:
+	if weapon_id != "":
+		var tex := MenuTheme.load_ui_texture("res://assets/branding/weapons/%s.png" % weapon_id)
+		if tex != null:
+			return tex
+	return MenuTheme.get_icon("sword")
+
+
+func _weapon_icon_frame_style(border_col: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.025, 0.028, 0.036, 0.96)
+	sb.border_color = border_col
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 3
+	sb.content_margin_right = 3
+	sb.content_margin_top = 3
+	sb.content_margin_bottom = 3
+	return sb
 
 
 func set_underwater_depth(depth: float) -> void:

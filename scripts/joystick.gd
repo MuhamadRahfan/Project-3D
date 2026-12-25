@@ -11,7 +11,7 @@ var output: Vector2 = Vector2.ZERO
 var sensitivity: float = 1.0
 var size_scale: float = 1.0
 var opacity_scale: float = 0.82
-var dynamic_floating: bool = true
+var dynamic_floating: bool = false
 var auto_sprint_enabled: bool = false
 var is_auto_sprinting: bool = false
 var edit_mode: bool = false
@@ -45,6 +45,22 @@ func _notification(what: int) -> void:
 
 func get_effective_radius() -> float:
 	return max_radius * size_scale
+
+
+func get_knob_radius() -> float:
+	return get_effective_radius() * 0.34
+
+
+func get_max_knob_offset() -> float:
+	return maxf(8.0, get_effective_radius() - get_knob_radius() - 3.0)
+
+
+func get_base_center() -> Vector2:
+	return _base_center
+
+
+func get_knob_offset() -> Vector2:
+	return _knob_offset
 
 
 func set_appearance(p_size_scale: float, p_opacity: float, p_sensitivity: float = -1.0) -> void:
@@ -86,7 +102,7 @@ func contains_screen_point(pt: Vector2) -> bool:
 	if not _is_active_visible():
 		return false
 	var c := get_center_screen()
-	var r := get_effective_radius() * 1.18
+	var r := get_effective_radius() * 1.24
 	return pt.distance_squared_to(c) <= r * r
 
 
@@ -100,8 +116,8 @@ func get_active_touch_index() -> int:
 
 func _reset_visual() -> void:
 	_default_center = size * 0.5
+	_base_center = _default_center
 	if not _is_active:
-		_base_center = _default_center
 		_knob_offset = Vector2.ZERO
 	queue_redraw()
 
@@ -136,7 +152,7 @@ func _input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 		else:
 			if not st.pressed and st.index == _touch_index:
-				_release(false)
+				_release(true)
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
 		if sd.index == _touch_index:
@@ -193,18 +209,14 @@ func _process(delta: float) -> void:
 	else:
 		_active_alpha = target_a
 
+	# Outer circle is strictly anchored at _default_center in Fixed Virtual Joystick mode
+	if _base_center != _default_center:
+		_base_center = _default_center
+		needs_redraw = true
+
 	if not _is_active:
-		if _knob_offset.length_squared() > 0.25:
-			_knob_offset = _knob_offset.lerp(Vector2.ZERO, minf(1.0, delta * 18.0))
-			needs_redraw = true
-		elif _knob_offset != Vector2.ZERO:
+		if _knob_offset != Vector2.ZERO:
 			_knob_offset = Vector2.ZERO
-			needs_redraw = true
-		if _base_center.distance_squared_to(_default_center) > 0.25:
-			_base_center = _base_center.lerp(_default_center, minf(1.0, delta * 14.0))
-			needs_redraw = true
-		elif _base_center != _default_center:
-			_base_center = _default_center
 			needs_redraw = true
 
 	if edit_mode:
@@ -216,14 +228,8 @@ func _process(delta: float) -> void:
 
 
 func _is_in_zone(global_pt: Vector2) -> bool:
-	if contains_screen_point(global_pt):
-		return true
-	if not dynamic_floating:
-		return false
-	var vp := get_viewport_rect().size if is_inside_tree() else (safe_rect_px.end if safe_rect_px.size.x > 1.0 else Vector2(1280.0, 720.0))
-	if vp.x <= 1.0 or vp.y <= 1.0:
-		return false
-	return global_pt.x <= vp.x * max_x_ratio and global_pt.y >= top_margin_px
+	# Fixed Virtual Joystick: only activate when touching the fixed bottom-left joystick ring
+	return contains_screen_point(global_pt)
 
 
 func _hits_excluded_control(pt: Vector2) -> bool:
@@ -241,53 +247,28 @@ func _hits_excluded_control(pt: Vector2) -> bool:
 	return false
 
 
-func _clamp_base_to_safe(local_pt: Vector2) -> Vector2:
-	var vp := get_viewport_rect().size if is_inside_tree() else (safe_rect_px.end if safe_rect_px.size.x > 1.0 else Vector2(1280.0, 720.0))
-	if vp.x <= 1.0 or vp.y <= 1.0:
-		return local_pt
-	var eff_r := get_effective_radius()
-	var g := local_pt + global_position
-	var min_x := (safe_rect_px.position.x if safe_rect_px.size.x > 1.0 else 0.0) + eff_r + 8.0
-	var max_x := vp.x * max_x_ratio - eff_r * 0.4
-	var min_y := maxf(top_margin_px, (safe_rect_px.position.y if safe_rect_px.size.y > 1.0 else 0.0) + eff_r + 8.0)
-	var max_y := (safe_rect_px.end.y if safe_rect_px.size.y > 1.0 else vp.y) - eff_r - 8.0
-	g.x = clampf(g.x, min_x, maxf(min_x, max_x))
-	g.y = clampf(g.y, min_y, maxf(min_y, max_y))
-	return g - global_position
-
-
 func _activate_at(global_pt: Vector2) -> void:
 	_is_active = true
-	var local_pt := global_pt - global_position
-	if dynamic_floating:
-		_base_center = _clamp_base_to_safe(local_pt)
-	else:
-		_base_center = _default_center
-	_knob_offset = Vector2.ZERO
-	output = Vector2.ZERO
-	is_auto_sprinting = false
-	queue_redraw()
+	# Fixed Virtual Joystick: outer ring NEVER moves to follow the finger
+	_base_center = _default_center
+	_drag_to(global_pt)
 
 
 func _drag_to(global_pt: Vector2) -> void:
 	var eff_r := get_effective_radius()
+	var max_travel := get_max_knob_offset()
+	# Outer ring stays strictly fixed at _default_center
+	_base_center = _default_center
 	var local_pt := global_pt - global_position
 	var delta := local_pt - _base_center
 	var dist := delta.length()
 
-	# Gentle dynamic follow when thumb drags beyond outer rim
-	if dynamic_floating and dist > eff_r * 1.18:
-		var follow := delta.normalized() * (dist - eff_r * 1.18) * 0.45
-		_base_center = _clamp_base_to_safe(_base_center + follow)
-		delta = local_pt - _base_center
-		dist = delta.length()
-
-	var clamped_delta := delta
-	if dist > eff_r:
-		clamped_delta = delta.normalized() * eff_r
-	_knob_offset = clamped_delta
-
 	var norm_len := minf(1.0, dist / maxf(1.0, eff_r))
+	if dist > 0.001:
+		_knob_offset = delta.normalized() * (norm_len * max_travel)
+	else:
+		_knob_offset = Vector2.ZERO
+
 	if norm_len < deadzone:
 		output = Vector2.ZERO
 		is_auto_sprinting = false
@@ -301,15 +282,14 @@ func _drag_to(global_pt: Vector2) -> void:
 	queue_redraw()
 
 
-func _release(instant: bool = false) -> void:
+func _release(_instant: bool = true) -> void:
 	_touch_index = -1
 	_mouse_dragging = false
 	_is_active = false
 	output = Vector2.ZERO
 	is_auto_sprinting = false
-	if instant:
-		_base_center = _default_center
-		_knob_offset = Vector2.ZERO
+	_base_center = _default_center
+	_knob_offset = Vector2.ZERO
 	queue_redraw()
 
 
@@ -387,7 +367,7 @@ func _draw() -> void:
 
 	# Center thumbstick knob (obsidian core + subtle highlight + crisp pale-gold rim)
 	var knob_pos := _base_center + _knob_offset
-	var knob_r := eff_r * 0.35
+	var knob_r := get_knob_radius()
 	var knob_rim := Color(1.0, 0.88, 0.46, knob_a) if is_auto_sprinting else Color(0.88, 0.78, 0.54, knob_a)
 	draw_circle(knob_pos, knob_r * 1.16, Color(0.02, 0.02, 0.03, knob_a * 0.36))
 	draw_circle(knob_pos, knob_r, Color(0.16, 0.17, 0.19, clampf(knob_a * 0.90, 0.30, 0.96)))

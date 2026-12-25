@@ -134,6 +134,10 @@ jobs:
         run: |
           godot --headless --path . --script res://tools/smoke_test_open_world.gd
 
+      - name: Run Mobile Controls & Active Weapon UI test
+        run: |
+          godot --headless --path . --script res://tools/test_mobile_controls_and_weapon_ui.gd
+
       - name: Run live MainMenu.tscn & Main.tscn 30-frame startup regression tests
         run: |
           godot --headless --path . --quit-after 30 2>&1 | tee build_boot_menu.log
