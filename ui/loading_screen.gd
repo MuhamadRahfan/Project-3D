@@ -47,51 +47,88 @@ func ensure_built() -> void:
 
 	var bg := ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.04, 0.06, 0.07, 1.0)
+	bg.color = Color(0.02, 0.022, 0.028, 1.0)
 	_ui_layer.add_child(bg)
+
+	var bg_tex := MenuTheme.load_ui_texture("res://assets/branding/startup_loading_bg.jpg")
+	if bg_tex != null:
+		var bg_img := TextureRect.new()
+		bg_img.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bg_img.texture = bg_tex
+		bg_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bg_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bg_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_ui_layer.add_child(bg_img)
+
+		var veil := ColorRect.new()
+		veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+		veil.color = Color(0.02, 0.022, 0.03, 0.56)
+		veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_ui_layer.add_child(veil)
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_ui_layer.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(580, 290)
-	panel.add_theme_stylebox_override("panel", MenuTheme.panel_texture_box("panel_dark_gold", 28, 24))
+	panel.custom_minimum_size = Vector2(580, 340)
+	var p_sb := StyleBoxFlat.new()
+	p_sb.bg_color = Color(0.04, 0.044, 0.054, 0.88)
+	p_sb.border_color = Color(0.68, 0.56, 0.34, 0.90)
+	p_sb.set_border_width_all(2)
+	p_sb.set_corner_radius_all(8)
+	p_sb.content_margin_left = 28
+	p_sb.content_margin_right = 28
+	p_sb.content_margin_top = 20
+	p_sb.content_margin_bottom = 20
+	panel.add_theme_stylebox_override("panel", p_sb)
 	center.add_child(panel)
 
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 14)
+	v.add_theme_constant_override("separation", 10)
 	panel.add_child(v)
 
+	var logo_tex := MenuTheme.load_ui_texture("res://assets/branding/game_logo.png")
+	if logo_tex != null:
+		var logo_r := TextureRect.new()
+		logo_r.texture = logo_tex
+		logo_r.custom_minimum_size = Vector2(124, 124)
+		logo_r.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		logo_r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		logo_r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		v.add_child(logo_r)
+
 	var title := Label.new()
-	title.text = "ETERNAL RUIN"
+	title.text = "ETERNAL RUIN: THE LAST AGE"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 32)
-	title.add_theme_color_override("font_color", MenuTheme.TEXT_TITLE)
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(0.90, 0.78, 0.50, 1.0))
 	v.add_child(title)
 
 	_world_lbl = Label.new()
 	_world_lbl.text = "Entering Eternal Ruin..."
 	_world_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_world_lbl.add_theme_font_size_override("font_size", 16)
+	_world_lbl.add_theme_font_size_override("font_size", 15)
 	_world_lbl.add_theme_color_override("font_color", MenuTheme.TEXT_MAIN)
 	v.add_child(_world_lbl)
 
 	_progress_bar = ProgressBar.new()
-	_progress_bar.custom_minimum_size = Vector2(480, 22)
+	_progress_bar.custom_minimum_size = Vector2(480, 14)
 	_progress_bar.min_value = 0.0
 	_progress_bar.max_value = 100.0
 	_progress_bar.value = 5.0
 	_progress_bar.show_percentage = false
 	var fill := StyleBoxFlat.new()
-	fill.bg_color = MenuTheme.GOLD_STAMINA
-	fill.set_corner_radius_all(6)
+	fill.bg_color = Color(0.82, 0.66, 0.34, 1.0)
+	fill.border_color = Color(0.98, 0.88, 0.58, 0.95)
+	fill.border_width_top = 1
+	fill.set_corner_radius_all(4)
 	var track := StyleBoxFlat.new()
-	track.bg_color = Color(0.06, 0.07, 0.09, 0.98)
-	track.border_color = MenuTheme.BORDER_GOLD
-	track.set_border_width_all(2)
-	track.set_corner_radius_all(6)
+	track.bg_color = Color(0.04, 0.045, 0.055, 0.96)
+	track.border_color = Color(0.62, 0.50, 0.28, 0.92)
+	track.set_border_width_all(1)
+	track.set_corner_radius_all(4)
 	_progress_bar.add_theme_stylebox_override("fill", fill)
 	_progress_bar.add_theme_stylebox_override("background", track)
 	v.add_child(_progress_bar)

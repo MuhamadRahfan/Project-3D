@@ -138,6 +138,10 @@ jobs:
         run: |
           godot --headless --path . --script res://tools/test_mobile_controls_and_weapon_ui.gd
 
+      - name: Run RPG UI & Startup Loading test
+        run: |
+          godot --headless --path . --script res://tools/test_rpg_ui_and_startup.gd
+
       - name: Run live MainMenu.tscn & Main.tscn 30-frame startup regression tests
         run: |
           godot --headless --path . --quit-after 30 2>&1 | tee build_boot_menu.log

@@ -16,6 +16,7 @@ var control_settings: ControlSettings = null
 var active_save_path: String = SaveSystem.DEFAULT_SAVE_PATH
 var pending_return_scene: String = MAIN_MENU_SCENE
 var settings_return_scene: String = MAIN_MENU_SCENE
+var startup_loading_completed: bool = false
 var _initialized: bool = false
 
 

@@ -42,6 +42,7 @@ const SCRIPTS_TO_CHECK: Array[String] = [
 	"res://ui/MainMenu.gd",
 	"res://ui/settings_menu.gd",
 	"res://ui/loading_screen.gd",
+	"res://ui/startup_loading.gd",
 	"res://scripts/game_config.gd",
 	"res://scripts/audio_manager.gd",
 	"res://scripts/combat.gd",

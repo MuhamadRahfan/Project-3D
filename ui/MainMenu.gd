@@ -17,6 +17,7 @@ var _load_overlay: ColorRect = null
 var _load_info_lbl: Label = null
 var _load_start_btn: Button = null
 var _fade_curtain: ColorRect = null
+var _startup_loader: StartupLoadingOverlay = null
 var _has_save: bool = false
 var _built: bool = false
 var _transitioning: bool = false
@@ -26,12 +27,21 @@ func _ready() -> void:
 	ensure_built()
 	if not (OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("mobile")) and DisplayServer.get_name() != "headless":
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-	var sess := get_node_or_null("/root/GameSession")
+	var sess := get_node_or_null("/root/GameSession") if is_inside_tree() else null
 	if sess != null and sess.has_method("ensure_initialized"):
 		sess.call("ensure_initialized")
 		sess.call("apply_global_settings")
 	_refresh_menu_state()
-	MenuTheme.fade_in(self, _fade_curtain, 0.42)
+	var should_show_startup := (sess == null or not bool(sess.get("startup_loading_completed")))
+	if should_show_startup:
+		if _fade_curtain != null:
+			_fade_curtain.modulate.a = 0.0
+			_fade_curtain.visible = false
+		_startup_loader = StartupLoadingOverlay.new()
+		_startup_loader.name = "StartupLoadingOverlay"
+		add_child(_startup_loader)
+	else:
+		MenuTheme.fade_in(self, _fade_curtain, 0.42)
 
 
 func ensure_built() -> void:
